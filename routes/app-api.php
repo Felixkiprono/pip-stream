@@ -115,6 +115,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('users/{user}/message', [BotController::class, 'message'])->middleware('throttle:writes');
         Route::middleware('superadmin')->group(function () {
             Route::get('insights', [InsightsController::class, 'insights']);
+            Route::get('revenue', [InsightsController::class, 'revenue']);
             Route::get('brokers', [InsightsController::class, 'brokers']);
             Route::get('activity', [InsightsController::class, 'activity']);
             Route::get('visitors', [InsightsController::class, 'visitors']);

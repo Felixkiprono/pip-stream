@@ -28,6 +28,7 @@ class WebhookController extends Controller
         if (in_array($ev['event'] ?? null, ['charge.failed', 'invoice.payment_failed'], true)) {
             $uid = $ev['data']['metadata']['user_id'] ?? $ev['data']['subscription']['metadata']['user_id'] ?? null;
             if ($uid && ($u = User::find($uid)) && Cache::add('payfail:'.($ev['data']['reference'] ?? $ev['data']['id'] ?? $uid), 1, now()->addDay())) {
+                AuditLog::record('paystack', 'payment_failed', 'user', $u->id, ['reference' => $ev['data']['reference'] ?? null, 'event' => $ev['event']]);
                 Accounts::safely(fn () => $u->notify(new \App\Notifications\TradeAlert('payment_failed', 'Your payment didn\'t go through',
                     'Your plan payment failed, so it was not renewed. Try again in PipStream → Plan and billing (card or M-Pesa).')));
             }

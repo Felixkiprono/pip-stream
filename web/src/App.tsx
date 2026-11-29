@@ -46,6 +46,7 @@ const Admin = {
   Brokers: lazy(() => import('./screens/admin/Insights').then((m) => ({ default: m.AdminBrokers }))),
   Activity: lazy(() => import('./screens/admin/Insights').then((m) => ({ default: m.AdminActivity }))),
   Visitors: lazy(() => import('./screens/admin/Insights').then((m) => ({ default: m.AdminVisitors }))),
+  Revenue: lazy(() => import('./screens/admin/Insights').then((m) => ({ default: m.AdminRevenue }))),
 }
 
 function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode }) {
@@ -115,6 +116,7 @@ export default function App() {
           <Route path="support" element={<Admin.Support />} />
           <Route path="support/:chat" element={<Admin.SupportChat />} />
           <Route path="insights" element={<Admin.Insights />} />
+          <Route path="revenue" element={<Admin.Revenue />} />
           <Route path="brokers" element={<Admin.Brokers />} />
           <Route path="activity" element={<Admin.Activity />} />
           <Route path="visitors" element={<Admin.Visitors />} />

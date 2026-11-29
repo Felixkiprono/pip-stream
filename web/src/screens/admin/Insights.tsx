@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Award, Banknote, ChevronRight, CircleX, Eye, Globe, Search, Send, UserPlus, Users, Wallet } from 'lucide-react'
+import { Award, Banknote, CalendarClock, ChevronRight, CircleX, Eye, Globe, Repeat, Search, Send, TrendingDown, UserMinus, UserPlus, Users, Wallet } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BarList, DualArea, Donut } from '../../components/Charts'
@@ -44,7 +44,7 @@ function Panel({ title, action, children, className }: { title: ReactNode; actio
   )
 }
 
-function Stat({ icon: Icon, label, value, foot, color }: { icon: typeof Users; label: string; value: ReactNode; foot?: ReactNode; color: string }) {
+function Stat({ icon: Icon, label, value, foot, color }: { icon: typeof Users; label: ReactNode; value: ReactNode; foot?: ReactNode; color: string }) {
   return (
     <div className="min-w-0 rounded-[22px] border border-line bg-surface p-3.5 shadow-[var(--shadow)] sm:p-4">
       <span className="flex items-center gap-2 text-[12px] font-medium text-ink-2 sm:text-[13px]">
@@ -100,7 +100,7 @@ export default function AdminInsights() {
         <Stat icon={Users} label="Customers" value={p.customers} color="var(--brand)" foot={`+${p.new} in ${days}d · ${p.suspended} suspended · ${p.paused} paused`} />
         <Stat icon={Eye} label="Active (seen 7d)" value={p.seen_7d} color="var(--violet)" foot={`${p.seen_1d} today · ${p.seen_30d} in 30 days`} />
         <Stat icon={Send} label={`Fills (${days}d)`} value={d.window.fills} color="var(--up)" foot={`${d.window.failed} failed${fillRate != null ? ` · ${fillRate}% filled` : ''} · ${p.traders_window} customers traded`} />
-        <Stat icon={Banknote} label={`Revenue (${days}d)`} value={<span className="text-xl sm:text-2xl">{amount(d.revenue.window)}</span>} color="var(--warn)" foot={`All time ${amount(d.revenue.all_time)}`} />
+        <Stat icon={Banknote} label={<Link to="/admin/revenue" className="hover:text-brand">{`Revenue (${days}d)`}</Link>} value={<span className="text-xl sm:text-2xl">{amount(d.revenue.window)}</span>} color="var(--warn)" foot={`All time ${amount(d.revenue.all_time)}`} />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
@@ -210,6 +210,95 @@ export default function AdminInsights() {
         )}
       </Panel>
       <p className="text-xs text-ink-3">{p.admins} staff accounts · “Active” counts customers who opened the app; it started being recorded with this release.</p>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ revenue */
+
+type Person = { id: string; email: string | null; name: string | null }
+type Revenue = {
+  days: number
+  currency: string
+  series: { t: string; cents: number; mrr: number; payers: number }[]
+  now: { mrr: number; paying: number; arpu: number; by_currency: { currency: string; n: number; cents: number }[] }
+  window: { cents: number; new_payers: number; renewals: number; paying_at_start: number; churned: number; churn_rate: number | null; lapsed: number; failed_payments: number; failed_payers: number }
+  lifetime: number
+  trialing: number
+  upcoming: (Person & { plan: string; cents: number; currency: string; ends: string })[]
+  lapsed: (Person & { plan: string; ended: string })[]
+  failed: (Person & { at: string })[]
+}
+
+function PeopleList<T extends Person>({ rows, empty, right }: { rows: T[]; empty: string; right: (r: T) => ReactNode }) {
+  if (!rows.length) return <p className="text-sm text-ink-3">{empty}</p>
+  return (
+    <ul className="divide-y divide-line">
+      {rows.map((r, i) => (
+        <li key={`${r.id}-${i}`}>
+          <Link to={`/admin/users/${r.id}`} className="flex items-center gap-3 py-2 text-sm hover:text-brand">
+            <span className="min-w-0 flex-1 truncate font-semibold">{r.email ?? r.name ?? r.id}</span>
+            <span className="shrink-0 text-xs text-ink-3 tabular">{right(r)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function AdminRevenue() {
+  const [days, setDays] = useState(30)
+  const q = useQuery({ queryKey: ['admin', 'revenue', days], queryFn: () => api<Revenue>(`admin/revenue?days=${days}`), refetchInterval: 60000 })
+  if (q.error) return <><H>Revenue</H><Forbidden e={q.error} /></>
+  if (!q.data) return <Spinner />
+  const d = q.data
+  const w = d.window
+  const money = (cents: number, cur = d.currency) => `${(cents / 100).toLocaleString()} ${cur}`
+  const label = (t: string) => toDate(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  const others = d.now.by_currency.filter((c) => c.currency !== d.currency)
+
+  return (
+    <div className="space-y-4 md:space-y-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Revenue</h1>
+          <p className="mt-1 text-sm text-ink-2">Monthly revenue, who renewed, who left and who pays next. Superadmin only.</p>
+        </div>
+        <div className="flex rounded-xl border border-line bg-surface p-1 text-sm font-semibold" role="radiogroup" aria-label="Period">
+          {RANGES.map(([n, l]) => (
+            <button key={n} role="radio" aria-checked={days === n} onClick={() => setDays(n)} className={clsx('rounded-lg px-3 py-1.5', days === n ? 'bg-ink text-bg' : 'text-ink-3 hover:text-ink')}>{l}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Stat icon={Wallet} label="MRR now" value={<span className="text-xl sm:text-2xl">{money(d.now.mrr)}</span>} color="var(--warn)"
+          foot={`${d.now.paying} paying · ${money(d.now.arpu)} each${others.length ? ` · +${others.map((c) => money(c.cents, c.currency)).join(', ')}` : ''}`} />
+        <Stat icon={Banknote} label={`Collected (${days}d)`} value={<span className="text-xl sm:text-2xl">{money(w.cents)}</span>} color="var(--up)"
+          foot={`${w.new_payers} new payer${w.new_payers === 1 ? '' : 's'} · ${w.renewals} renewal${w.renewals === 1 ? '' : 's'}`} />
+        <Stat icon={TrendingDown} label={`Churn (${days}d)`} value={w.churn_rate == null ? '—' : `${w.churn_rate}%`} color="var(--down)"
+          foot={`${w.churned} of ${w.paying_at_start} paying at the start didn't renew`} />
+        <Stat icon={CircleX} label={`Failed payments (${days}d)`} value={w.failed_payments} color="var(--violet)"
+          foot={`${w.failed_payers} customer${w.failed_payers === 1 ? '' : 's'} · ${d.lifetime} lifetime · ${d.trialing} on the free plan`} />
+      </div>
+
+      <Panel title="Every day" action={<span className="flex gap-3 text-xs text-ink-3"><span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-warn" />MRR (last 30 days paid)</span><span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-up" />Paid that day</span></span>}>
+        <DualArea data={d.series.map((s) => ({ t: s.t, a: s.mrr / 100, b: s.cents / 100 }))} a="var(--warn)" b="var(--up)" labelOf={label} />
+        <p className="mt-2 text-xs text-ink-3">In {d.currency}. A payment buys 30 days, so MRR on a day is everything paid in the 30 days up to it. {d.series.at(-1)?.payers ?? 0} customers paid in the last 30 days.</p>
+      </Panel>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel title={<span className="flex items-center gap-1.5"><CalendarClock className="size-4" /> Renewing in 7 days</span>}>
+          <PeopleList rows={d.upcoming} empty="Nobody's paid time ends this week." right={(r) => `${money(r.cents, r.currency)} · ${toDate(r.ends).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`} />
+        </Panel>
+        <Panel title={<span className="flex items-center gap-1.5"><UserMinus className="size-4" /> Didn't renew ({w.lapsed})</span>}>
+          <PeopleList rows={d.lapsed} empty="Everyone renewed." right={(r) => `${r.plan} · ended ${ago(r.ended)}`} />
+        </Panel>
+        <Panel title={<span className="flex items-center gap-1.5"><Repeat className="size-4" /> Failed payments</span>}>
+          <PeopleList rows={d.failed} empty="No failed payments." right={(r) => ago(r.at)} />
+        </Panel>
+      </div>
+      <p className="text-xs text-ink-3">Lifetime and founding members never count as paying or churned. Failed payments are recorded from this release on.</p>
     </div>
   )
 }

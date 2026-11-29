@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Activity, Globe, BarChart3, Landmark, ArrowLeftRight, CheckCircle2, CircleAlert, CircleX, FlaskConical, Inbox, OctagonX, Play, Radio, ScrollText, Search, Send, Server, Users, Menu, X, ChevronRight, ArrowLeft, Crown, Mail, Award, MessageCircle, Bot } from 'lucide-react'
+import { Activity, Globe, BarChart3, Landmark, ArrowLeftRight, CheckCircle2, CircleAlert, CircleX, FlaskConical, Inbox, OctagonX, Play, Radio, ScrollText, Search, Send, Server, Users, Menu, X, ChevronRight, ArrowLeft, Crown, Mail, Award, MessageCircle, Bot, Wallet } from 'lucide-react'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Badge, Button, Card, ErrorNote, Logo, Spinner, Toggle } from '../../components/ui'
@@ -22,6 +22,7 @@ const NAV = [
   { to: '/admin/audit', label: 'Audit log', icon: ScrollText },
   { to: '/admin/system', label: 'System', icon: Server },
   { to: '/admin/insights', label: 'Insights', icon: BarChart3, superadmin: true },
+  { to: '/admin/revenue', label: 'Revenue', icon: Wallet, superadmin: true },
   { to: '/admin/brokers', label: 'Brokers', icon: Landmark, superadmin: true },
   { to: '/admin/activity', label: 'Copy activity', icon: ArrowLeftRight, superadmin: true },
   { to: '/admin/visitors', label: 'Visitors', icon: Globe, superadmin: true },

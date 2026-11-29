@@ -134,6 +134,86 @@ class InsightsController extends Controller
         ];
     }
 
+    /**
+     * Money over time. A payment buys 30 days (WebhookController), so "MRR" on a day is what was
+     * paid in the 30 days up to it, and a customer churns when their paid period ends unrenewed.
+     * Lifetime and free plans are never counted as paying.
+     */
+    public function revenue(Request $req)
+    {
+        $days = (int) ($req->validate(['days' => ['nullable', 'integer', 'in:7,30,90']])['days'] ?? 30);
+        $from = now()->startOfDay()->subDays($days - 1);
+        $currency = strtoupper((string) (DB::table('invoices')->where('status', 'paid')->selectRaw('upper(currency) as c, count(*) as n')
+            ->groupByRaw('1')->orderByDesc('n')->value('c')
+            ?? DB::table('plans')->where('price_cents', '>', 0)->orderBy('price_cents')->value('currency') ?? 'KES'));
+
+        $series = collect(DB::select(<<<'SQL'
+            with b as (select generate_series(date_trunc('day', :f::timestamptz), date_trunc('day', now()), interval '1 day') as t),
+                 i as (select user_id, amount_cents, created_at from invoices where status = 'paid' and upper(currency) = :c)
+            select b.t,
+              (select coalesce(sum(amount_cents), 0) from i where created_at >= b.t and created_at < b.t + interval '1 day') as cents,
+              (select coalesce(sum(amount_cents), 0) from i where created_at >= b.t + interval '1 day' - interval '30 days' and created_at < b.t + interval '1 day') as mrr,
+              (select count(distinct user_id) from i where created_at >= b.t + interval '1 day' - interval '30 days' and created_at < b.t + interval '1 day') as payers
+            from b order by b.t
+            SQL, ['f' => $from->toIso8601String(), 'c' => $currency]))
+            ->map(fn ($x) => ['t' => $x->t, 'cents' => (int) $x->cents, 'mrr' => (int) $x->mrr, 'payers' => (int) $x->payers]);
+
+        // Customers on a paid plan (never lifetime or free), with when their paid time ends.
+        $paidSubs = fn () => DB::table('billing_subscriptions as b')->join('plans', 'plans.id', '=', 'b.plan_id')
+            ->join('users', 'users.id', '=', 'b.user_id')->where('plans.price_cents', '>', 0)->where('b.plan_id', '<>', 'lifetime');
+        $now = $paidSubs()->where('b.status', 'active')->where('b.current_period_end', '>', now())
+            ->selectRaw('upper(plans.currency) as currency, count(*) as n, sum(plans.price_cents) as cents')->groupByRaw('1')->get()
+            ->map(fn ($r) => ['currency' => $r->currency, 'n' => (int) $r->n, 'cents' => (int) $r->cents]);
+        $payingNow = (int) $now->sum('n');
+        $mrrNow = (int) ($now->firstWhere('currency', $currency)['cents'] ?? 0);
+
+        $paidBefore = fn ($q) => $q->select('user_id')->from('invoices')->where('status', 'paid')->where('created_at', '<', $from);
+        $atStart = $paidSubs()->where('b.current_period_end', '>=', $from)->whereIn('b.user_id', $paidBefore)->count();
+        $lapsed = $paidSubs()->where('b.current_period_end', '>=', $from)->where('b.current_period_end', '<=', now())
+            ->orderByDesc('b.current_period_end')
+            ->get(['users.id', 'users.email', 'users.name', 'plans.name as plan', 'b.current_period_end as ended', 'b.status']);
+        $churned = $lapsed->whereIn('id', DB::table('invoices')->where('status', 'paid')->where('created_at', '<', $from)->pluck('user_id')->unique()->all())->count();
+
+        $first = DB::table('invoices')->where('status', 'paid')->selectRaw('user_id, min(created_at) as first')->groupBy('user_id');
+        $inWindow = DB::table('invoices as i')->joinSub($first, 'f', 'f.user_id', '=', 'i.user_id')->where('i.status', 'paid')->where('i.created_at', '>=', $from)
+            ->selectRaw('count(distinct i.user_id) filter (where f.first >= ?) as new_payers, count(*) filter (where i.created_at > f.first) as renewals', [$from])->first();
+
+        $upcoming = $paidSubs()->where('b.status', 'active')->whereBetween('b.current_period_end', [now(), now()->addDays(7)])
+            ->orderBy('b.current_period_end')
+            ->get(['users.id', 'users.email', 'users.name', 'plans.name as plan', 'plans.price_cents as cents', 'plans.currency', 'b.current_period_end as ends']);
+
+        $failed = DB::table('audit_log')->leftJoin('users', 'users.id', '=', 'audit_log.entity_id')
+            ->where('audit_log.action', 'payment_failed')->where('audit_log.at', '>=', $from)->orderByDesc('audit_log.at')
+            ->get(['audit_log.entity_id as id', 'users.email', 'users.name', 'audit_log.at']);
+
+        $people = fn ($rows, $extra) => $rows->take(20)->values()->map(fn ($r) => ['id' => $r->id, 'email' => $r->email, 'name' => $r->name] + $extra($r));
+
+        return [
+            'days' => $days,
+            'currency' => $currency,
+            'series' => $series,
+            'now' => ['mrr' => $mrrNow, 'paying' => $payingNow, 'arpu' => $payingNow ? intdiv($mrrNow, max(1, (int) ($now->firstWhere('currency', $currency)['n'] ?? 1))) : 0,
+                'by_currency' => $now->values()],
+            'window' => [
+                'cents' => (int) $series->sum('cents'),
+                'new_payers' => (int) ($inWindow->new_payers ?? 0),
+                'renewals' => (int) ($inWindow->renewals ?? 0),
+                'paying_at_start' => $atStart,
+                'churned' => $churned,
+                'churn_rate' => $atStart ? round(100 * $churned / $atStart, 1) : null,
+                'lapsed' => $lapsed->count(),
+                'failed_payments' => $failed->count(),
+                'failed_payers' => $failed->pluck('id')->unique()->count(),
+            ],
+            'lifetime' => DB::table('billing_subscriptions')->where('plan_id', 'lifetime')->count(),
+            'trialing' => DB::table('billing_subscriptions as b')->join('plans', 'plans.id', '=', 'b.plan_id')->where('plans.price_cents', 0)
+                ->where('b.plan_id', '<>', 'lifetime')->count(),
+            'upcoming' => $people($upcoming, fn ($r) => ['plan' => $r->plan, 'cents' => (int) $r->cents, 'currency' => strtoupper($r->currency), 'ends' => $r->ends]),
+            'lapsed' => $people($lapsed, fn ($r) => ['plan' => $r->plan, 'ended' => $r->ended]),
+            'failed' => $people($failed, fn ($r) => ['at' => $r->at]),
+        ];
+    }
+
     /** Every broker account across all customers, with its owner and how it is doing. */
     public function brokers(Request $req, BrokerController $present)
     {

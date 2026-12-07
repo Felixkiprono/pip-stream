@@ -143,7 +143,11 @@ _BE_PLUS = re.compile(r"\b(?:BE|B/E|BREAK\s*EVEN|BREAKEVEN|ENTRY)\s*\+")
 _FOLLOW_NEW_SL = re.compile(rf"\b(?:MOVE|SET|NEW|ADJUST|CHANGE)\s*(?:SL|S/L|STOP\s*LOSS)\s*(?:TO|AT|@|:)?\s*({NUM})")
 _FOLLOW_NEW_TP = re.compile(rf"\b(?:NEW|MOVE|SET|ADJUST|CHANGE)\s*(?:TP|T/P|TAKE\s*PROFIT)\s*(?:TO|AT|@|:)?\s*({NUM})")
 _FOLLOW_PARTIAL = re.compile(rf"\b(?:CLOSE|TAKE|SECURE|LOCK(?:\s*IN)?|BOOK|BANK)\s*(?:(HALF|PARTIALS?)|({NUM})\s*%)")
-_FOLLOW_CLOSE = re.compile(r"\b(?:CLOSE|EXIT)\s*(?:ALL|NOW|FULL|TRADES?|IT|POSITIONS?|EARLY)?\b")
+# an instruction to close, not the word in passing ("the trades close at TP2"): close/exit followed
+# by what to close or "now", or a line that starts with it
+_FOLLOW_CLOSE = re.compile(r"\b(?:CLOSE|EXIT)\s+(?:ALL|NOW|FULL|TRADES?|IT|POSITIONS?|EARLY|YOUR|EVERYTHING|"
+                           r"(?:THE|THIS|OUR)\s+(?:TRADES?|POSITIONS?|RUNNERS?|ORDERS?)|RUNNERS?|REMAINING|OUT|HERE|MANUALLY)\b"
+                           r"|(?:^|\n|[.!✅🔥]\s*)(?:CLOSE|EXIT)\b(?!\s+(?:AT|TO|ABOVE|BELOW|NEAR|AROUND)\b)")
 _INFO = re.compile(r"\b(HIT|SMASHED|RUNNING|BOOKED|SECURED|CONGRATS|RESULTS?|REPORT)\b")
 _OPTIONS_DIR = re.compile(r"\b(RISE|FALL|CALL|PUT|HIGHER|LOWER)\b")
 _OPTIONS_DUR = re.compile(rf"\b({NUM})\s*(TICKS?|T|SECONDS?|SECS?|S|MINUTES?|MINS?|M|HOURS?|H|DAYS?|D)\b")

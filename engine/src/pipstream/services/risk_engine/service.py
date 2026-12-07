@@ -607,7 +607,10 @@ class RiskEngine:
         if sig.move_sl_to_entry or sig.new_sl is not None:
             out += [i for p in rest if (i := self._move_sl(sig, rule, p, quote))]
         if not out:
-            raise Skip("below_min_lot", "partial close smaller than minimum lot")
+            why = "the trade is already the minimum lot, so half of it can't be closed"
+            if sig.move_sl_to_entry:
+                why += ", and price hasn't passed entry yet, so the stop loss stays where it is"
+            raise Skip("below_min_lot", why)
         return out
 
     def _move_sl(self, sig: ParsedSignal, rule: dict, p: dict, quote: float | None) -> TradeIntent | None:

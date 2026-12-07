@@ -110,10 +110,12 @@ class EventHandler
                 'sizing' => 'the post gave no price to size the trade from',
                 'no_price' => 'there was no live price yet to place the safety stop loss',
                 'sl_not_movable' => 'price had not passed the entry yet, so the stop loss was not moved',
+                'below_min_lot' => ! empty($p['detail']) && str_contains($p['detail'], 'half') ? $p['detail'] : 'the trade size came out below your broker\'s minimum lot',
                 'confirm_expired' => 'you didn\'t tap Copy it within 5 minutes',
                 default => str_replace('_', ' ', $p['limit']),
             };
-            $u->notify(new TradeAlert('signal_skipped', 'Signal skipped', "Not copied because {$why}.", $p));
+            $title = $p['limit'] === 'below_min_lot' && str_contains((string) ($p['detail'] ?? ''), 'half') ? 'Profit-taking not applied' : 'Signal skipped';
+            $u->notify(new TradeAlert('signal_skipped', $title, ($title === 'Signal skipped' ? 'Not copied because ' : 'Nothing changed: ').$why.'.', $p));
         }
     }
 

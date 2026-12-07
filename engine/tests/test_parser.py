@@ -157,3 +157,14 @@ def test_profile_from_php_with_empty_lists():
     """Laravel stores an empty map as [] and empty word boxes as null; neither may stop the engine."""
     p = ParserProfile.model_validate({"pip_sizes": [], "partial_words": None, "followups_without_reply": True})
     assert p.pip_sizes == {} and p.partial_words == [] and p.followups_without_reply
+
+
+@pytest.mark.parametrize("text,kind", [
+    ("Close all trades now", "close"), ("Close the trade", "close"), ("EXIT NOW", "close"),
+    ("TP2 smashed ✅ +360pips 🔥\nClose your runners now, well done fam", "close"),
+    ("✅ Price is already below 3759.5, so the NOW trades close at once.", None),  # commentary, not an order
+    ("We close at TP2 today", None),
+])
+def test_close_needs_an_instruction(text, kind):
+    r = parse(text, profile=ParserProfile(followups_without_reply=True))
+    assert (r.signal.kind if r.signal else None) == kind

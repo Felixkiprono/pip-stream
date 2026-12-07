@@ -231,11 +231,14 @@ export function AdminParser() {
   const [res, setRes] = useState<any>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  // which channel's wording to parse with (its profile: own words, pip size, non-reply posts)
+  const chq = useQuery({ queryKey: ['admin', 'channels'], queryFn: () => api<{ channels: { id: string; title: string }[] }>('admin/channels') })
+  const [channel, setChannel] = useState(params.get('channel') ?? '')
   async function run() {
     setBusy(true)
     setErr('')
     try {
-      setRes(await post('admin/parse-preview', { text, channel_id: params.get('channel') || undefined }))
+      setRes(await post('admin/parse-preview', { text, channel_id: channel || undefined }))
     } catch (e) {
       setErr((e as Error).message)
     } finally {
@@ -251,6 +254,10 @@ export function AdminParser() {
       <EngineTest />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card className="min-w-0">
+          <select className="mb-3 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm" value={channel} onChange={(e) => setChannel(e.target.value)} aria-label="Channel">
+            <option value="">Built-in wording only (no channel)</option>
+            {chq.data?.channels.map((c) => <option key={c.id} value={c.id}>As posted in {c.title}</option>)}
+          </select>
           <textarea className="h-48 w-full resize-y rounded-2xl border border-line bg-bg p-3 font-mono text-sm outline-none focus:border-brand" value={text} onChange={(e) => setText(e.target.value)} aria-label="Post text" />
           <Button className="mt-3" block busy={busy} onClick={run}>
             Parse

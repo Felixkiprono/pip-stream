@@ -31,6 +31,7 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
   const [onNow, setOnNow] = useState(!!c.rule?.limits?.enter_on_now)
   const [safety, setSafety] = useState(String(c.rule?.limits?.safety_sl_pips ?? 100))
   const [bePlus, setBePlus] = useState(String(c.rule?.limits?.be_plus_pips ?? 10))
+  const [lots, setLots] = useState(String(c.rule?.fixed_lots ?? '0.01'))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const selected = brokers.data?.brokers.find((b) => b.id === broker)
@@ -43,6 +44,7 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
       const saved = await saveRule(c.id, {
         style: style === 'custom' ? 'balanced' : style, broker_account_id: broker || undefined, live: live && !isPaper, enabled, confirm_first: askFirst,
         enter_on_now: onNow, safety_sl_pips: Number(safety) || 100, be_plus_pips: bePlus === '' ? 10 : Number(bePlus),
+        ...(style === 'fixed' ? { fixed_lots: Math.max(Number(lots) || 0.01, 0.01) } : {}),
       })
       qc.invalidateQueries({ queryKey: ['channels'] })
       qc.invalidateQueries({ queryKey: ['brokers'] })
@@ -140,6 +142,16 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
         <div>
           <p className="mb-2 text-sm font-semibold text-ink-3">Trade size</p>
           <StylePicker value={style} onChange={setStyle} styles={styles.data?.styles ?? []} />
+          {style === 'fixed' && (
+            <label className="mt-3 block text-sm">
+              <span className="mb-1 block font-semibold">Lot size per signal</span>
+              <span className="flex items-center gap-2">
+                <input inputMode="decimal" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-[16px] outline-none focus:border-brand" value={lots} onChange={(e) => setLots(e.target.value.replace(/[^\d.]/g, ''))} aria-label="Lot size per signal" />
+                <span className="text-ink-3">lots</span>
+              </span>
+              <span className="mt-1 block text-ink-3">Split across the channel's TPs: 0.03 gives three 0.01 trades (TP1, TP2, runner).</span>
+            </label>
+          )}
         </div>
         <ErrorNote>{err}</ErrorNote>
       </div>

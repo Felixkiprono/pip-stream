@@ -43,6 +43,16 @@ password `demo`, to see the two-step screen). Never set it in production.
   again within 30 minutes is skipped (`PS_RISK_DUPLICATE_WINDOW_S`, or `limits.duplicate_window_min`
   on a rule; 0 turns it off). An edit of a post that was already copied only moves SL/TP, and an
   "edit" that changes nothing in the text is ignored.
+- **Signals in pieces** ("XAUUSD BUY NOW", then the SL/TP post): with **Enter on BUY/SELL NOW**
+  (Channels → a channel; off by default) the rule buys at once, as 3 legs, with a safety SL
+  (100 pips, `PS_RISK_NOW_SAFETY_SL_PIPS` or `limits.safety_sl_pips`). The channel's full post
+  within 3 minutes (`PS_RISK_NOW_WAIT_S`) sets SL and TPs on those legs instead of opening again
+  (TP1, TP2, then "TP: Open" as a runner). No full post in time: the legs keep the safety SL and
+  the customer is told. Off: the first post is skipped and the full post opens the trade.
+- **Profit-taking posts:** "close half", "take 50%", "lock in half", "BE", "BE+" (entry + 10 pips,
+  `PS_RISK_BE_PLUS_PIPS` or `limits.be_plus_pips`), "risk free", "close all"; one post can do two
+  (close half and move the rest). Admin → Parser lab → Channel wording adds a channel's own words,
+  its pip size, and whether management posts that are not replies are followed.
 - **Order retries:** a modify or close that failed because MetaTrader was offline, the network
   dropped or no answer came back is tried again after 5, 15, 45 and 120 s
   (`PS_ROUTER_FOLLOWUP_RETRY_S`). Opens are never re-sent after their 5 s window. The EAs (1.14)

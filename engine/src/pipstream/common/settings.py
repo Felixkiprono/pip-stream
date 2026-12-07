@@ -56,6 +56,14 @@ class Settings(BaseModel):
     risk_duplicate_window_s: int = 1800
     # "Ask me before each trade": how long a held signal waits for the customer's yes
     risk_confirm_ttl_s: int = 300
+    # Signals in pieces ("XAUUSD BUY NOW", the full alert later). A rule with limits.enter_on_now
+    # buys at once with a safety SL this many pips away (limits.safety_sl_pips overrides), and the
+    # alert from the same channel, symbol and side within the wait fills in SL/TP on those trades.
+    # No alert in time: the trades stay on the safety SL and the customer is told.
+    risk_now_safety_sl_pips: float = 100.0
+    risk_now_wait_s: int = 180
+    # "BE+": SL to entry plus this many pips in profit (limits.be_plus_pips overrides)
+    risk_be_plus_pips: float = 10.0
 
     # Router
     router_global_max_lot: float = 5.0

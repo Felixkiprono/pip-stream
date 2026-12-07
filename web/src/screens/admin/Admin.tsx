@@ -280,7 +280,96 @@ export function AdminParser() {
           )}
         </Card>
       </div>
+      <ProfileWording />
     </>
+  )
+}
+
+type Profile = { id: string; name: string; version: number; config: Record<string, any> | null }
+const lines = (v: unknown) => (Array.isArray(v) ? v.join('\n') : '')
+const toList = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean)
+
+/** A parser profile's channel wording: profit-taking words, pip size, trusting non-reply posts. */
+function ProfileWording() {
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: ['admin', 'channels'], queryFn: () => api<{ profiles: Profile[]; channels: { title: string; parser_profile_id: string }[] }>('admin/channels') })
+  const [id, setId] = useState('')
+  const p = q.data?.profiles.find((x) => x.id === id) ?? q.data?.profiles[0]
+  const [form, setForm] = useState({ trust: false, partial: '', be: '', close: '', pips: '' })
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!p) return
+    const c = p.config ?? {}
+    setForm({
+      trust: !!c.followups_without_reply, partial: lines(c.partial_words), be: lines(c.breakeven_words), close: lines(c.close_words),
+      pips: Object.entries(c.pip_sizes ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'),
+    })
+    setMsg(null)
+  }, [p?.id, p?.version])
+  if (!q.data) return null
+  if (!p) return null
+  const used = q.data.channels.filter((c) => c.parser_profile_id === p.id).map((c) => c.title)
+  async function save() {
+    setBusy(true)
+    setMsg(null)
+    try {
+      const pip_sizes: Record<string, number> = {}
+      for (const l of toList(form.pips)) {
+        const [k, v] = l.split('=').map((x) => x.trim())
+        if (!k || !Number(v)) throw new Error(`"${l}" should look like XAUUSD=1`)
+        pip_sizes[k.toUpperCase()] = Number(v)
+      }
+      await put(`admin/parser-profiles/${p!.id}`, {
+        followups_without_reply: form.trust, partial_words: toList(form.partial), breakeven_words: toList(form.be),
+        close_words: toList(form.close), pip_sizes,
+      })
+      qc.invalidateQueries({ queryKey: ['admin', 'channels'] })
+      setMsg({ ok: true, text: 'Saved. The engine uses it from the next post.' })
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+  const area = (label: string, hint: string, key: 'partial' | 'be' | 'close' | 'pips', ph: string) => (
+    <label className="block text-sm">
+      <span className="block font-semibold">{label}</span>
+      <span className="mb-1 block text-ink-3">{hint}</span>
+      <textarea rows={3} className="w-full rounded-2xl border border-line bg-bg p-3 text-[16px] outline-none focus:border-brand" placeholder={ph}
+        value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+    </label>
+  )
+  return (
+    <Card className="mt-4 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span>
+          <span className="block font-semibold">Channel wording</span>
+          <span className="block text-sm text-ink-3">Words this profile's channels use to take profit, on top of the built-in ones (close half, take 50%, lock in half, BE, BE+, risk free, close all).</span>
+        </span>
+        <select className="h-10 rounded-xl border border-line bg-surface px-3 text-sm" value={p.id} onChange={(e) => setId(e.target.value)} aria-label="Parser profile">
+          {q.data.profiles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+      </div>
+      {used.length > 0 && <p className="text-sm text-ink-3">Used by {used.join(', ')}.</p>}
+      <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 p-3">
+        <span>
+          <span className="block font-semibold">Follow management posts that aren't replies</span>
+          <span className="block text-sm text-ink-3">For channels that post "lock in half, shift to BE+" on its own. It applies to the channel's latest open trade.</span>
+        </span>
+        <Toggle on={form.trust} onChange={(v) => setForm({ ...form, trust: v })} label="Follow management posts that aren't replies" />
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {area('Close half', 'One phrase per line', 'partial', 'pay yourself\nbank some')}
+        {area('Stop loss to entry', 'One phrase per line', 'be', 'protect the trade')}
+        {area('Close everything', 'One phrase per line', 'close', "we're out")}
+        {area('Pip size', 'SYMBOL=size, only when the channel counts differently (gold is 0.1 normally)', 'pips', 'XAUUSD=1')}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button busy={busy} onClick={save}>Save wording</Button>
+        {msg && <span className={msg.ok ? 'text-sm text-up' : 'text-sm text-down'}>{msg.text}</span>}
+      </div>
+    </Card>
   )
 }
 

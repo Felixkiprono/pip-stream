@@ -48,7 +48,8 @@ SERVICES: dict[str, ServicePerms] = {
         broadcast=frozenset({T.CONFIG_CHANGED, T.BILLING_CHANGED}),
         ro_keys=("ps:acct:*", "ps:quote:*", "ps:killswitch:*"),
         # channel self-tests (what it would copy), the duplicate-signal guard, signals held for a yes
-        rw_keys=("ps:chtest:*", "ps:dup:*", "ps:pending:*"),
+        # and signals in pieces: a "BUY NOW" waiting for its alert (now/nowwait), alert -> first post (msgalias)
+        rw_keys=("ps:chtest:*", "ps:dup:*", "ps:pending:*", "ps:now:*", "ps:nowwait", "ps:msgalias:*"),
     ),
     # executor = execution router + position tracker (holds broker credentials)
     "executor": ServicePerms(
@@ -77,7 +78,7 @@ SERVICES: dict[str, ServicePerms] = {
 _CONSUME_CMDS = "+xreadgroup +xack +xautoclaim +xgroup|create +xinfo|groups +xpending +xlen"
 _BROADCAST_CMDS = "+xread +xrevrange +xlen"
 _KV_CMDS = ("+get +set +del +exists +expire +pexpire +pttl +ttl +incr +incrby +incrbyfloat +mget "
-            "+hget +hset +hdel +hgetall +hincrby +hincrbyfloat +hkeys +eval +evalsha +script|load")
+            "+hget +hset +hdel +hgetall +hincrby +hincrbyfloat +hkeys +zadd +zrem +zrangebyscore +eval +evalsha +script|load")
 
 
 def stream_key(prefix: str, topic: str) -> str:

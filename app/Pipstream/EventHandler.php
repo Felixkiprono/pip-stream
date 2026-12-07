@@ -86,8 +86,14 @@ class EventHandler
 
                 return;
             }
-            if ($p['limit'] === 'confirm_rejected') {
-                return; // the customer tapped Skip: they know
+            if (in_array($p['limit'], ['confirm_rejected', 'levels_to_follow'], true)) {
+                return; // tapped Skip: they know / "BUY NOW" with Enter on NOW off: the SL/TP post opens it
+            }
+            if ($p['limit'] === 'levels_missing') {
+                $u->notify(new TradeAlert('levels_missing', 'No SL/TP from the channel',
+                    'The channel said '.($p['detail'] ?? 'buy or sell now').'. They stay protected by that stop loss; check them, or close them in the app or with Close all in the bot.', $p));
+
+                return;
             }
             if (in_array($p['limit'], ['duplicate_signal', 'duplicate_edit'], true)) {
                 $u->notify(new TradeAlert('signal_duplicate', 'Repeat signal not copied', $p['limit'] === 'duplicate_edit'
@@ -102,6 +108,8 @@ class EventHandler
                 'max_open_trades' => 'you reached your open-trade limit',
                 'max_daily_loss' => 'today\'s loss limit was reached',
                 'sizing' => 'the post gave no price to size the trade from',
+                'no_price' => 'there was no live price yet to place the safety stop loss',
+                'sl_not_movable' => 'price had not passed the entry yet, so the stop loss was not moved',
                 'confirm_expired' => 'you didn\'t tap Copy it within 5 minutes',
                 default => str_replace('_', ' ', $p['limit']),
             };

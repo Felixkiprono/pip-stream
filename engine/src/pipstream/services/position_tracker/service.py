@@ -40,7 +40,7 @@ class PositionTracker:
                 "update positions set volume = greatest(volume - $3, 0), "
                 "status = case when volume - $3 <= 0.0000001 then 'closed' else status end, "
                 "closed_at = case when volume - $3 <= 0.0000001 then now() else closed_at end, "
-                "close_price = $4, profit = coalesce(profit, 0) + coalesce($5, 0) "
+                "close_price = $4, profit = coalesce(profit, 0) + coalesce($5::float8, 0) "
                 "where broker_account_id = $1 and ticket = $2 and status = 'open' returning status, user_id, symbol",
                 tr.broker_account_id, tr.ticket, tr.closed_volume or tr.volume or 0, tr.price, tr.profit)
             if row and row["status"] == "closed":

@@ -87,3 +87,67 @@ def test_channel_template_and_ignore():
     s = parse("#GOLD BUY E2349 S2340 T2360", profile=prof).signal
     assert s.template == "house" and s.symbol == "XAUUSD" and s.sl == 2340 and s.tps == [2360]
     assert parse("Join VIP: XAUUSD BUY 2348 SL 2340 TP 2360", profile=prof).rejected.reason == "ignored_pattern"
+
+
+# ---------------------------------------------------------------- signals in pieces (Gold Hunter ICT)
+GH = ParserProfile(followups_without_reply=True)
+ALERT = ("SIGNAL ALERT\n\nASSET :XAUUSD\nORDER TYPE: SELL XAUUSD\nPRICE @3640\nSL : 3651.00\n\nTP : 3621.00\n"
+         "TP : 3613.00\nTP : Open\n\nApply Proper Money Management")
+
+
+@pytest.mark.parametrize("text,side,price", [
+    ("XAUUSD BUY NOW", "buy", None), ("XAUUSD SELL NOW", "sell", None), ("Gold buy now @ 3492", "buy", 3492),
+    ("🔥 XAUUSD BUY 🔥", "buy", None),
+])
+def test_direction_only_post_waits_for_levels(text, side, price):
+    s = parse(text).signal
+    assert s and s.kind == "open" and s.levels_pending and (s.symbol, s.side) == ("XAUUSD", side)
+    assert s.sl is None and s.tps == [] and s.entry.price == price
+
+
+@pytest.mark.parametrize("text", ["Gold buy looking strong today", "GOLD SELL NOW SL 3651", "XAUUSD BUY 3490 3480"])
+def test_not_a_direction_only_post(text):
+    r = parse(text)
+    assert not (r.signal and r.signal.levels_pending)
+
+
+def test_alert_with_open_tp_is_a_runner():
+    s = parse(ALERT).signal
+    assert (s.side, s.entry.price, s.sl, s.tps, s.runner) == ("sell", 3640, 3651, [3621, 3613], True)
+    assert not s.levels_pending
+
+
+@pytest.mark.parametrize("text,frac,be,plus", [
+    ("+55pips running now ✅\n\nScalpers, lock in half your profits and shift to BE+ as we head toward our first "
+     "checkpoint.", 0.5, True, True),
+    ("take 50% now", 0.5, False, False),
+    ("Book 30% and move SL to entry", 0.3, True, False),
+    ("secure partials, risk free now", 0.5, True, False),
+    ("Close your runners now, well done fam", 1.0, False, False),
+])
+def test_profit_taking_words(text, frac, be, plus):
+    s = parse(text, profile=GH).signal
+    assert s and s.kind == "close"
+    assert (s.close_fraction, s.move_sl_to_entry, s.be_plus) == (frac, be, plus)
+
+
+@pytest.mark.parametrize("text,plus", [("shift to BE+", True), ("Set BE", False), ("move SL to entry", False),
+                                       ("SL to BE+ now", True)])
+def test_breakeven_words(text, plus):
+    s = parse(text, profile=GH).signal
+    assert s and s.kind == "modify" and s.move_sl_to_entry and s.be_plus == plus
+
+
+def test_without_reply_needs_the_channel_flag():
+    assert parse("lock in half your profits").rejected.reason.startswith("low_confidence")
+    assert parse("lock in half your profits", reply=1).signal.close_fraction == 0.5
+
+
+def test_channel_words_and_pip_size():
+    prof = ParserProfile(followups_without_reply=True, partial_words=["pay yourself"],
+                         breakeven_words=["protect the trade"], close_words=["we're out"], pip_sizes={"XAUUSD": 1.0})
+    s = parse("Pay yourself and protect the trade", profile=prof).signal
+    assert (s.kind, s.close_fraction, s.move_sl_to_entry) == ("close", 0.5, True)
+    assert parse("We're out 🙌", profile=prof).signal.close_fraction == 1.0
+    s = parse("GOLD BUY 3492 SL 9 pips TP 19 pips", profile=prof).signal  # this channel's pip is $1
+    assert (s.sl, s.tps, s.pip) == (3483, [3511], 1.0)

@@ -82,6 +82,12 @@ class ParserProfile(BaseModel):
     sell_words: list[str] = Field(default_factory=lambda: ["SELL", "SHORT"])
     followups_without_reply: bool = False  # trust "move SL to BE" posted without a reply
     max_text_len: int = 600
+    # the channel's own words, on top of the built-in ones (matched as whole words, any case)
+    partial_words: list[str] = Field(default_factory=list)    # close half ("bank some", "pay yourself")
+    breakeven_words: list[str] = Field(default_factory=list)  # SL to entry ("protect the trade")
+    close_words: list[str] = Field(default_factory=list)      # close everything ("we're out")
+    # pip size per symbol when the channel counts differently, e.g. {"XAUUSD": 1.0} for "$1 = 1 pip"
+    pip_sizes: dict[str, float] = Field(default_factory=dict)
 
 
 @dataclass
@@ -117,10 +123,15 @@ def _expand_shorthand(a: float, b_str: str) -> float:
 
 
 _FOLLOW_BE = re.compile(r"\b(?:MOVE|SET|PUT|SHIFT)?\s*(?:SL|S/L|STOP\s*LOSS|STOPLOSS)\s*(?:TO|AT|@)?\s*"
-                        r"(?:ENTRY|BE|B/E|BREAK\s*EVEN|BREAKEVEN|COST)\b|\bBREAK\s*EVEN\b|\bBREAKEVEN\b")
+                        r"(?:ENTRY|BE|B/E|BREAK\s*EVEN|BREAKEVEN|COST)\b|\bBREAK\s*EVEN\b|\bBREAKEVEN\b"
+                        r"|\b(?:MOVE|SET|PUT|SHIFT)\s*(?:IT\s*)?(?:TO|AT)\s*(?:ENTRY|COST)\b"
+                        r"|\b(?:MOVE|SET|PUT|SHIFT)\s*(?:IT\s*)?(?:TO|AT)?\s*(?:BE|B/E)\b"
+                        r"|\bBE\s*\+|\bRISK\s*FREE\b")
+# "BE+": entry plus a small buffer in profit (the account's be_plus_pips)
+_BE_PLUS = re.compile(r"\b(?:BE|B/E|BREAK\s*EVEN|BREAKEVEN|ENTRY)\s*\+")
 _FOLLOW_NEW_SL = re.compile(rf"\b(?:MOVE|SET|NEW|ADJUST|CHANGE)\s*(?:SL|S/L|STOP\s*LOSS)\s*(?:TO|AT|@|:)?\s*({NUM})")
 _FOLLOW_NEW_TP = re.compile(rf"\b(?:NEW|MOVE|SET|ADJUST|CHANGE)\s*(?:TP|T/P|TAKE\s*PROFIT)\s*(?:TO|AT|@|:)?\s*({NUM})")
-_FOLLOW_PARTIAL = re.compile(rf"\b(?:CLOSE|TAKE|SECURE)\s*(?:(HALF|PARTIALS?)|({NUM})\s*%)")
+_FOLLOW_PARTIAL = re.compile(rf"\b(?:CLOSE|TAKE|SECURE|LOCK(?:\s*IN)?|BOOK|BANK)\s*(?:(HALF|PARTIALS?)|({NUM})\s*%)")
 _FOLLOW_CLOSE = re.compile(r"\b(?:CLOSE|EXIT)\s*(?:ALL|NOW|FULL|TRADES?|IT|POSITIONS?|EARLY)?\b")
 _INFO = re.compile(r"\b(HIT|SMASHED|RUNNING|BOOKED|SECURED|CONGRATS|RESULTS?|REPORT)\b")
 _OPTIONS_DIR = re.compile(r"\b(RISE|FALL|CALL|PUT|HIGHER|LOWER)\b")
@@ -131,6 +142,11 @@ _SL = re.compile(rf"(?:\b(?:SL|S/L|STOP\s*LOSS|STOPLOSS)|(?<!BUY )(?<!SELL )\bST
 # "TP 2360" does not (the digit is the start of the price).
 _TP = re.compile(rf"\b(?:TP|T/P|TAKE\s*PROFIT|TARGETS?)(?:\d|\s+\d(?=\s*[:=).]\s|\s*-?\s+\d))?\s*[:=@-]?\s*"
                  rf"((?:{NUM})(?:\s*(?:/|,|\||&|AND|-)\s*{NUM})*)\s*(PIPS?)?")
+# "TP: Open" / "TP3 - open": a leg with no target (a runner)
+_TP_OPEN = re.compile(r"\b(?:TP|T/P|TAKE\s*PROFIT|TARGET)\s*\d?\s*[:=@-]?\s*OPEN\b")
+# what may stand next to symbol + direction in a "XAUUSD BUY NOW" post (levels follow later)
+_HEAD_FILLER = re.compile(rf"\b(?:NOW|MARKET|CMP|ASAP|INSTANT|INSTANTLY|IMMEDIATELY|EXECUTION|EXECUTE|ORDER|ENTER|"
+                          rf"ENTRY|PRICE|AT|SIGNAL|ALERT|NEW|TRADE)\b|@|{NUM}")
 _ENTRY_KW = re.compile(rf"\b(?:ENTRY|ENTER|OPEN|PRICE|ZONE)\s*(?:PRICE|ZONE|AT)?\s*[:=@]?\s*({NUM})"
                        rf"(?:\s*(?:-|/|~|TO)\s*({NUM}))?")
 
@@ -160,8 +176,15 @@ class SignalParser:
         symbols = self._find_symbols(norm, aliases)
         sides = self._find_sides(norm, profile)
         has_num = bool(re.search(r"\d", norm))
-        followup_word = bool(_FOLLOW_BE.search(norm) or _FOLLOW_CLOSE.search(norm)
-                             or _FOLLOW_PARTIAL.search(norm) or _FOLLOW_NEW_SL.search(norm) or _FOLLOW_NEW_TP.search(norm))
+        fw = self._followup_words(norm, profile)
+        followup_word = bool(fw["be"] or fw["close"] or fw["partial"] or _FOLLOW_NEW_SL.search(norm)
+                             or _FOLLOW_NEW_TP.search(norm))
+
+        # "XAUUSD BUY NOW": symbol and direction only; SL/TP come in a later post
+        if (len(symbols) == 1 and sides and len(set(sides)) == 1 and not followup_word
+                and self._is_head(norm, aliases, profile)):
+            sig = self._head(norm, text, channel_id, source, profile, symbols[0], sides[0])
+            return self._finish(sig, ["levels_to_follow"], profile, reject)
 
         # fast prefilter: needs (direction + number) or a follow-up phrase
         if not ((sides and has_num) or followup_word or (_OPTIONS_DIR.search(norm) and has_num)):
@@ -185,7 +208,7 @@ class SignalParser:
 
         # 3) follow-ups (modify / close) for an earlier signal
         if followup_word:
-            sig, issues = self._extract_followup(norm, text, channel_id, source, profile, symbols)
+            sig, issues = self._extract_followup(norm, text, channel_id, source, profile, symbols, fw)
             if sig:
                 return self._finish(sig, issues, profile, reject)
 
@@ -236,6 +259,47 @@ class SignalParser:
                     out.append((m.start(), side))
         return [s for _, s in sorted(out)]
 
+    @staticmethod
+    def _phrase(norm: str, words: list[str]) -> bool:
+        for w in words:
+            w = normalise(w)
+            if w and re.search(r"(?<![A-Z0-9])" + re.escape(w).replace(r"\ ", r"\s+") + r"(?![A-Z0-9])", norm):
+                return True
+        return False
+
+    def _followup_words(self, norm: str, profile: ParserProfile) -> dict:
+        return {"partial": _FOLLOW_PARTIAL.search(norm) or self._phrase(norm, profile.partial_words),
+                "be": bool(_FOLLOW_BE.search(norm)) or self._phrase(norm, profile.breakeven_words),
+                "close": bool(_FOLLOW_CLOSE.search(norm)) or self._phrase(norm, profile.close_words)}
+
+    @staticmethod
+    def _is_head(norm: str, aliases: dict[str, str], profile: ParserProfile) -> bool:
+        """Only a symbol, a direction, "now"-type words and at most one price: no levels at all."""
+        if _SL.search(norm) or _TP.search(norm) or _TP_OPEN.search(norm) or _OPTIONS_DUR.search(norm):
+            return False
+        if len(re.findall(NUM, norm)) > 1:
+            return False
+        rest = norm
+        for word in sorted([*aliases, *profile.buy_words, *profile.sell_words], key=len, reverse=True):
+            rest = re.sub(r"(?<![A-Z0-9_])" + re.escape(word.upper()).replace(r"\ ", r"\s*") + r"(?![A-Z0-9_])", " ", rest)
+        rest = _HEAD_FILLER.sub(" ", rest)
+        return not re.sub(r"[\s.,:;/|\-+()=~#'&$%]", "", rest)
+
+    def _pip(self, symbol: str, profile: ParserProfile) -> tuple[float, float | None]:
+        """(pip size to use, the channel's own size when it differs from the catalog)."""
+        info = self.catalog.info(symbol)
+        own = profile.pip_sizes.get(symbol) or {k.upper(): v for k, v in profile.pip_sizes.items()}.get(symbol)
+        if own:
+            return float(own), float(own)
+        return (info.pip if info else 0.0001), None
+
+    def _head(self, norm, text, channel_id, source, profile, symbol, side) -> ParsedSignal:
+        m = re.search(NUM, norm)
+        entry = EntrySpec(type="market", price=float(m.group(0)) if m else None)
+        return ParsedSignal(channel_id=channel_id, source=source, kind="open", symbol=symbol, side=side, entry=entry,
+                            levels_pending=True, pip=self._pip(symbol, profile)[1], confidence=0.9,
+                            parser_profile=profile.id, raw_text=text)
+
     # ---------------------------------------------------------------- open
     def _extract_open(self, norm, text, channel_id, source, profile, symbols, side):
         issues: list[str] = []
@@ -244,8 +308,7 @@ class SignalParser:
         if len(symbols) > 1:
             issues.append("multiple_symbols")
             conf -= 0.5
-        info = self.catalog.info(symbol)
-        pip = info.pip if info else 0.0001
+        pip, own_pip = self._pip(symbol, profile)
 
         entry = self._entry(norm, profile, side)
         ref = entry.reference_price()
@@ -276,7 +339,8 @@ class SignalParser:
                 if flag and flag not in issues:
                     issues.append(flag)
                     conf -= 0.05
-        if not tps and not tp_pips:
+        runner = bool(_TP_OPEN.search(norm))
+        if not tps and not tp_pips and not runner:
             issues.append("missing_tp")
             conf -= 0.1
 
@@ -286,7 +350,7 @@ class SignalParser:
             conf -= 0.15
 
         sig = ParsedSignal(channel_id=channel_id, source=source, kind="open", symbol=symbol, side=side,
-                           entry=entry, sl=sl, tps=tps, sl_pips=sl_pips, tp_pips=tp_pips,
+                           entry=entry, sl=sl, tps=tps, sl_pips=sl_pips, tp_pips=tp_pips, runner=runner, pip=own_pip,
                            confidence=round(max(conf, 0.0), 3), parser_profile=profile.id, raw_text=text)
         return sig, issues
 
@@ -350,23 +414,29 @@ class SignalParser:
         return penalty
 
     # ---------------------------------------------------------------- follow-ups
-    def _extract_followup(self, norm, text, channel_id, source, profile, symbols):
+    def _extract_followup(self, norm, text, channel_id, source, profile, symbols, fw=None):
+        fw = fw or self._followup_words(norm, profile)
         issues: list[str] = []
         conf = 0.95 if source.reply_to_id else (0.85 if profile.followups_without_reply else 0.6)
         if not source.reply_to_id:
             issues.append("no_reply_anchor")
         kw = dict(channel_id=channel_id, source=source, symbol=symbols[0] if symbols else None,
                   parser_profile=profile.id, raw_text=text)
-        if m := _FOLLOW_PARTIAL.search(norm):
-            frac = 0.5 if m.group(1) else min(float(m.group(2)) / 100.0, 1.0)
-            return ParsedSignal(kind="close", close_fraction=frac, confidence=conf, **kw), issues
-        if _FOLLOW_BE.search(norm):
-            return ParsedSignal(kind="modify", move_sl_to_entry=True, confidence=conf, **kw), issues
+        be, be_plus = bool(fw["be"]), bool(_BE_PLUS.search(norm))
+        if fw["partial"]:  # "lock in half and shift to BE+" does both: close part, then move the rest
+            m = fw["partial"] if isinstance(fw["partial"], re.Match) else None
+            pct = re.search(rf"({NUM})\s*%", norm)
+            frac = (0.5 if m.group(1) else float(m.group(2)) / 100.0) if m else \
+                (float(pct.group(1)) / 100.0 if pct else 0.5)
+            return ParsedSignal(kind="close", close_fraction=min(frac, 1.0), move_sl_to_entry=be, be_plus=be and be_plus,
+                                confidence=conf, **kw), issues
+        if be:
+            return ParsedSignal(kind="modify", move_sl_to_entry=True, be_plus=be_plus, confidence=conf, **kw), issues
         m_sl, m_tp = _FOLLOW_NEW_SL.search(norm), _FOLLOW_NEW_TP.search(norm)
         if m_sl or m_tp:
             return ParsedSignal(kind="modify", new_sl=float(m_sl.group(1)) if m_sl else None,
                                 new_tp=float(m_tp.group(1)) if m_tp else None, confidence=conf, **kw), issues
-        if _FOLLOW_CLOSE.search(norm):
+        if fw["close"]:
             return ParsedSignal(kind="close", close_fraction=1.0, confidence=conf, **kw), issues
         return None, issues
 
@@ -421,5 +491,6 @@ class SignalParser:
         conf -= self._validate_levels(side, entry.reference_price(), sl, tps, issues)
         sig = ParsedSignal(channel_id=channel_id, source=source, kind="open", symbol=symbol, side=side,
                            entry=entry, sl=sl, tps=tps, confidence=round(max(conf, 0), 3),
+                           runner=bool(_TP_OPEN.search(norm)), pip=self._pip(symbol, profile)[1],
                            parser_profile=profile.id, template=name, raw_text=text)
         return sig, issues

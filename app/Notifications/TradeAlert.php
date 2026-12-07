@@ -27,7 +27,7 @@ class TradeAlert extends Notification implements ShouldQueue
         if ($prefs->has('telegram_bot') && $prefs['telegram_bot']) {
             $via[] = TelegramBotChannel::class;
         }
-        if ($prefs->has('email') && in_array($this->kind, ['trade_failed', 'signal_skipped', 'ea_offline', 'ea_online', 'tg_disconnected', 'tg_reconnected', 'payment_failed', 'plan_ending'], true)) {
+        if ($prefs->has('email') && in_array($this->kind, ['trade_failed', 'signal_skipped', 'levels_missing', 'ea_offline', 'ea_online', 'tg_disconnected', 'tg_reconnected', 'payment_failed', 'plan_ending'], true)) {
             $via[] = 'mail';
         }
 
@@ -46,7 +46,7 @@ class TradeAlert extends Notification implements ShouldQueue
     public function toTelegram(object $notifiable): string
     {
         $icon = ['trade_opened' => '✅', 'trade_modified' => '🛡', 'trade_closed' => '📕', 'position_closed' => '🎯',
-            'trade_failed' => '⚠️', 'signal_skipped' => '⏸', 'ea_offline' => '🔌', 'ea_online' => '✅',
+            'trade_failed' => '⚠️', 'signal_skipped' => '⏸', 'levels_missing' => '⏳', 'ea_offline' => '🔌', 'ea_online' => '✅',
             'tg_disconnected' => '🔌', 'tg_reconnected' => '✅', 'plan_ending' => '⏰', 'plan_ended' => '⛔',
             'payment_failed' => '💳'][$this->kind] ?? '•';
 
@@ -62,6 +62,7 @@ class TradeAlert extends Notification implements ShouldQueue
             'trade_opened', 'trade_modified', 'trade_closed', 'position_closed' => [['📈 My trades' => 'm:trades', '💰 Profit' => 'm:pnl']],
             'trade_failed' => [['🔎 See what happened' => $app('/app/alerts')]],
             'signal_skipped' => [['📊 Status' => 'm:status']],
+            'levels_missing' => [['📈 My trades' => 'm:trades', '🛑 Close all trades' => 'ca:ask']],
             'ea_offline' => [['📶 Ping MetaTrader' => 'm:ping', '🔧 Fix it in the app' => $app('/app/brokers')]],
             'ea_online', 'tg_reconnected' => [['📊 Status' => 'm:status']],
             'tg_disconnected' => [['🔗 Reconnect Telegram' => $app('/start/telegram')]],
@@ -73,7 +74,7 @@ class TradeAlert extends Notification implements ShouldQueue
     /** Trades opening/closing can be muted in the bot; health and plan notices can't. */
     public function telegramIsTradeAlert(): bool
     {
-        return in_array($this->kind, ['trade_opened', 'trade_modified', 'trade_closed', 'position_closed', 'signal_skipped'], true);
+        return in_array($this->kind, ['trade_opened', 'trade_modified', 'trade_closed', 'position_closed', 'signal_skipped', 'levels_missing'], true);
     }
 
     public function toMail(object $notifiable): MailMessage

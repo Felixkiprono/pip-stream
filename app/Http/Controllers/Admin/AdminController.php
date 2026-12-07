@@ -348,6 +348,35 @@ class AdminController extends Controller
         return ['ok' => true];
     }
 
+    /**
+     * A parser profile's channel wording: extra words for "close half", "SL to entry" and "close
+     * all", the pip size per symbol when the channel counts differently, and whether management
+     * posts that are not replies are trusted (Gold Hunter style "lock in half, shift to BE+").
+     */
+    public function updateProfile(Request $req, ParserProfile $profile, Bus $bus)
+    {
+        $d = $req->validate([
+            'followups_without_reply' => ['sometimes', 'boolean'],
+            'partial_words' => ['sometimes', 'array', 'max:40'], 'partial_words.*' => ['nullable', 'string', 'max:60'],
+            'breakeven_words' => ['sometimes', 'array', 'max:40'], 'breakeven_words.*' => ['nullable', 'string', 'max:60'],
+            'close_words' => ['sometimes', 'array', 'max:40'], 'close_words.*' => ['nullable', 'string', 'max:60'],
+            'pip_sizes' => ['sometimes', 'array', 'max:40'], 'pip_sizes.*' => ['numeric', 'gt:0', 'max:1000'],
+        ]);
+        foreach (array_keys($d['pip_sizes'] ?? []) as $sym) {
+            abort_unless(preg_match('/^[A-Z0-9._]{2,20}$/', (string) $sym), 422, "Symbol {$sym} looks wrong: use capitals like XAUUSD.");
+        }
+        foreach (['partial_words', 'breakeven_words', 'close_words'] as $k) {
+            if (isset($d[$k])) {
+                $d[$k] = array_values(array_unique(array_filter(array_map(fn ($w) => trim((string) $w), $d[$k]))));
+            }
+        }
+        $profile->update(['config' => array_merge((array) $profile->config, $d), 'version' => $profile->version + 1, 'updated_at' => now()]);
+        AuditLog::record($req->user()->id, 'parser_profile_updated', 'parser_profile', $profile->id, $d);
+        $bus->publish('config.changed', ['entity' => 'parser_profile', 'entity_id' => $profile->id]);
+
+        return ['profile' => $profile->fresh()->only(['id', 'name', 'version', 'min_confidence', 'config'])];
+    }
+
     /** Ask the engine how a post would parse, without storing anything. */
     public function parsePreview(Request $req)
     {

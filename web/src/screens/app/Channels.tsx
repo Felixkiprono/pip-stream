@@ -28,6 +28,9 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
   const [live, setLive] = useState(c.rule?.mode === 'live')
   const [enabled, setEnabled] = useState(c.rule?.enabled ?? true)
   const [askFirst, setAskFirst] = useState(!!c.rule?.limits?.confirm_first)
+  const [onNow, setOnNow] = useState(!!c.rule?.limits?.enter_on_now)
+  const [safety, setSafety] = useState(String(c.rule?.limits?.safety_sl_pips ?? 100))
+  const [bePlus, setBePlus] = useState(String(c.rule?.limits?.be_plus_pips ?? 10))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const selected = brokers.data?.brokers.find((b) => b.id === broker)
@@ -37,7 +40,10 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
     setBusy(true)
     setErr('')
     try {
-      const saved = await saveRule(c.id, { style: style === 'custom' ? 'balanced' : style, broker_account_id: broker || undefined, live: live && !isPaper, enabled, confirm_first: askFirst })
+      const saved = await saveRule(c.id, {
+        style: style === 'custom' ? 'balanced' : style, broker_account_id: broker || undefined, live: live && !isPaper, enabled, confirm_first: askFirst,
+        enter_on_now: onNow, safety_sl_pips: Number(safety) || 100, be_plus_pips: bePlus === '' ? 10 : Number(bePlus),
+      })
       qc.invalidateQueries({ queryKey: ['channels'] })
       qc.invalidateQueries({ queryKey: ['brokers'] })
       if (saved) onClose()
@@ -98,6 +104,38 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
             <span className="block text-sm text-ink-3">The PipStream bot asks "Copy it?" on Telegram. No answer in 5 minutes: skipped.</span>
           </span>
           <Toggle on={askFirst} onChange={setAskFirst} label="Ask me before each trade" />
+        </div>
+        <div className="space-y-3 rounded-2xl bg-surface-2 p-3">
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              <span className="block font-semibold">Enter on "BUY NOW" / "SELL NOW"</span>
+              <span className="block text-sm text-ink-3">
+                When the channel posts only the direction first, buy or sell straight away with a safety stop loss. Its SL/TP post then sets the real levels.
+                If none comes within 3 minutes, the trade keeps the safety stop loss and we tell you.
+              </span>
+            </span>
+            <Toggle on={onNow} onChange={setOnNow} label='Enter on "BUY NOW"' />
+          </div>
+          {onNow && (
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-sm">
+                <span className="mb-1 block font-semibold">Safety stop loss</span>
+                <span className="flex items-center gap-2">
+                  <input inputMode="decimal" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-[16px] outline-none focus:border-brand" value={safety} onChange={(e) => setSafety(e.target.value.replace(/[^\d.]/g, ''))} aria-label="Safety stop loss in pips" />
+                  <span className="text-ink-3">pips</span>
+                </span>
+                <span className="mt-1 block text-ink-3">Gold: 100 pips = $10 of price</span>
+              </label>
+              <label className="text-sm">
+                <span className="mb-1 block font-semibold">"BE+" keeps</span>
+                <span className="flex items-center gap-2">
+                  <input inputMode="decimal" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-[16px] outline-none focus:border-brand" value={bePlus} onChange={(e) => setBePlus(e.target.value.replace(/[^\d.]/g, ''))} aria-label="BE plus buffer in pips" />
+                  <span className="text-ink-3">pips</span>
+                </span>
+                <span className="mt-1 block text-ink-3">profit when the channel says BE+</span>
+              </label>
+            </div>
+          )}
         </div>
         <div>
           <p className="mb-2 text-sm font-semibold text-ink-3">Trade size</p>

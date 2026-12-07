@@ -109,6 +109,11 @@ class ParsedSignal(BaseModel):
     new_sl: float | None = None
     new_tp: float | None = None
     close_fraction: float | None = None  # 1.0 = close all
+    be_plus: bool = False  # "BE+": SL to entry plus the account's small buffer (with move_sl_to_entry)
+    # open signals in pieces: "XAUUSD BUY NOW" has no SL/TP yet; the full alert follows
+    levels_pending: bool = False
+    runner: bool = False  # "TP: Open": one leg with no TP, closed by the channel or its SL
+    pip: float | None = None  # pip size the channel uses for this symbol, when it differs from ours
     options: OptionsSpec | None = None
     confidence: float
     parser_profile: str | None = None

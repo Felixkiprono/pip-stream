@@ -81,6 +81,10 @@ class ChannelController extends Controller
             'max_daily_loss' => ['nullable', 'numeric', 'min:0'],
             'stake' => ['nullable', 'numeric', 'min:0.35', 'max:1000'],
             'confirm_first' => ['sometimes', 'boolean'],
+            // signals in pieces: buy on "BUY NOW" with a safety SL, the channel's SL/TP post fills in the rest
+            'enter_on_now' => ['sometimes', 'boolean'],
+            'safety_sl_pips' => ['sometimes', 'nullable', 'numeric', 'min:10', 'max:2000'],
+            'be_plus_pips' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:500'],
         ]);
         $broker = $data['broker_account_id'] ?? null
             ? $u->brokerAccounts()->findOrFail($data['broker_account_id'])
@@ -105,6 +109,14 @@ class ChannelController extends Controller
         abort_if($ask && ! \App\Pipstream\Bot\Bot::chatOf($u), 422, 'Connect Telegram alerts first (Settings): that is where PipStream asks you.');
         if ($ask) {
             $preset['limits']['confirm_first'] = true;
+        }
+        // like "ask me first", these survive a change of style
+        $old = (array) ($rule->limits ?? []);
+        foreach (['enter_on_now', 'safety_sl_pips', 'be_plus_pips'] as $k) {
+            $v = array_key_exists($k, $data) ? $data[$k] : ($old[$k] ?? null);
+            if ($v !== null && $v !== false) {
+                $preset['limits'][$k] = $k === 'enter_on_now' ? true : (float) $v;
+            }
         }
         $rule->fill($preset + [
             'broker_account_id' => $broker->id, 'enabled' => $data['enabled'] ?? true,

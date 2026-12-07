@@ -98,6 +98,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('kill-switch', [AdminController::class, 'killSwitch']);
         Route::get('channels', [AdminController::class, 'channels']);
         Route::put('channels/{channel}', [AdminController::class, 'updateChannel']);
+        Route::put('parser-profiles/{profile}', [AdminController::class, 'updateProfile']);
         Route::post('parse-preview', [AdminController::class, 'parsePreview']);
         Route::get('review', [AdminController::class, 'review']);
         Route::get('users', [AdminController::class, 'users']);

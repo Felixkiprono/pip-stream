@@ -1,0 +1,70 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Channel;
+use App\Models\ParserProfile;
+use App\Pipstream\EventHandler;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/** Signals in pieces ("XAUUSD BUY NOW", then the SL/TP post): the customer's setting, the
+ *  admin's channel wording, and what the customer is told. */
+class SplitSignalsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_enter_on_now_is_off_by_default_and_survives_a_style_change(): void
+    {
+        $u = $this->customer();
+        $ch = Channel::create(['tg_chat_id' => -100779, 'title' => 'Gold Hunter ICT', 'parser_profile_id' => 'pp_default']);
+        DB::table('subscriptions')->insert(['user_id' => $u->id, 'channel_id' => $ch->id]);
+        $this->actingAs($u)->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'balanced'])->assertOk();
+        $this->assertArrayNotHasKey('enter_on_now', (array) json_decode(DB::table('copy_rules')->value('limits'), true));
+
+        $this->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'balanced', 'enter_on_now' => true,
+            'safety_sl_pips' => 120, 'be_plus_pips' => 0])->assertOk();
+        $this->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'careful'])->assertOk();
+        $limits = json_decode(DB::table('copy_rules')->value('limits'), true);
+        $this->assertTrue($limits['enter_on_now']);
+        $this->assertEquals(120, $limits['safety_sl_pips']);
+        $this->assertEquals(0, $limits['be_plus_pips']);
+
+        $this->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'careful', 'enter_on_now' => false])->assertOk();
+        $this->assertArrayNotHasKey('enter_on_now', json_decode(DB::table('copy_rules')->value('limits'), true));
+        $this->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'careful', 'safety_sl_pips' => 2])->assertStatus(422);
+    }
+
+    public function test_admin_sets_a_channels_wording(): void
+    {
+        $p = ParserProfile::firstOrCreate(['id' => 'pp_default'], ['name' => 'Default', 'config' => []]);
+        $v = $p->version;
+        $this->actingAs($this->customer())->putJson("/api/v1/admin/parser-profiles/{$p->id}", ['close_words' => ['x']])
+            ->assertForbidden();
+        $admin = $this->customer(['role' => 'admin']);
+        $this->actingAs($admin)->putJson("/api/v1/admin/parser-profiles/{$p->id}", [
+            'followups_without_reply' => true, 'partial_words' => [' pay yourself ', '', 'pay yourself'],
+            'pip_sizes' => ['XAUUSD' => 1],
+        ])->assertOk()->assertJsonPath('profile.config.partial_words', ['pay yourself']);
+        $p->refresh();
+        $this->assertTrue($p->config['followups_without_reply']);
+        $this->assertEquals(['XAUUSD' => 1], $p->config['pip_sizes']);
+        $this->assertSame($v + 1, $p->version);
+        $this->putJson("/api/v1/admin/parser-profiles/{$p->id}", ['pip_sizes' => ['gold!' => 1]])->assertStatus(422);
+    }
+
+    public function test_customer_is_told_when_the_levels_never_came_and_not_while_waiting(): void
+    {
+        $u = $this->customer();
+        $limit = fn (string $l, string $d = '') => (new EventHandler)(['topic' => 'risk.limit_hit', 'trace_id' => 't',
+            'payload' => ['user_id' => $u->id, 'broker_account_id' => 'b', 'copy_rule_id' => 'r', 'signal_id' => 's',
+                'limit' => $l, 'detail' => $d]]);
+        $limit('levels_to_follow');
+        $this->assertSame(0, $u->notifications()->count());   // the SL/TP post will open it: nothing to say
+        $limit('levels_missing', 'BUY XAUUSD: no SL/TP from the channel; 3 trade(s) on the safety stop loss at 3481.8');
+        $n = $u->notifications()->first()->data;
+        $this->assertSame('levels_missing', $n['kind']);
+        $this->assertStringContainsString('3481.8', $n['body']);
+    }
+}

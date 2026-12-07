@@ -201,11 +201,14 @@ class AdminController extends Controller
         } catch (Throwable $e) {
             $add('Infrastructure', 'Queue', 'warn', 'size unknown');
         }
-        try {
-            Http::timeout(2)->get(rtrim(config('pipstream.engine_url'), '/').'/health')->throw();
-            $add('Infrastructure', 'Engine HTTP (parse preview)', 'ok', config('pipstream.engine_url'));
-        } catch (Throwable $e) {
-            $add('Infrastructure', 'Engine HTTP (parse preview)', 'fail', 'not reachable at '.config('pipstream.engine_url'));
+        $engine = \App\Pipstream\EngineHealth::check();
+        $add('Infrastructure', 'Engine service (health check)', $engine['reachable'] ? ($engine['ok'] ? 'ok' : 'fail') : 'fail',
+            $engine['reachable'] ? ($engine['ok'] ? 'all workers up · '.config('pipstream.engine_url')
+                : 'answering, but a worker is down: '.implode(', ', array_keys(array_filter($engine['workers'], fn ($w) => ! ($w['ok'] ?? false)))))
+                : $engine['error'].': is the engine container running? Check its logs in NanoDeploi.');
+        if ($engine['same_code'] !== null) {
+            $add('Infrastructure', 'Engine code matches the website', $engine['same_code'] ? 'ok' : 'warn', $engine['same_code']
+                ? "both {$engine['code']}" : "engine runs {$engine['code']}, website ships {$engine['site_code']}: redeploy the engine service");
         }
 
         // ---------------------------------------------------------------- engine workers
@@ -293,6 +296,7 @@ class AdminController extends Controller
             'alerts' => DB::table('system_alerts')->orderByRaw('resolved_at is not null')->orderByDesc('started_at')->limit(30)
                 ->get(['id', 'key', 'severity', 'title', 'detail', 'started_at', 'resolved_at']),
             'workers' => $workers,
+            'engine' => $engine,
             'my_telegram' => $acc ? ['linked' => $acc->isLinked(), 'status' => $acc->status, 'phone_hint' => $acc->phone_hint,
                 'last_error' => $acc->last_error] : null,
         ];

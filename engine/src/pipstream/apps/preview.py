@@ -22,12 +22,30 @@ class PreviewIn(BaseModel):
     profile: dict | None = None  # unsaved profile config to try
 
 
-def build_app(par) -> FastAPI:
+def build_app(par, c: Context | None = None) -> FastAPI:
+    c = c or par.c
     app = FastAPI(title="pipstream-intake", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.get("/health")
     async def health():
-        return {"ok": True}
+        """The engine's health check: every worker's heartbeat (under 30 s old = up) and the code
+        it runs. 503 when a worker is down, so a host's HTTP health check (NanoDeploi, Docker,
+        uptime monitors) can use GET :8001/health as is."""
+        import time
+
+        from fastapi.responses import JSONResponse
+
+        from ..common.version import code_version
+        p, now, workers = c.settings.stream_prefix, time.time(), {}
+        for w in ("intake", "risk", "executor"):
+            try:
+                beat = await c.redis.get(f"{p}:health:{w}")
+            except Exception:
+                beat = None
+            age = round(now - float(beat), 1) if beat else None
+            workers[w] = {"ok": age is not None and age < 30, "seconds_ago": age}
+        ok = all(w["ok"] for w in workers.values())
+        return JSONResponse({"ok": ok, "code": code_version(), "workers": workers}, status_code=200 if ok else 503)
 
     @app.post("/parse-preview")
     async def preview(body: PreviewIn):
@@ -47,7 +65,7 @@ def build_app(par) -> FastAPI:
 async def serve_preview(c: Context, par) -> None:
     import uvicorn
     s = c.settings
-    server = uvicorn.Server(uvicorn.Config(build_app(par), host=s.intake_http_host, port=s.intake_http_port,
+    server = uvicorn.Server(uvicorn.Config(build_app(par, c), host=s.intake_http_host, port=s.intake_http_port,
                                            log_level="warning", access_log=False))
     server.install_signal_handlers = lambda: None  # the worker runtime owns SIGTERM
     task = server.serve()

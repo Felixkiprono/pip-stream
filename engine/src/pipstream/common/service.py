@@ -51,9 +51,10 @@ async def heartbeat(c: Context, every_s: float = 5.0) -> None:
     while not c.stop.is_set():
         with contextlib.suppress(Exception):
             await c.redis.set(c.health_key(), str(time.time()), ex=30)
-        if c.status is not None:
-            with contextlib.suppress(Exception):
-                await c.redis.set(f"{c.health_key()}:status", json.dumps(c.status(), default=str), ex=30)
+        with contextlib.suppress(Exception):
+            from .version import code_version
+            status = {**(c.status() if c.status is not None else {}), "code": code_version()}
+            await c.redis.set(f"{c.health_key()}:status", json.dumps(status, default=str), ex=30)
         with contextlib.suppress(asyncio.TimeoutError):
             await asyncio.wait_for(c.stop.wait(), every_s)
 

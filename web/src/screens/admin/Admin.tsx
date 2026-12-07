@@ -247,6 +247,7 @@ export function AdminParser() {
     <>
       <H>Parser lab</H>
       <p className="mb-4 text-ink-2">Paste a channel post to see exactly how the rule-based parser reads it. Nothing is stored or traded.</p>
+      <EngineStatus />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card className="min-w-0">
           <textarea className="h-48 w-full resize-y rounded-2xl border border-line bg-bg p-3 font-mono text-sm outline-none focus:border-brand" value={text} onChange={(e) => setText(e.target.value)} aria-label="Post text" />
@@ -282,6 +283,27 @@ export function AdminParser() {
       </div>
       <ProfileWording />
     </>
+  )
+}
+
+/** The engine is its own service: is it up, are its workers up, and does it run this website's code? */
+function EngineStatus() {
+  const q = useQuery({ queryKey: ['admin', 'system'], queryFn: () => api<SystemInfo>('admin/system'), refetchInterval: 10000 })
+  const e = q.data?.engine
+  if (!e) return null
+  const down = Object.entries(e.workers).filter(([, w]) => !w.ok).map(([n]) => n)
+  const [tone, text] = !e.reachable
+    ? ['bg-down-soft text-down', `Engine not reachable. Its container is stopped, still starting or crashing: check the engine service's logs in NanoDeploi.`]
+    : down.length
+      ? ['bg-down-soft text-down', `Engine answers, but ${down.join(', ')} ${down.length === 1 ? 'is' : 'are'} down. It restarts workers on its own; if this stays, check the engine logs.`]
+      : e.same_code === false
+        ? ['bg-warn-soft text-warn', `Engine is up but runs older code (${e.code}) than this website (${e.site_code}). Redeploy the engine service.`]
+        : ['bg-up-soft text-up', `Engine is up: intake, risk and executor running${e.code ? ` · code ${e.code}` : ''}.`]
+  return (
+    <div className={clsx('mb-4 flex items-start gap-2 rounded-2xl p-3 text-sm font-medium', tone)}>
+      {e.ok && e.same_code !== false ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" />}
+      <span className="flex-1">{text} <Link to="/admin/system" className="underline">System</Link></span>
+    </div>
   )
 }
 
@@ -715,7 +737,9 @@ export function AdminAudit() {
 
 type Check = { group: string; name: string; state: 'ok' | 'warn' | 'fail'; detail: string }
 type Incident = { id: number; key: string; severity: 'error' | 'warn'; title: string; detail: string | null; started_at: string; resolved_at: string | null }
+type EngineInfo = { reachable: boolean; ok: boolean; code: string | null; site_code: string | null; same_code: boolean | null; workers: Record<string, { ok: boolean; seconds_ago: number | null }>; error: string | null }
 type SystemInfo = {
+  engine?: EngineInfo
   checks: Check[]
   alerts: Incident[]
   workers: { name: string; healthy: boolean; status: Record<string, unknown> | null }[]

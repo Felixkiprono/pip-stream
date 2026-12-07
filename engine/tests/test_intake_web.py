@@ -3,6 +3,8 @@ Telegram itself is replaced by a fake client; the rest (Redis ACL users, Postgre
 is real. Needs Postgres + redis-server."""
 from __future__ import annotations
 
+import time
+
 import asyncio
 
 import httpx
@@ -175,6 +177,16 @@ async def test_parse_preview_endpoint(acl_redis, test_db, keys):
         assert body["signal"]["symbol"] == "XAUUSD" and body["signal"]["tps"] == [2360, 2375]
         r = await h.post("/parse-preview", json={"text": "Good morning traders!"})
         assert r.json()["status"] == "rejected"
+        # health check: no worker heartbeats yet -> 503, then all three up -> 200, with the code hash
+        r = await h.get("/health")
+        assert r.status_code == 503 and r.json()["workers"]["risk"]["ok"] is False
+        from pipstream.common.version import code_version
+        admin = Redis.from_url(acl_redis["url"]("admin"), decode_responses=True)
+        for w in ("intake", "risk", "executor"):
+            await admin.set(f"ps:health:{w}", str(time.time()))
+        r = await h.get("/health")
+        assert r.status_code == 200 and r.json()["ok"] and r.json()["code"] == code_version()
+        await admin.aclose()
     assert await pool.fetchval("select count(*) from signals") == 0   # preview never stores
     await close_context(c)
     await pool.close()

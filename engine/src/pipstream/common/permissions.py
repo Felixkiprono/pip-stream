@@ -37,6 +37,7 @@ SERVICES: dict[str, ServicePerms] = {
         consume=frozenset({T.TG_MESSAGE_NEW, T.TG_MESSAGE_EDITED, T.TG_LOGIN_REQUEST}),
         broadcast=frozenset({T.CONFIG_CHANGED}),
         rw_keys=("ps:dedupe:*", "ps:lease:*", "ps:editver:*", "ps:chtest:*"),
+        ro_keys=("ps:health:*",),  # GET /health reports every worker's heartbeat
         # login requests carry the phone, code and 2FA password: intake deletes each once handled
         extra=("(+xdel ~ps:stream:tg.login.request)",),
     ),

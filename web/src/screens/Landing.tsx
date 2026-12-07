@@ -5,9 +5,10 @@ import {
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { BetaPill, ThemeButton } from '../components/Plan'
 import { Logo } from '../components/ui'
+import { GuideVideo } from '../components/GuideVideo'
 import { api, post } from '../lib/api'
 import { legalLinks } from './Legal'
 import { isAdmin, nextStep, useSession } from '../lib/session'
@@ -41,14 +42,17 @@ function sessionStorageSet(k: string, v: string) { try { sessionStorage.setItem(
 /** pips.stream public landing page. Signed-in people go straight to their app. */
 export default function Landing() {
   const { user, loading } = useSession()
+  // Typing pips.stream while signed in goes to the app; the app's "Website" links come here on purpose.
+  const site = (useLocation().state as { site?: boolean } | null)?.site
   useVisit(!user && !loading)
-  if (user) return <Navigate to={isAdmin(user) ? '/admin' : nextStep(user)} replace />
+  if (user && !site) return <Navigate to={isAdmin(user) ? '/admin' : nextStep(user)} replace />
 
   return (
     <div className="min-h-dvh overflow-x-clip bg-bg">
       <Nav />
       <Hero />
       <Strip />
+      <Walkthrough />
       <Flow />
       <Understands />
       <Setup />
@@ -95,13 +99,27 @@ function Nav() {
         <span className="flex items-center gap-2"><Logo size={28} /><BetaPill /></span>
         <nav className="flex items-center gap-1">
           <a href="#how" className="hidden px-3 text-sm font-semibold text-ink-2 hover:text-ink md:block">How it works</a>
+          <a href="#guide" className="hidden px-3 text-sm font-semibold text-ink-2 hover:text-ink md:block">Setup video</a>
           <a href="#safety" className="hidden px-3 text-sm font-semibold text-ink-2 hover:text-ink md:block">Safety</a>
           <ThemeButton />
-          <Link to="/login" className="px-3 text-sm font-semibold text-ink-2 hover:text-ink">Sign in</Link>
-          <Link to="/signup" className="hidden rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-ink sm:block">Start free</Link>
+          <NavAccount />
         </nav>
       </div>
     </header>
+  )
+}
+
+/** Signed in (here from the app): a way back to it. Otherwise sign in / start free. */
+function NavAccount() {
+  const { user } = useSession()
+  if (user) {
+    return <Link to={isAdmin(user) ? '/admin' : nextStep(user)} className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-ink">Open app</Link>
+  }
+  return (
+    <>
+      <Link to="/login" className="px-3 text-sm font-semibold text-ink-2 hover:text-ink">Sign in</Link>
+      <Link to="/signup" className="hidden rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-ink sm:block">Start free</Link>
+    </>
   )
 }
 
@@ -230,6 +248,24 @@ function Strip() {
         ))}
       </div>
     </section>
+  )
+}
+
+/* ------------------------------------------------------------------ setup video */
+
+function Walkthrough() {
+  return (
+    <Section
+      id="guide"
+      eyebrow="Watch the setup"
+      title="From sign-up to tested trades, in one minute"
+      sub="Connect Telegram and MetaTrader 5, pick your copy settings, then post test signals in your own private channel and watch the trades open on a demo account."
+    >
+      <GuideVideo cta={{ to: '/signup', label: 'Start free' }} />
+      <p className="mt-4 text-[15px] text-ink-2">
+        Prefer to read? <Link to="/guide" className="font-semibold text-brand hover:underline">Open the step-by-step guide</Link> with test posts you can copy.
+      </p>
+    </Section>
   )
 }
 

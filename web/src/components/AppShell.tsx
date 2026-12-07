@@ -1,8 +1,8 @@
 import clsx from 'clsx'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, CreditCard, Home, Landmark, List, LogOut, Radio, Settings, Shield } from 'lucide-react'
+import { Bell, CirclePlay, CreditCard, Globe, Home, Landmark, List, LogOut, Radio, Settings, Shield } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { post } from '../lib/api'
 import { useLiveUpdates } from '../lib/live'
 import { isAdmin, useSession } from '../lib/session'
@@ -20,6 +20,7 @@ const TABS = [
 const MORE = [
   { to: '/app/brokers', label: 'Brokers', icon: Landmark },
   { to: '/app/billing', label: 'Plan & billing', icon: CreditCard },
+  { to: '/app/guide', label: 'Setup guide', icon: CirclePlay },
 ]
 
 /** Sign out and land on the home page. Used by the app and the admin console. */
@@ -69,13 +70,16 @@ export function AppShell({ badge }: { badge?: number }) {
       {/* fixed, so the menu and profile never scroll away with the page */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[232px] flex-col border-r border-line bg-surface md:flex lg:w-[256px]">
         <div className="flex h-16 items-center gap-2 px-5">
-          <Logo size={26} />
+          <Link to="/" state={{ site: true }} aria-label="PipStream website"><Logo size={26} /></Link>
           {user?.beta && <BetaPill />}
         </div>
         <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4">
           {TABS.map((t) => side(t.to, t.label, t.icon, t.end, t.label === 'Alerts' ? badge : undefined))}
           <span className="mt-4 mb-1 px-3 text-xs font-semibold tracking-wide text-ink-3 uppercase">Account</span>
           {MORE.map((t) => side(t.to, t.label, t.icon))}
+          <Link to="/" state={{ site: true }} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold text-ink-2 hover:bg-surface-2">
+            <Globe className="size-5" /> PipStream website
+          </Link>
           <div className="mt-auto space-y-3 pt-4">
             {isAdmin(user) && side('/admin', 'Admin console', Shield)}
             <div className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5">

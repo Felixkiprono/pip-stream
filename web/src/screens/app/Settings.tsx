@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, CreditCard, KeyRound, LogOut, Mail, Send, Shield, Wallet } from 'lucide-react'
+import { ChevronRight, CirclePlay, CreditCard, Globe, KeyRound, LogOut, Mail, Send, Shield, Wallet } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Page, Section } from '../../components/AppShell'
@@ -15,7 +15,7 @@ type S = {
   bot: { name: string | null; username: string | null; trade_alerts: boolean; daily_summary: boolean; blocked: boolean } | null
 }
 
-function Row({ icon, title, sub, right, to }: { icon: ReactNode; title: string; sub?: ReactNode; right?: ReactNode; to?: string }) {
+function Row({ icon, title, sub, right, to, site }: { icon: ReactNode; title: string; sub?: ReactNode; right?: ReactNode; to?: string; site?: boolean }) {
   const body = (
     <>
       <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-surface-2 text-ink-2">{icon}</span>
@@ -26,7 +26,7 @@ function Row({ icon, title, sub, right, to }: { icon: ReactNode; title: string; 
       {right ?? (to && <ChevronRight className="size-5 text-ink-3" />)}
     </>
   )
-  return <li>{to ? <Link to={to} className="flex items-center gap-3 py-3">{body}</Link> : <div className="flex items-center gap-3 py-3">{body}</div>}</li>
+  return <li>{to ? <Link to={to} state={site ? { site: true } : undefined} className="flex items-center gap-3 py-3">{body}</Link> : <div className="flex items-center gap-3 py-3">{body}</div>}</li>
 }
 
 /** Change password while signed in. A "your password was changed" email follows. */
@@ -188,6 +188,8 @@ export default function Settings() {
             />
             <Row icon={<Wallet className="size-5" />} title="Brokers" sub="Practice, MetaTrader 4/5 (EA download), Deriv" to="/app/brokers" />
             <Row icon={<CreditCard className="size-5" />} title="Plan and billing" to="/app/billing" />
+            <Row icon={<CirclePlay className="size-5" />} title="Setup guide" sub="1-minute video, steps and test signals" to="/app/guide" />
+            <Row icon={<Globe className="size-5" />} title="PipStream website" sub="Back to the home page" to="/" site />
           </ul>
         </Card>
       </Section>

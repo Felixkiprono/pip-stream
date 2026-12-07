@@ -30,7 +30,7 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
     <div className="min-h-dvh bg-bg">
       <header className="sticky top-0 z-40 border-b border-line/60 bg-bg/80 backdrop-blur-xl safe-top">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between gap-2 px-5">
-          <Link to="/" aria-label="PipStream home"><Logo size={26} /></Link>
+          <Link to="/" state={{ site: true }} aria-label="PipStream home"><Logo size={26} /></Link>
           <span className="flex items-center gap-1">
             <ThemeButton />
             <Link to="/signup" className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-ink">Start free</Link>

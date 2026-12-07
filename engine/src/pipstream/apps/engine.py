@@ -42,7 +42,7 @@ OWN: dict[str, tuple[str, ...]] = {
     "risk": ("PS_INTENT_SIGNING_KEY", "PS_RISK_"),
     "executor": ("PS_INTENT_VERIFY_KEY", "PS_EXECUTOR_PRIVATE_KEY", "PS_MT5_", "PS_DERIV_", "PS_ROUTER_"),
 }
-SHARED = ("PS_DATABASE_URL", "PS_ENV", "PS_LOG_LEVEL", "PS_STREAM_PREFIX", "PS_STREAM_MAXLEN",
+SHARED = ("PS_DATABASE_URL", "PS_DB_CONNECT_ATTEMPTS", "PS_ENV", "PS_LOG_LEVEL", "PS_STREAM_PREFIX", "PS_STREAM_MAXLEN",
           "PS_INTENT_KEY_ID", "PS_INTENT_TTL_MS", "PS_SYMBOLS_FILE", "PS_INTAKE_HTTP_")
 PASSTHROUGH = ("PATH", "HOME", "LANG", "LC_ALL", "PYTHONPATH", "PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE", "TZ")
 
@@ -95,7 +95,7 @@ def redact(line: str) -> str:
 
 class Supervisor:
     def __init__(self, workers: tuple[str, ...], env: dict[str, str]):
-        self.workers, self.env = workers, env
+        self.workers, self.env, self.base_env = workers, env, dict(env)
         self.procs: dict[str, asyncio.subprocess.Process] = {}
         self.stopping = False
         # What the admin "Test engine" button reads from Redis (ps:health:engine*), so a worker that
@@ -105,6 +105,37 @@ class Supervisor:
         self.acl_error: str | None = None
         self.started_at = time.time()
         self._redis = None
+        self.connections: dict = {}   # where Postgres and Redis were found, and any skipped settings
+        self.waiting: str | None = None
+
+    def resolve(self) -> bool:
+        """Pick Postgres and Redis (see common/endpoints.py); True when both accept connections."""
+        from ..common.endpoints import normalize
+        self.env, db, rd = normalize(self.base_env)
+        self._redis = None
+        self.connections = {"database": db.where(), "redis": rd.where(), "notes": db.notes + rd.notes}
+        problems = []
+        if db.error:
+            problems.append(f"Postgres at {db.where()}: {db.error}")
+        if rd.error:
+            problems.append(f"Redis at {rd.where()}: {rd.error}")
+        self.waiting = "; ".join(problems) or None
+        return not problems
+
+    async def wait_for_connections(self) -> None:
+        """Start workers only once Postgres and Redis answer, saying clearly what it waits for,
+        instead of letting every worker crash and restart."""
+        delay, said = 2.0, None
+        while not self.stopping:
+            ok = await asyncio.to_thread(self.resolve)
+            if said is None or ok or self.waiting != said:
+                log("connections", **self.connections, waiting=self.waiting)
+                said = self.waiting
+            await asyncio.to_thread(self.report)
+            if ok:
+                return
+            await asyncio.sleep(delay)
+            delay = min(delay * 1.5, 30)
 
     def _admin(self):
         from ..common.permissions import admin_url_from_env
@@ -129,6 +160,8 @@ class Supervisor:
             r.set(self._key(), str(time.time()), ex=60)
             r.set(self._key(":status"), json.dumps({
                 "started_at": self.started_at, "code": code_version(), "acl_error": self.acl_error,
+                **{k: (redact(v) if isinstance(v, str) else [redact(x) for x in v]) for k, v in self.connections.items()},
+                "waiting": redact(self.waiting) if self.waiting else None,
                 "workers": {w: {**self.info[w], "pid": (p.pid if (p := self.procs.get(w)) else None),
                                 "running": bool(p and p.returncode is None)} for w in self.workers},
             }), ex=60)
@@ -196,6 +229,11 @@ class Supervisor:
         stop = asyncio.Event()
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, stop.set)
+        waiter = asyncio.create_task(self.wait_for_connections())
+        await asyncio.wait({waiter, asyncio.create_task(stop.wait())}, return_when=asyncio.FIRST_COMPLETED)
+        if stop.is_set():
+            self.stopping = True
+            return 0
         for w in self.workers:  # pipeline order, with a moment for each to connect
             await self.spawn(w)
             await asyncio.sleep(0.5)
@@ -220,6 +258,8 @@ class Supervisor:
 def main() -> None:
     env = dict(os.environ)
     # Hosts that hand out one DATABASE_URL (NanoDeploi, Heroku-style) instead of PS_DATABASE_URL.
+    # The supervisor re-checks this at start (common/endpoints.py): in production a local address
+    # copied from a dev .env is skipped in favour of the site's shared settings.
     if not env.get("PS_DATABASE_URL") and env.get("DATABASE_URL"):
         env["PS_DATABASE_URL"] = env["DATABASE_URL"]
     wanted = tuple(w.strip() for w in env.get("PS_ENGINE_WORKERS", ",".join(ORDER)).split(",") if w.strip())

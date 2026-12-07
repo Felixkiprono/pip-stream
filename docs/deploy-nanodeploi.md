@@ -144,6 +144,13 @@ The engine uses `DATABASE_URL` when `PS_DATABASE_URL` is not set. With `PS_REDIS
 logs in with the site's `REDIS_URL` and creates the `intake`, `risk`, `executor` and `laravel`
 Redis users (the same rules as the ACL file) before it starts each worker.
 
+**Don't set `PS_DATABASE_URL`, `PS_REDIS_URL` or `DB_*` on the engine.** Those are for local
+development. At start the engine picks Postgres and Redis itself: real hosts (`pgsql`, `redis`,
+the site's shared `DATABASE_URL` / `REDIS_URL`) before local addresses, and the first that
+answers. A copied `127.0.0.1:55432` is skipped with a warning. Until both answer it waits and
+logs why, instead of crash-looping. Admin → System → **Test engine** shows which addresses it
+uses and any setting it ignored.
+
 ## Wizard step 7 · Build
 
 The two boxes are prefilled by the Laravel preset. Prefixes allowed: `php:`, `node:`, `wordpress:`.

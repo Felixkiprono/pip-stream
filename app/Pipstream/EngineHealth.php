@@ -72,6 +72,16 @@ class EngineHealth
             $step('Engine container', 'fail', $beat ? 'stopped reporting '.self::ago($age).' ago: the container stopped or was removed.'
                 : 'has never reported: the engine container isn\'t running, or runs code from before this check. In NanoDeploi open the site → Services → Extra services → engine: deploy it and open its logs.');
         }
+        if (! empty($sup['database'])) {
+            $wait = (string) ($sup['waiting'] ?? '');
+            $step('Postgres', str_contains($wait, 'Postgres') ? 'fail' : 'ok', str_contains($wait, 'Postgres')
+                ? 'waiting: '.collect(explode('; ', $wait))->first(fn ($x) => str_starts_with($x, 'Postgres')) : $sup['database']);
+            $step('Redis', str_contains($wait, 'Redis') ? 'fail' : 'ok', str_contains($wait, 'Redis')
+                ? 'waiting: '.collect(explode('; ', $wait))->first(fn ($x) => str_starts_with($x, 'Redis')) : $sup['redis']);
+            foreach ($sup['notes'] ?? [] as $note) {
+                $step('Engine settings', 'warn', $note);
+            }
+        }
         if (! empty($sup['acl_error'])) {
             $step('Redis users', 'fail', 'The engine couldn\'t create its Redis users: '.$sup['acl_error']);
         }

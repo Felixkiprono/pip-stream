@@ -27,7 +27,7 @@ async def test_crashing_worker_tail_reaches_redis(monkeypatch):
     for k in r.keys(f"{prefix}:health:engine*"):
         r.delete(k)
     env = {"PATH": os.environ.get("PATH", ""), "PS_REDIS_ADMIN_URL": URL, "PS_STREAM_PREFIX": prefix,
-           "PS_REDIS_URL": URL, "PS_DATABASE_URL": "postgresql://u:topsecret@127.0.0.1:1/nope"}
+           "PS_REDIS_URL": URL, "PS_DB_CONNECT_ATTEMPTS": "1", "PS_DATABASE_URL": "postgresql://u:topsecret@127.0.0.1:1/nope"}
     sup = Supervisor(("risk",), env)
     monkeypatch.setattr(sup, "ensure_acl", lambda: None)
     monkeypatch.setattr(sys, "executable", sys.executable)

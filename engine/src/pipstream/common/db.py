@@ -16,8 +16,24 @@ async def _init_conn(conn: asyncpg.Connection) -> None:
     await conn.set_type_codec("json", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
 
 
-async def create_pool(dsn: str, min_size: int = 1, max_size: int = 10) -> asyncpg.Pool:
-    return await asyncpg.create_pool(dsn, min_size=min_size, max_size=max_size, init=_init_conn)
+async def create_pool(dsn: str, min_size: int = 1, max_size: int = 10, attempts: int | None = None) -> asyncpg.Pool:
+    """Retries while Postgres is starting (after a host reboot both start together), then fails
+    with the address it tried, never the password."""
+    import asyncio
+    from urllib.parse import urlsplit
+    u = urlsplit(dsn)
+    attempts = attempts or int(os.environ.get("PS_DB_CONNECT_ATTEMPTS") or 6)
+    delay = 1.0
+    for i in range(attempts):
+        try:
+            return await asyncpg.create_pool(dsn, min_size=min_size, max_size=max_size, init=_init_conn)
+        except (OSError, asyncpg.CannotConnectNowError, asyncpg.TooManyConnectionsError) as e:
+            if i == attempts - 1:
+                raise ConnectionError(f"Postgres at {u.hostname}:{u.port or 5432} not reachable: {e}") from e
+            log.warning("Postgres at %s:%s not reachable (%s); retrying in %.0f s", u.hostname, u.port or 5432, e, delay)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 10)
+    raise AssertionError("unreachable")
 
 
 def find_schema_file(explicit: str | None = None) -> Path:

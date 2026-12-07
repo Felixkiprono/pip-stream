@@ -374,7 +374,11 @@ class AdminController extends Controller
                 $d[$k] = array_values(array_unique(array_filter(array_map(fn ($w) => trim((string) $w), $d[$k]))));
             }
         }
-        $profile->update(['config' => array_merge((array) $profile->config, $d), 'version' => $profile->version + 1, 'updated_at' => now()]);
+        $config = array_merge((array) $profile->config, $d);
+        if (array_key_exists('pip_sizes', $config)) {
+            $config['pip_sizes'] = (object) ($config['pip_sizes'] ?? []); // {} not [] when empty: the engine expects a map
+        }
+        $profile->update(['config' => $config, 'version' => $profile->version + 1, 'updated_at' => now()]);
         AuditLog::record($req->user()->id, 'parser_profile_updated', 'parser_profile', $profile->id, $d);
         $bus->publish('config.changed', ['entity' => 'parser_profile', 'entity_id' => $profile->id]);
 

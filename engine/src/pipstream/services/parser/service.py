@@ -36,7 +36,12 @@ class ParserService:
                 continue
             cfg = dict(r["config"] or {})
             cfg.update(id=r["id"], version=r["version"], min_confidence=float(r["min_confidence"]))
-            profiles[r["channel_id"]] = ParserProfile.model_validate(cfg)
+            try:
+                profiles[r["channel_id"]] = ParserProfile.model_validate(cfg)
+            except Exception as e:  # one bad profile must not stop reading every channel
+                self.c.log.error("parser profile invalid; using built-in wording for this channel",
+                                 extra=ctx(channel_id=r["channel_id"], profile=r["id"], error=str(e)[:300]))
+                profiles[r["channel_id"]] = ParserProfile(id=r["id"], version=r["version"])
         self.profiles = profiles
         self.c.log.info("parser profiles loaded", extra=ctx(channels=len(profiles)))
 

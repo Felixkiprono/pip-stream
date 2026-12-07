@@ -52,6 +52,11 @@ class SplitSignalsTest extends TestCase
         $this->assertEquals(['XAUUSD' => 1], $p->config['pip_sizes']);
         $this->assertSame($v + 1, $p->version);
         $this->putJson("/api/v1/admin/parser-profiles/{$p->id}", ['pip_sizes' => ['gold!' => 1]])->assertStatus(422);
+        // an empty pip-size box is stored as {} (the engine reads a map), also after later saves
+        $this->putJson("/api/v1/admin/parser-profiles/{$p->id}", ['pip_sizes' => []])->assertOk();
+        $this->putJson("/api/v1/admin/parser-profiles/{$p->id}", ['followups_without_reply' => false])->assertOk();
+        $raw = \Illuminate\Support\Facades\DB::table('parser_profiles')->where('id', $p->id)->value('config');
+        $this->assertStringContainsString('"pip_sizes":{}', str_replace(' ', '', $raw));
     }
 
     public function test_customer_is_told_when_the_levels_never_came_and_not_while_waiting(): void

@@ -17,7 +17,7 @@ from importlib import resources
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import field_validator, BaseModel, Field
 
 from ...common.events import EntrySpec, OptionsSpec, ParsedSignal, SignalRejected, SignalSource
 
@@ -88,6 +88,17 @@ class ParserProfile(BaseModel):
     close_words: list[str] = Field(default_factory=list)      # close everything ("we're out")
     # pip size per symbol when the channel counts differently, e.g. {"XAUUSD": 1.0} for "$1 = 1 pip"
     pip_sizes: dict[str, float] = Field(default_factory=dict)
+
+    @field_validator("pip_sizes", mode="before")
+    @classmethod
+    def _empty_list_is_empty_map(cls, v):
+        # PHP stores an empty map as [] (json_encode of array()); treat it, and null, as none
+        return {} if v in ([], None, "") else v
+
+    @field_validator("partial_words", "breakeven_words", "close_words", mode="before")
+    @classmethod
+    def _null_list(cls, v):
+        return [] if v is None else v
 
 
 @dataclass

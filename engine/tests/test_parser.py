@@ -151,3 +151,9 @@ def test_channel_words_and_pip_size():
     assert parse("We're out 🙌", profile=prof).signal.close_fraction == 1.0
     s = parse("GOLD BUY 3492 SL 9 pips TP 19 pips", profile=prof).signal  # this channel's pip is $1
     assert (s.sl, s.tps, s.pip) == (3483, [3511], 1.0)
+
+
+def test_profile_from_php_with_empty_lists():
+    """Laravel stores an empty map as [] and empty word boxes as null; neither may stop the engine."""
+    p = ParserProfile.model_validate({"pip_sizes": [], "partial_words": None, "followups_without_reply": True})
+    assert p.pip_sizes == {} and p.partial_words == [] and p.followups_without_reply

@@ -144,6 +144,15 @@ def normalize(env: dict[str, str], probe: bool = True) -> tuple[dict[str, str], 
                     env.pop(key)
         if is_local(env.get("REDIS_HOST")) and not is_local(rd.host):
             env["REDIS_HOST"], env["REDIS_PORT"] = rd.host, str(rd.port)
+    # Per-worker Redis passwords: when the engine creates the users itself (PS_REDIS_APPLY_ACL),
+    # a missing one is derived from the host's login instead of stopping the engine.
+    from .permissions import admin_url_from_env, derived_password
+    admin = admin_url_from_env(env)
+    if admin:
+        for svc in ("intake", "risk", "executor"):
+            key = f"PS_REDIS_PASSWORD_{svc.upper()}"
+            if not env.get(key):
+                env[key] = derived_password(admin, svc)
     return env, db, rd
 
 

@@ -120,13 +120,26 @@ def apply_acl(admin_url: str, env: dict[str, str] | None = None, prefix: str = "
         for svc in SERVICES:
             pw = env.get(f"PS_REDIS_PASSWORD_{svc.upper()}")
             if not pw:
-                raise SystemExit(f"missing PS_REDIS_PASSWORD_{svc.upper()}")
+                # laravel without its own password keeps using the site's Redis login; the
+                # workers' passwords are derived by endpoints.normalize before we get here
+                continue
             rules = acl_line(svc, pw, prefix).split()[2:]  # drop "user <name>"
             r.execute_command("ACL", "SETUSER", svc, "reset", *rules)
             done.append(svc)
     finally:
         r.close()
     return done
+
+
+def derived_password(admin_url: str, svc: str) -> str:
+    """A worker's Redis password when none is set: HMAC of the host's own Redis login, so every
+    process of the engine (and its health check) computes the same one, and it changes when the
+    host's password does. Only for the workers; Laravel's is set explicitly or not used."""
+    import hashlib
+    import hmac
+    from urllib.parse import urlsplit
+    secret = urlsplit(admin_url).password or admin_url
+    return hmac.new(secret.encode(), f"pipstream-redis-user:{svc}".encode(), hashlib.sha256).hexdigest()[:40]
 
 
 def host_redis_url(env: dict[str, str]) -> str | None:

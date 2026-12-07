@@ -181,7 +181,7 @@ class Supervisor:
             users = apply_acl(url, self.env, self.env.get("PS_STREAM_PREFIX", "ps"))
             self.acl_error = None
             log("redis users applied", users=users)
-        except Exception as e:  # keep going: the worker fails to log in and is retried with backoff
+        except (Exception, SystemExit) as e:  # keep going: the worker fails to log in and is retried with backoff
             self.acl_error = redact(f"{type(e).__name__}: {e}")
             log("redis users not applied", error=f"{type(e).__name__}: {e}")
 

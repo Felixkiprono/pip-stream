@@ -98,3 +98,19 @@ def test_laravel_acl_template_matches_permissions():
     path = Path(__file__).resolve().parents[2] / "resources" / "redis" / "laravel.acl"
     want = " ".join(acl_line("laravel", "__PASSWORD__").split()[2:])
     assert path.read_text().strip() == want, "regenerate resources/redis/laravel.acl from permissions.py"
+
+
+def test_missing_worker_passwords_are_derived(plain_redis, monkeypatch):
+    """Only the site's REDIS_URL + PS_REDIS_APPLY_ACL=1: the engine still creates working users."""
+    from pipstream.common import endpoints
+    monkeypatch.setattr(endpoints, "in_production", lambda env: False)
+    port = plain_redis
+    env = {"REDIS_URL": f"redis://:site-pw@127.0.0.1:{port}/0", "PS_REDIS_APPLY_ACL": "1"}
+    out, _, _ = endpoints.normalize(env, probe=False)
+    again, _, _ = endpoints.normalize(env, probe=False)
+    assert out["PS_REDIS_PASSWORD_RISK"] and out["PS_REDIS_PASSWORD_RISK"] == again["PS_REDIS_PASSWORD_RISK"]
+    assert out["PS_REDIS_PASSWORD_RISK"] != out["PS_REDIS_PASSWORD_INTAKE"]
+    assert "PS_REDIS_PASSWORD_LARAVEL" not in out
+    assert apply_acl(admin_url_from_env(out), out) == ["intake", "risk", "executor"]   # laravel left alone
+    r = redis.Redis.from_url(child_env("risk", out)["PS_REDIS_URL"], decode_responses=True)
+    r.xadd("ps:stream:trade.intent", {"x": "1"})

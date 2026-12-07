@@ -64,10 +64,24 @@ class EngineHealth
             $step('Redis', 'fail', 'The website can\'t read Redis, so it can\'t see the engine\'s reports.');
         }
         $age = $beat ? microtime(true) - (float) $beat : null;
+        $workerBeats = [];
+        foreach (['intake', 'risk', 'executor'] as $w) {
+            try {
+                $b = $redis?->get("{$p}:health:{$w}");
+            } catch (Throwable $e) {
+                $b = null;
+            }
+            if ($b && microtime(true) - (float) $b < 30) {
+                $workerBeats[] = $w;
+            }
+        }
         if ($age !== null && $age < 60) {
             $restarts = collect($sup['workers'] ?? [])->map(fn ($w, $n) => ($w['restarts'] ?? 0) ? "{$n} restarted {$w['restarts']}×" : null)->filter()->implode(', ');
             $step('Engine container', $restarts ? 'warn' : 'ok', 'running'.(isset($sup['started_at']) ? ' for '.self::ago(microtime(true) - $sup['started_at']) : '')
                 .($restarts ? " · {$restarts}" : ''));
+        } elseif ($workerBeats) {
+            $step('Engine container', 'warn', 'running ('.implode(', ', $workerBeats).' reporting), but its supervisor doesn\'t report crash details: '
+                .'set PS_REDIS_APPLY_ACL=1 on the engine, or redeploy it if it runs older code.');
         } else {
             $step('Engine container', 'fail', $beat ? 'stopped reporting '.self::ago($age).' ago: the container stopped or was removed.'
                 : 'has never reported: the engine container isn\'t running, or runs code from before this check. In NanoDeploi open the site → Services → Extra services → engine: deploy it and open its logs.');

@@ -22,9 +22,11 @@ async def main(c: Context, *, http: bool = True, client_factory=None) -> None:
         await ing.load_config()
         await ing.sync_sessions()
 
-    if client_factory is None and c.settings.ingestor_fake_telegram:
-        if c.settings.env == "production":
-            raise SystemExit("PS_INGESTOR_FAKE_TELEGRAM must not be set in production")
+    # Dev-only switches copied into production are ignored with a warning, not fatal: exiting here
+    # took down :8001 (and with it the website's view of the engine) over a leftover variable.
+    if client_factory is None and c.settings.ingestor_fake_telegram and c.settings.env == "production":
+        c.log.warning("ignoring PS_INGESTOR_FAKE_TELEGRAM in production (real Telegram is used); remove it from the engine's environment")
+    elif client_factory is None and c.settings.ingestor_fake_telegram:
         from ..devtools.fake_telegram import FakeTelegramClient
         client_factory = FakeTelegramClient
         c.log.warning("fake Telegram enabled: web logins accept code 12345")
@@ -41,10 +43,9 @@ async def main(c: Context, *, http: bool = True, client_factory=None) -> None:
         "parser_profiles": len(par.profiles),
     }
 
-    if c.settings.ingestor_confirm_to_saved:
-        if c.settings.env == "production":
-            raise SystemExit("PS_INGESTOR_CONFIRM_TO_SAVED is a local testing aid; do not set it in production")
-
+    if c.settings.ingestor_confirm_to_saved and c.settings.env == "production":
+        c.log.warning("ignoring PS_INGESTOR_CONFIRM_TO_SAVED in production (a local testing aid); remove it from the engine's environment")
+    elif c.settings.ingestor_confirm_to_saved:
         async def confirm(msg, signal, rejected):
             await ing.confirm(msg.telegram_account_id, confirmation_text(msg, signal, rejected))
         par.on_result = confirm

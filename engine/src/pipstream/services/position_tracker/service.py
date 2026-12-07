@@ -51,6 +51,17 @@ class PositionTracker:
 
     async def reconcile(self, snap: AccountSnapshot, trace_id: str) -> None:
         live = {p.ticket: p for p in snap.positions}
+        deals = {d.ticket: d for d in snap.closed}
+        # deals the broker reports (SL/TP hit) are definitive: close them now, however young
+        for d in snap.closed:
+            row = await self.c.db.fetchrow(
+                "update positions set status='closed', closed_at=now(), close_price=$3, profit=$4 "
+                "where broker_account_id=$1 and ticket=$2 and status='open' returning user_id, symbol",
+                snap.broker_account_id, d.ticket, d.price, d.profit)
+            if row:
+                await self.c.bus.publish(Topic.TRADE_CLOSED, TradeClosed(
+                    user_id=row["user_id"], broker_account_id=snap.broker_account_id, ticket=d.ticket,
+                    symbol=row["symbol"], close_price=d.price, profit=d.profit, reason=d.reason), trace_id=trace_id)
         rows = await self.c.db.fetch("select ticket, symbol, user_id from positions where broker_account_id=$1 "
                                      "and status='open' and opened_at < now() - interval '10 seconds'",
                                      snap.broker_account_id)
@@ -60,11 +71,15 @@ class PositionTracker:
                 await self.c.db.execute("update positions set sl=$3, tp=$4, volume=$5 where broker_account_id=$1 "
                                         "and ticket=$2", snap.broker_account_id, r["ticket"], p.sl, p.tp, p.volume)
                 continue
-            await self.c.db.execute("update positions set status='closed', closed_at=now() where "
-                                    "broker_account_id=$1 and ticket=$2", snap.broker_account_id, r["ticket"])
+            d = deals.get(r["ticket"])
+            await self.c.db.execute("update positions set status='closed', closed_at=now(), "
+                                    "close_price=coalesce($3::float8, close_price), profit=coalesce($4::float8, profit) "
+                                    "where broker_account_id=$1 and ticket=$2", snap.broker_account_id, r["ticket"],
+                                    d.price if d else None, d.profit if d else None)
             await self.c.bus.publish(Topic.TRADE_CLOSED, TradeClosed(
                 user_id=r["user_id"], broker_account_id=snap.broker_account_id, ticket=r["ticket"],
-                symbol=r["symbol"], reason="broker"), trace_id=trace_id)
+                symbol=r["symbol"], close_price=d.price if d else None, profit=d.profit if d else None,
+                reason=d.reason if d else "broker"), trace_id=trace_id)
             self.c.log.info("position closed at broker", extra=ctx(ticket=r["ticket"], account=snap.broker_account_id))
 
 

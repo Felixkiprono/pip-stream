@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from redis.asyncio import Redis
 
-from ....common.events import AccountInfo, Position, SymbolSpec, TradeIntent
+from ....common.events import AccountInfo, ClosedDeal, Position, SymbolSpec, TradeIntent
 from ...parser.engine import SymbolCatalog
 from .base import ConnectorError, Credentials, Health, OrderResult
 from .registry import register
@@ -63,8 +63,11 @@ class PaperConnector:
 
     async def close(self, ticket: str, volume: float | None = None) -> OrderResult:
         pos = await self._get(ticket)
+        return await self._close_at(pos, await self._quote(pos.symbol) or pos.open_price, volume)
+
+    async def _close_at(self, pos: Position, px: float, volume: float | None = None) -> OrderResult:
+        ticket = pos.ticket
         vol = min(volume or pos.volume, pos.volume)
-        px = await self._quote(pos.symbol) or pos.open_price
         info = self.catalog.info(pos.symbol)
         cs = info.contract_size if info else 1.0
         sign = 1 if pos.side == "buy" else -1
@@ -79,8 +82,35 @@ class PaperConnector:
         return OrderResult(ok=True, ticket=ticket, price=px, volume=vol, profit=profit)
 
     async def positions(self) -> list[Position]:
+        """Open positions. Like a real broker, a position whose SL or TP the price has reached is
+        closed at that level first (recorded for pop_closed), so paper results match live ones."""
         raw = await self.r.hgetall(f"{self.k}:positions")
-        return [Position.model_validate_json(v) for v in raw.values()]
+        out = []
+        for v in raw.values():
+            pos = Position.model_validate_json(v)
+            q = await self._quote(pos.symbol)
+            hit = None
+            if q is not None:
+                buy = pos.side == "buy"
+                if pos.sl is not None and ((buy and q <= pos.sl) or (not buy and q >= pos.sl)):
+                    hit = ("sl", pos.sl)
+                elif pos.tp is not None and ((buy and q >= pos.tp) or (not buy and q <= pos.tp)):
+                    hit = ("tp", pos.tp)
+            if hit is None:
+                out.append(pos)
+                continue
+            res = await self._close_at(pos, hit[1])
+            await self.r.rpush(f"{self.k}:closed", ClosedDeal(ticket=pos.ticket, price=hit[1], profit=res.profit or 0.0,
+                                                              reason=hit[0]).model_dump_json())
+        return out
+
+    async def pop_closed(self) -> list[ClosedDeal]:
+        """Positions closed at SL/TP since the last call."""
+        key = f"{self.k}:closed"
+        items = await self.r.lrange(key, 0, -1)
+        if items:
+            await self.r.ltrim(key, len(items), -1)
+        return [ClosedDeal.model_validate_json(x) for x in items]
 
     async def account_info(self, symbols: list[str] | None = None) -> AccountInfo:
         bal = float(await self.r.get(f"{self.k}:balance") or self.start_balance)

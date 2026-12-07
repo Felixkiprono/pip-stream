@@ -240,11 +240,21 @@ class Position(BaseModel):
     profit: float | None = None
 
 
+class ClosedDeal(BaseModel):
+    """A position the broker closed by itself since the last snapshot (SL or TP hit), with the
+    price and profit, when the connector can tell (paper can; others leave closed empty)."""
+    ticket: str
+    price: float
+    profit: float
+    reason: Literal["sl", "tp", "broker"] = "broker"
+
+
 class AccountSnapshot(BaseModel):
     broker_account_id: str
     user_id: str
     info: AccountInfo
     positions: list[Position]
+    closed: list[ClosedDeal] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------- Control plane

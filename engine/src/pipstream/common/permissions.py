@@ -79,7 +79,7 @@ SERVICES: dict[str, ServicePerms] = {
 _CONSUME_CMDS = "+xreadgroup +xack +xautoclaim +xgroup|create +xinfo|groups +xpending +xlen"
 _BROADCAST_CMDS = "+xread +xrevrange +xlen"
 _KV_CMDS = ("+get +set +del +exists +expire +pexpire +pttl +ttl +incr +incrby +incrbyfloat +mget "
-            "+hget +hset +hdel +hgetall +hincrby +hincrbyfloat +hkeys +zadd +zrem +zrangebyscore +eval +evalsha +script|load")
+            "+hget +hset +hdel +hgetall +hincrby +hincrbyfloat +hkeys +zadd +zrem +zrangebyscore +rpush +lrange +ltrim +eval +evalsha +script|load")
 
 
 def stream_key(prefix: str, topic: str) -> str:

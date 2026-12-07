@@ -253,13 +253,14 @@ class ExecutionRouter:
                     symbols = mapped or list(self.catalog.symbols)
                     info = await conn.account_info(symbols)
                     positions = await conn.positions()
+                    closed = await conn.pop_closed() if hasattr(conn, "pop_closed") else []
             except Exception as e:
                 self.c.log.warning("snapshot failed", extra=ctx(account=r["id"], error=repr(e)))
                 await self.pool.evict(r["id"])
                 continue
             await self.c.redis.set(f"{self.p}:acct:{r['id']}:info", info.model_dump_json(), ex=ttl)
             await self.c.bus.publish(Topic.ACCOUNT_SNAPSHOT, AccountSnapshot(
-                broker_account_id=r["id"], user_id=r["user_id"], info=info, positions=positions))
+                broker_account_id=r["id"], user_id=r["user_id"], info=info, positions=positions, closed=closed))
 
     async def snapshot_loop(self) -> None:
         while not self.c.stop.is_set():

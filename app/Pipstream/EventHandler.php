@@ -73,8 +73,15 @@ class EventHandler
     private function closed(array $p): void
     {
         if ($u = $this->user($p['user_id'])) {
-            $u->notify(new TradeAlert('position_closed', "{$p['symbol']} #{$p['ticket']} closed",
-                $p['reason'] === 'broker' ? 'Closed at your broker (stop-loss, take-profit or by hand).' : 'Closed by the channel.', $p));
+            $money = isset($p['profit']) ? sprintf(' %s%.2f', $p['profit'] >= 0 ? '+' : '−', abs($p['profit'])) : '';
+            $at = isset($p['close_price']) ? ' at '.rtrim(rtrim(number_format((float) $p['close_price'], 5, '.', ''), '0'), '.') : '';
+            $body = match ($p['reason']) {
+                'tp' => "Take profit hit{$at}.{$money}",
+                'sl' => "Stop loss hit{$at}.{$money}",
+                'broker' => 'Closed at your broker (stop-loss, take-profit or by hand).',
+                default => 'Closed by the channel.',
+            };
+            $u->notify(new TradeAlert('position_closed', "{$p['symbol']} #{$p['ticket']} closed", $body, $p));
         }
     }
 

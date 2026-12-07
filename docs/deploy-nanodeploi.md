@@ -133,6 +133,13 @@ PS_TELEGRAM_API_ID=…
 PS_TELEGRAM_API_HASH=…
 PS_METAAPI_TOKEN=…            (only for hosted MetaTrader)
 ```
+Optional, for signals posted in pieces ("XAUUSD BUY NOW", then the SL/TP post); the defaults are
+shown and a customer's channel settings override the pips:
+```
+PS_RISK_NOW_SAFETY_SL_PIPS=100
+PS_RISK_NOW_WAIT_S=180
+PS_RISK_BE_PLUS_PIPS=10
+```
 The engine uses `DATABASE_URL` when `PS_DATABASE_URL` is not set. With `PS_REDIS_APPLY_ACL=1` it
 logs in with the site's `REDIS_URL` and creates the `intake`, `risk`, `executor` and `laravel`
 Redis users (the same rules as the ACL file) before it starts each worker.

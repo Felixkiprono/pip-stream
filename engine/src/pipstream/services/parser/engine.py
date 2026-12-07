@@ -153,6 +153,12 @@ _FOLLOW_CANCEL = re.compile(r"\b(?:CANCEL+|DELETE|REMOVE)\s+(?:THE\s+|ALL\s+|OUR
                             r"(?:PENDING|(?:BUY\s+|SELL\s+)?(?:LIMITS?|STOPS?\b(?!\s*LOSS))|ORDERS?|ENTR(?:Y|IES)|SIGNAL|SETUP)"
                             r"|\b(?:ORDERS?|SIGNAL|SETUP|LIMITS?|PENDING)\s+(?:IS\s+|HAS\s+BEEN\s+)?CANCEL+ED\b"
                             r"|\bPENDING\b.*\bCANCEL")
+# common typos of the direction words ("SEL GOLD NOW", "SLL GOLD"); never "SL" (stop loss)
+_SIDE_TYPOS = {"buy": ["BUUY", "BUYY", "BYU"], "sell": ["SEL", "SLL", "SELLL", "SEEL"]}
+# "USE 0.05", "LOT 0.02", "LOTS: 0.1": the lot size the channel asks for
+_LOT_USE = re.compile(rf"\b(?:USE|LOTS?|LOT\s*SIZE|VOLUME)\s*[:=]?\s*({NUM})\s*(?:LOTS?\b)?")
+# a bare "PROFITS" / "TAKE PROFITS" post: bank the trade
+_PROFITS_ONLY = re.compile(r"^\W*(?:(?:TAKE|BOOK|SECURE|CLOSE)\s+(?:THE\s+|ALL\s+|YOUR\s+)*)?PROFIT[SA]?\W*$")
 _INFO = re.compile(r"\b(HIT|SMASHED|RUNNING|BOOKED|SECURED|CONGRATS|RESULTS?|REPORT)\b")
 _OPTIONS_DIR = re.compile(r"\b(RISE|FALL|CALL|PUT|HIGHER|LOWER)\b")
 _OPTIONS_DUR = re.compile(rf"\b({NUM})\s*(TICKS?|T|SECONDS?|SECS?|S|MINUTES?|MINS?|M|HOURS?|H|DAYS?|D)\b")
@@ -180,6 +186,14 @@ class SignalParser:
               profile: ParserProfile | None = None) -> ParseResult:
         profile = profile or ParserProfile()
         norm = normalise(text)
+        lots = None
+        if lm := _LOT_USE.search(norm):
+            try:
+                lots = float(lm.group(1)) if 0 < float(lm.group(1)) <= 100 else None
+            except ValueError:
+                lots = None
+            if lots:
+                norm = (norm[:lm.start()] + " " + norm[lm.end():]).strip()
 
         def reject(reason: str, conf: float = 0.0, issues: list[str] | None = None) -> ParseResult:
             return ParseResult(rejected=SignalRejected(channel_id=channel_id, source=source, reason=reason,
@@ -204,7 +218,7 @@ class SignalParser:
         if (len(symbols) == 1 and sides and len(set(sides)) == 1 and not followup_word
                 and self._is_head(norm, aliases, profile)):
             sig = self._head(norm, text, channel_id, source, profile, symbols[0], sides[0])
-            return self._finish(sig, ["levels_to_follow"], profile, reject)
+            return self._finish(sig, ["levels_to_follow"], profile, reject, lots)
 
         # fast prefilter: needs (direction + number) or a follow-up phrase
         if not ((sides and has_num) or followup_word or (_OPTIONS_DIR.search(norm) and has_num)):
@@ -216,7 +230,7 @@ class SignalParser:
             if m:
                 res = self._from_template(m, tpl.name, norm, text, channel_id, source, profile, aliases)
                 if res:
-                    return self._finish(res[0], res[1], profile, reject)
+                    return self._finish(res[0], res[1], profile, reject, lots)
 
         has_levels = bool(_SL.search(norm) or _TP.search(norm))
         # 2) a new trade wins over follow-up words ("... close at TP")
@@ -224,19 +238,19 @@ class SignalParser:
             if len(set(sides)) > 1:
                 return reject("conflicting_sides", 0.2)
             sig, issues = self._extract_open(norm, text, channel_id, source, profile, symbols, sides[0])
-            return self._finish(sig, issues, profile, reject)
+            return self._finish(sig, issues, profile, reject, lots)
 
         # 3) follow-ups (modify / close) for an earlier signal
         if followup_word:
             sig, issues = self._extract_followup(norm, text, channel_id, source, profile, symbols, fw)
             if sig:
-                return self._finish(sig, issues, profile, reject)
+                return self._finish(sig, issues, profile, reject, lots)
 
         # 4) Deriv-style options
         if _OPTIONS_DIR.search(norm) and _OPTIONS_DUR.search(norm):
             sig, issues = self._extract_options(norm, text, channel_id, source, profile, symbols)
             if sig:
-                return self._finish(sig, issues, profile, reject)
+                return self._finish(sig, issues, profile, reject, lots)
 
         if _INFO.search(norm):
             return reject("info_update")
@@ -245,7 +259,9 @@ class SignalParser:
         return reject("unclassified", 0.1)
 
     # ---------------------------------------------------------------- finish
-    def _finish(self, sig: ParsedSignal, issues: list[str], profile: ParserProfile, reject) -> ParseResult:
+    def _finish(self, sig: ParsedSignal, issues: list[str], profile: ParserProfile, reject, lots=None) -> ParseResult:
+        if lots and sig.kind == "open":
+            sig.lots = lots
         if "missing_sl" in issues and profile.require_sl:
             return reject("missing_sl", sig.confidence, issues)
         if sig.confidence < profile.min_confidence:
@@ -273,8 +289,9 @@ class SignalParser:
     @staticmethod
     def _find_sides(norm: str, profile: ParserProfile) -> list[str]:
         out: list[tuple[int, str]] = []
-        for side, words in (("buy", profile.buy_words), ("sell", profile.sell_words)):
-            for w in words:
+        for side, words in (("buy", [*profile.buy_words, *_SIDE_TYPOS["buy"]]),
+                            ("sell", [*profile.sell_words, *_SIDE_TYPOS["sell"]])):
+            for w in dict.fromkeys(words):
                 for m in re.finditer(rf"(?<![A-Z]){re.escape(w.upper())}(?![A-Z])", norm):
                     out.append((m.start(), side))
         return [s for _, s in sorted(out)]
@@ -290,7 +307,7 @@ class SignalParser:
     def _followup_words(self, norm: str, profile: ParserProfile) -> dict:
         return {"partial": _FOLLOW_PARTIAL.search(norm) or self._phrase(norm, profile.partial_words),
                 "be": bool(_FOLLOW_BE.search(norm)) or self._phrase(norm, profile.breakeven_words),
-                "close": bool(_FOLLOW_CLOSE.search(norm)) or self._phrase(norm, profile.close_words),
+                "close": bool(_FOLLOW_CLOSE.search(norm) or _PROFITS_ONLY.search(norm)) or self._phrase(norm, profile.close_words),
                 "cancel": bool(_FOLLOW_CANCEL.search(norm))}
 
     @staticmethod
@@ -301,7 +318,8 @@ class SignalParser:
         if len(re.findall(NUM, norm)) > 1:
             return False
         rest = norm
-        for word in sorted([*aliases, *profile.buy_words, *profile.sell_words], key=len, reverse=True):
+        for word in sorted([*aliases, *profile.buy_words, *profile.sell_words, *_SIDE_TYPOS["buy"], *_SIDE_TYPOS["sell"]],
+                           key=len, reverse=True):
             rest = re.sub(r"(?<![A-Z0-9_])" + re.escape(word.upper()).replace(r"\ ", r"\s*") + r"(?![A-Z0-9_])", " ", rest)
         rest = _HEAD_FILLER.sub(" ", rest)
         return not re.sub(r"[\s.,:;/|\-+()=~#'&$%]", "", rest)

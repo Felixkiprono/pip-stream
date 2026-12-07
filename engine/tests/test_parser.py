@@ -222,3 +222,14 @@ def test_cancel_pending(text, cancel):
 def test_limit_signal_still_opens():
     sig = parse("XAUUSD BUY LIMIT 3510\nSL 3500\nTP1 3530\nTP2 3540").signal
     assert sig.kind == "open" and sig.entry.type == "limit" and not sig.cancel_pending
+
+
+@pytest.mark.parametrize("text,kind,side,lots", [
+    ("SEL GOLD NOW", "open", "sell", None), ("SLL GOLD NOW USE 0.02", "open", "sell", 0.02),
+    ("SELL NOW GOLD USE 0.05", "open", "sell", 0.05), ("Sell gold now", "open", "sell", None),
+    ("PROFITS", "close", None, None), ("PROFITA", "close", None, None), ("CLOSE THE PROFITA", "close", None, None),
+    ("CLOSE ALL PROFITS", "close", None, None), ("SET SL BE AND HOLD", "modify", None, None),
+])
+def test_trial_channel_posts(text, kind, side, lots):
+    sig = parse(text, profile=ParserProfile(followups_without_reply=True)).signal
+    assert (sig.kind, sig.side, sig.lots) == (kind, side, lots)

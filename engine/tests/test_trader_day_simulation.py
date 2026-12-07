@@ -276,3 +276,38 @@ async def test_max_distance_from_entry(stack):  # noqa: F811
     await opened(db, 402)
     await post(r, 403, limit_alert("BUY", 3480, 3470, 3500, 3510))   # a limit order waits for its price
     await opened(db, 403)
+
+
+async def test_trial_signals_channel_as_posted(stack):  # noqa: F811
+    """Felix's TRIAL SIGNALS channel, post by post, no replies: typos, "USE 0.05", BE, half closes, "PROFITS"."""
+    db, r = stack["db"], stack["redis"]
+
+    async def legs_of(msg):
+        return [dict(x) for x in await db.fetch(
+            "select status, volume, sl, open_price from positions where source_message_id=$1 order by opened_at", msg)]
+
+    async def n_open(msg, n):
+        await wait_for(lambda: db.fetchval(
+            "select count(*) = $1 from positions where source_message_id=$2 and status='open'", n, msg), timeout=15)
+
+    await price(r, 3500)
+    await post(r, 501, "SEL GOLD NOW")                   # typo: still a sell
+    await wait_for(lambda: db.fetchval("select count(*) > 0 from positions where source_message_id=501"), timeout=15)
+    assert {x["volume"] for x in await legs_of(501)} and all(x["status"] == "open" for x in await legs_of(501))
+    await price(r, 3495)                                 # $5 in profit
+    await post(r, 502, "SET SL BE")
+    await wait_for(lambda: _sls(db, 501, {3500.0}, open_only=True), timeout=15)
+    await post(r, 503, "CLOSE 50%")
+    await post(r, 504, "CLOSE 50%")
+    await post(r, 505, "PROFITS")                        # the rest
+    await wait_for(lambda: db.fetchval("select count(*) = 0 from positions where source_message_id=501 "
+                                       "and status='open'"), timeout=20)
+
+    await post(r, 506, "SELL NOW GOLD USE 0.05")
+    await wait_for(lambda: db.fetchval("select abs(sum(volume) - 0.05) < 1e-9 from positions "
+                                       "where source_message_id=506"), timeout=15)
+    await post(r, 507, "SLL GOLD NOW USE 0.02")
+    await wait_for(lambda: db.fetchval("select abs(sum(volume) - 0.02) < 1e-9 from positions "
+                                       "where source_message_id=507"), timeout=15)
+    await post(r, 508, "CLOSE ALL PROFITS")
+    await n_open(507, 0)

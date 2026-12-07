@@ -36,6 +36,7 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
   const [beTp1, setBeTp1] = useState(!!lim.be_after_tp1)
   const [trail, setTrail] = useState(lim.trail_pips ? String(lim.trail_pips) : '')
   const [onDelete, setOnDelete] = useState(lim.on_delete === 'close')
+  const [chanLots, setChanLots] = useState(!lim.ignore_channel_lots)
   const [maxDist, setMaxDist] = useState(lim.max_entry_pips ? String(lim.max_entry_pips) : '')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -49,7 +50,7 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
       const saved = await saveRule(c.id, {
         style: style === 'custom' ? 'balanced' : style, broker_account_id: broker || undefined, live: live && !isPaper, enabled, confirm_first: askFirst,
         enter_on_now: onNow, safety_sl_pips: Number(safety) || 100, be_plus_pips: bePlus === '' ? 10 : Number(bePlus),
-        be_after_tp1: beTp1, trail_pips: Number(trail) || null, close_on_delete: onDelete, max_entry_pips: Number(maxDist) || null,
+        be_after_tp1: beTp1, trail_pips: Number(trail) || null, close_on_delete: onDelete, max_entry_pips: Number(maxDist) || null, ignore_channel_lots: !chanLots,
         ...(style === 'fixed' ? { fixed_lots: Math.max(Number(lots) || 0.01, 0.01) } : {}),
       })
       qc.invalidateQueries({ queryKey: ['channels'] })
@@ -183,6 +184,13 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
         <div>
           <p className="mb-2 text-sm font-semibold text-ink-3">Trade size</p>
           <StylePicker value={style} onChange={setStyle} styles={styles.data?.styles ?? []} />
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-surface-2 p-3">
+            <span>
+              <span className="block font-semibold">Use the lot size the channel posts</span>
+              <span className="block text-sm text-ink-3">When a post says "USE 0.05", trade 0.05 lots, never more than your max lot.</span>
+            </span>
+            <Toggle on={chanLots} onChange={setChanLots} label="Use the lot size the channel posts" />
+          </div>
           {style === 'fixed' && (
             <label className="mt-3 block text-sm">
               <span className="mb-1 block font-semibold">Lot size per signal</span>

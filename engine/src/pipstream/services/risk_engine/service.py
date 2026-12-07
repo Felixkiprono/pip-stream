@@ -448,6 +448,8 @@ class RiskEngine:
                     raise Skip("sizing", str(e)) from e
         else:
             raise Skip("sizing", f"sizing mode {mode} not valid for CFD signals")
+        if sig.lots and not limits.get("ignore_channel_lots"):  # "USE 0.05": the channel's size, within max lot
+            vol = float(sig.lots)
         try:
             total = finalize(vol, spec, float(rule["max_lot"]))
         except SizingError as e:

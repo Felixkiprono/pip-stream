@@ -90,6 +90,7 @@ class ChannelController extends Controller
             'trail_pips' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:5000'],
             'close_on_delete' => ['sometimes', 'boolean'],
             'max_entry_pips' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:5000'],
+            'ignore_channel_lots' => ['sometimes', 'boolean'],
         ]);
         $broker = $data['broker_account_id'] ?? null
             ? $u->brokerAccounts()->findOrFail($data['broker_account_id'])
@@ -120,13 +121,13 @@ class ChannelController extends Controller
         if (array_key_exists('close_on_delete', $data)) {
             $data['on_delete'] = $data['close_on_delete'] ? 'close' : null;
         }
-        foreach (['enter_on_now', 'safety_sl_pips', 'be_plus_pips', 'be_after_tp1', 'trail_pips', 'on_delete', 'max_entry_pips'] as $k) {
+        foreach (['enter_on_now', 'safety_sl_pips', 'be_plus_pips', 'be_after_tp1', 'trail_pips', 'on_delete', 'max_entry_pips', 'ignore_channel_lots'] as $k) {
             $v = array_key_exists($k, $data) ? $data[$k] : ($old[$k] ?? null);
             if ($v === null || $v === false || (in_array($k, ['trail_pips', 'max_entry_pips'], true) && (float) $v <= 0)) {
                 continue;
             }
             $preset['limits'][$k] = match ($k) {
-                'enter_on_now', 'be_after_tp1' => true,
+                'enter_on_now', 'be_after_tp1', 'ignore_channel_lots' => true,
                 'on_delete' => 'close',
                 default => (float) $v,
             };

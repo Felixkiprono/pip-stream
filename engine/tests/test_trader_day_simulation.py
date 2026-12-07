@@ -329,3 +329,33 @@ async def test_close_all_profit_positions(stack):  # noqa: F811
     await post(r, 604, "CLOSE ALL PROFIT POSITIONS")       # nothing in profit now: nothing closes
     await skipped(r, "none_in_profit")
     assert all(t["status"] == "open" for t in await trades(db, 602))
+
+
+async def test_trial_signals_rapid_repeats_close_all_and_positions(stack):  # noqa: F811
+    """Felix's second TRIAL SIGNALS run: repeats seconds apart, the open-trade limit, "5 positions",
+    and "CLOSE ALL GOLD" closing every gold trade of the channel."""
+    db, r = stack["db"], stack["redis"]
+    await db.execute("update copy_rules set limits = limits || '{\"max_open_trades\": 3}' where id = 'rule_fx_paper'")
+    await price(r, 3750)
+
+    async def signals_open():
+        return await db.fetchval("select count(distinct source_message_id) from positions where status='open'")
+
+    await post(r, 701, "SELL GOLD NOW")
+    await post(r, 702, "SELL GOLD NOW")                  # seconds later: the channel repeating itself
+    await post(r, 703, "SELL GOLD NOW")
+    await skipped(r, "duplicate_signal")
+    await opened(db, 701)
+    await asyncio.sleep(1)
+    assert await signals_open() == 1
+
+    await post(r, 704, "Sell gold now 5 positions")      # five trades of 0.01
+    await wait_for(lambda: db.fetchval("select count(*) = 5 from positions where source_message_id=704"), timeout=15)
+    await post(r, 705, "BUY GOLD NOW")
+    await opened(db, 705)
+    await post(r, 706, "BUY GOLD NOW USE 0.02")          # 4th signal over the limit of 3
+    await skipped(r, "max_open_trades")
+    assert await signals_open() == 3
+
+    await post(r, 707, "CLOSE ALL GOLD")
+    await wait_for(lambda: db.fetchval("select count(*) = 0 from positions where status='open'"), timeout=20)

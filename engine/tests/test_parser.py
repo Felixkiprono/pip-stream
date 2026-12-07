@@ -237,8 +237,9 @@ def test_trial_channel_posts(text, kind, side, lots):
 
 @pytest.mark.parametrize("text,prof,every", [
     ("CLOSE ALL PROFIT POSITIONS", True, True), ("Close all positions in profit", True, True),
-    ("CLOSE ALL TRADES", False, False), ("CLOSE ALL PROFITS", False, False),
+    ("CLOSE ALL TRADES", False, True), ("CLOSE ALL PROFITS", False, True), ("CLOSE 50%", False, False),
 ])
 def test_close_profit_positions(text, prof, every):
     sig = parse(text, profile=ParserProfile(followups_without_reply=True)).signal
     assert (sig.kind, sig.profit_only, sig.all_signals) == ("close", prof, every)
+    assert parse(text, reply=5).signal.all_signals is False  # a reply closes only that signal

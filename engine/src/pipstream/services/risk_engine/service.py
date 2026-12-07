@@ -296,7 +296,7 @@ class RiskEngine:
         # channel never meant: opens older than the limit are skipped; closes and SL moves still apply.
         # (A held signal the customer approved re-plans with claim=False and isn't held to this.)
         max_age = (rule["limits"] or {}).get("max_signal_age_s", self.c.settings.risk_max_signal_age_s)
-        if (claim and sig.kind in ("open", "options") and self.checks and max_age and sig.source.posted_at and sig.source.edit_version == 0
+        if (claim and sig.kind in ("open", "options") and max_age and sig.source.posted_at and sig.source.edit_version == 0
                 and (age := (datetime.now(timezone.utc) - sig.source.posted_at).total_seconds()) > float(max_age)):
             raise Skip("stale_signal", f"posted {int(age // 60)} min {int(age % 60)} s ago, older than {int(float(max_age))} s")
         if sig.kind == "open" and sig.levels_pending:
@@ -398,7 +398,7 @@ class RiskEngine:
         max_pts = limits.get("max_entry_slippage_points")
         if limits.get("max_entry_pips"):  # set in the app, in pips: "skip if price is this far from entry"
             max_pts = float(limits["max_entry_pips"]) * self._pip_for(sig.symbol) / (spec.point or 0.01)
-        if self.checks and (reason := entry_passed(sig, quote, max_pts, spec.point)):
+        if (reason := entry_passed(sig, quote, max_pts, spec.point)):
             raise Skip(reason)
 
         ref = (sig.entry.reference_price() if sig.entry else None) or quote
@@ -417,14 +417,17 @@ class RiskEngine:
         if self.checks and limits.get("require_sl", True) and sl is None:
             raise Skip("missing_sl", "rule requires a stop loss")
 
-        if self.checks and (mx := limits.get("max_open_trades")) is not None:
-            # a signal split over TP1/TP2/runner is one trade to the trader: count signals, not legs
+        if (mx := limits.get("max_open_trades")) is not None:
+            # a signal split over TP1/TP2/runner is one trade to the trader: count signals, not legs;
+            # signals sent in the last seconds count too (their trades may not be recorded yet)
             n = await self.c.db.fetchval(
-                "select count(distinct (channel_id, source_message_id)) from positions "
-                "where broker_account_id=$1 and status='open'", rule["broker_account_id"])
+                "select count(*) from (select signal_id from positions where broker_account_id=$1 and status='open' "
+                "union select signal_id from trade_intents where broker_account_id=$1 and action='open' "
+                "and created_at > now() - interval '20 seconds' and signal_id <> $2) x",
+                rule["broker_account_id"], sig.signal_id)
             if n >= int(mx):
                 raise Skip("max_open_trades", f"{n} signals open")
-        if self.checks and (mdl := limits.get("max_daily_loss")) is not None:
+        if (mdl := limits.get("max_daily_loss")) is not None:
             pnl = await self.c.db.fetchval(
                 "select coalesce(sum(profit),0) from positions where broker_account_id=$1 and status='closed' "
                 "and closed_at >= date_trunc('day', now())", rule["broker_account_id"])
@@ -448,15 +451,19 @@ class RiskEngine:
                     raise Skip("sizing", str(e)) from e
         else:
             raise Skip("sizing", f"sizing mode {mode} not valid for CFD signals")
+        n_legs = legs_wanted or (len(tps) + (1 if sig.runner else 0))
         if sig.lots and not limits.get("ignore_channel_lots"):  # "USE 0.05": the channel's size, within max lot
             vol = float(sig.lots)
+        elif sig.positions:  # "5 positions": five trades of the usual per-trade size
+            vol = vol * sig.positions / max(n_legs, 1)
+        if sig.positions:
+            n_legs = sig.positions
         try:
             total = finalize(vol, spec, float(rule["max_lot"]))
         except SizingError as e:
             raise Skip("below_min_lot", str(e)) from e
 
         # one leg per TP, plus a runner with no TP for "TP: Open"; legs below the minimum lot merge
-        n_legs = legs_wanted or (len(tps) + (1 if sig.runner else 0))
         legs = split_tps(total, max(n_legs, 1), spec, rule["tp_split"])
         order_type = sig.entry.type if sig.entry and sig.entry.type in ("limit", "stop") else "market"
         price = sig.entry.price if order_type != "market" else None
@@ -486,6 +493,12 @@ class RiskEngine:
         limits = rule["limits"] or {}
         if not limits.get("enter_on_now"):
             raise Skip("levels_to_follow", "the channel gave only the direction; its SL/TP post opens the trade")
+        # the same "SELL GOLD NOW" again within seconds is the channel repeating itself, not a new entry
+        window = int(float(limits.get("now_repeat_window_s", 60)))
+        rep_key = f"{self._now_key(rule, sig)}:rep:{sig.lots or ''}:{sig.positions or ''}"  # a new lot size is a new order
+        if window > 0 and not await self.c.redis.set(rep_key, sig.signal_id, nx=True, ex=window):
+            if (await self.c.redis.get(rep_key)) != sig.signal_id:
+                raise Skip("duplicate_signal", f"the same {sig.symbol} {sig.side} was posted again within {window} s")
         pips = float(limits["safety_sl_pips"] if limits.get("safety_sl_pips") is not None else self.c.settings.risk_now_safety_sl_pips)
         legs = int(limits.get("now_legs") or 3) if rule["tp_split"] != "first_only" else 1
         # enter at the live price; a price in the post is only a hint
@@ -606,7 +619,8 @@ class RiskEngine:
         if sig.all_signals:  # "close ALL profit positions": every open signal of this channel
             positions = [dict(r) for r in await self.c.db.fetch(
                 "select * from positions where broker_account_id=$1 and channel_id=$2 and status='open' "
-                "order by opened_at", rule["broker_account_id"], sig.channel_id)]
+                "and ($3::text is null or symbol like $3 || '%') order by opened_at",
+                rule["broker_account_id"], sig.channel_id, sig.symbol)]
         else:
             positions = await self._open_positions(rule["broker_account_id"], sig.channel_id,
                                                    sig.source.reply_to_id, sig.symbol)

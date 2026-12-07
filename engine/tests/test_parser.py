@@ -233,3 +233,12 @@ def test_limit_signal_still_opens():
 def test_trial_channel_posts(text, kind, side, lots):
     sig = parse(text, profile=ParserProfile(followups_without_reply=True)).signal
     assert (sig.kind, sig.side, sig.lots) == (kind, side, lots)
+
+
+@pytest.mark.parametrize("text,prof,every", [
+    ("CLOSE ALL PROFIT POSITIONS", True, True), ("Close all positions in profit", True, True),
+    ("CLOSE ALL TRADES", False, False), ("CLOSE ALL PROFITS", False, False),
+])
+def test_close_profit_positions(text, prof, every):
+    sig = parse(text, profile=ParserProfile(followups_without_reply=True)).signal
+    assert (sig.kind, sig.profit_only, sig.all_signals) == ("close", prof, every)

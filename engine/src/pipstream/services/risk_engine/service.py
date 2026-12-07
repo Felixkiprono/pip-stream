@@ -603,10 +603,20 @@ class RiskEngine:
         return [dict(r) for r in rows]
 
     async def _followup(self, sig: ParsedSignal, rule: dict) -> list[TradeIntent]:
-        positions = await self._open_positions(rule["broker_account_id"], sig.channel_id,
-                                               sig.source.reply_to_id, sig.symbol)
+        if sig.all_signals:  # "close ALL profit positions": every open signal of this channel
+            positions = [dict(r) for r in await self.c.db.fetch(
+                "select * from positions where broker_account_id=$1 and channel_id=$2 and status='open' "
+                "order by opened_at", rule["broker_account_id"], sig.channel_id)]
+        else:
+            positions = await self._open_positions(rule["broker_account_id"], sig.channel_id,
+                                                   sig.source.reply_to_id, sig.symbol)
         if not positions:
             raise Skip("no_open_positions", f"nothing to {sig.kind} for message {sig.source.reply_to_id}")
+        if sig.profit_only:
+            positions = await self._in_profit(positions)
+            if not positions:
+                raise Skip("none_in_profit", "no trade is in profit right now, so none was closed")
+            return [self._ticket_intent(sig, rule, p, "close", volume=float(p["volume"])) for p in positions]
         if sig.cancel_pending:
             positions = await self._pending_only(positions)
             if not positions:
@@ -642,6 +652,19 @@ class RiskEngine:
             if sig.move_sl_to_entry:
                 why += ", and price hasn't passed entry yet, so the stop loss stays where it is"
             raise Skip("below_min_lot", why)
+        return out
+
+    async def _in_profit(self, positions: list[dict]) -> list[dict]:
+        """Trades whose price is past their entry now (by the live quote; else the broker's profit)."""
+        out = []
+        for p in positions:
+            q = await self.c.redis.get(f"{self.p}:quote:{p['symbol']}")
+            if q is not None and p["open_price"]:
+                gain = (float(q) - float(p["open_price"])) * (1 if p["side"] == "buy" else -1)
+            else:
+                gain = float(p.get("profit") or 0)
+            if gain > 0:
+                out.append(p)
         return out
 
     async def _pending_only(self, positions: list[dict]) -> list[dict]:

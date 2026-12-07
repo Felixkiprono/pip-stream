@@ -159,6 +159,9 @@ _SIDE_TYPOS = {"buy": ["BUUY", "BUYY", "BYU"], "sell": ["SEL", "SLL", "SELLL", "
 _LOT_USE = re.compile(rf"\b(?:USE|LOTS?|LOT\s*SIZE|VOLUME)\s*[:=]?\s*({NUM})\s*(?:LOTS?\b)?")
 # a bare "PROFITS" / "TAKE PROFITS" post: bank the trade
 _PROFITS_ONLY = re.compile(r"^\W*(?:(?:TAKE|BOOK|SECURE|CLOSE)\s+(?:THE\s+|ALL\s+|YOUR\s+)*)?PROFIT[SA]?\W*$")
+_PROFIT_ONLY = re.compile(r"\b(?:PROFIT(?:ABLE|ING)?\s+(?:POSITIONS?|TRADES?|ORDERS?)|(?:POSITIONS?|TRADES?)\s+(?:IN|ON)\s+PROFITS?"
+                          r"|(?:POSITIONS?|TRADES?)\s+THAT\s+ARE\s+(?:IN\s+)?PROFIT|GREEN\s+(?:POSITIONS?|TRADES?))\b")
+_ALL_SIGNALS = re.compile(r"\bCLOSE\s+(?:ALL|EVERYTHING)\b(?!\s+(?:THE\s+)?(?:PROFITS?|PROFITA)\b\s*$)")
 _INFO = re.compile(r"\b(HIT|SMASHED|RUNNING|BOOKED|SECURED|CONGRATS|RESULTS?|REPORT)\b")
 _OPTIONS_DIR = re.compile(r"\b(RISE|FALL|CALL|PUT|HIGHER|LOWER)\b")
 _OPTIONS_DUR = re.compile(rf"\b({NUM})\s*(TICKS?|T|SECONDS?|SECS?|S|MINUTES?|MINS?|M|HOURS?|H|DAYS?|D)\b")
@@ -482,7 +485,10 @@ class SignalParser:
             return ParsedSignal(kind="modify", new_sl=float(m_sl.group(1)) if m_sl else None,
                                 new_tp=float(m_tp.group(1)) if m_tp else None, confidence=conf, **kw), issues
         if fw["close"]:
-            return ParsedSignal(kind="close", close_fraction=1.0, confidence=conf, **kw), issues
+            prof = bool(_PROFIT_ONLY.search(norm))
+            return ParsedSignal(kind="close", close_fraction=1.0, profit_only=prof,
+                                all_signals=prof and bool(_ALL_SIGNALS.search(norm)) and not source.reply_to_id,
+                                confidence=conf, **kw), issues
         return None, issues
 
     # ---------------------------------------------------------------- options

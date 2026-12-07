@@ -122,12 +122,14 @@ class EventHandler
                 'entry_slippage_exceeded' => 'price had moved too far from the signal\'s entry',
                 'sl_not_movable' => 'price had not passed the entry yet, so the stop loss was not moved',
                 'below_min_lot' => ! empty($p['detail']) && str_contains($p['detail'], 'half') ? $p['detail'] : 'the trade size came out below your broker\'s minimum lot',
+                'none_in_profit' => 'no trade was in profit at that moment, so none was closed',
                 'nothing_pending' => 'the order had already filled, so the running trade was left open',
                 'confirm_expired' => 'you didn\'t tap Copy it within 5 minutes',
                 default => str_replace('_', ' ', $p['limit']),
             };
             $title = match (true) {
                 $p['limit'] === 'nothing_pending' => 'Nothing to cancel',
+                $p['limit'] === 'none_in_profit' => 'Nothing closed',
                 $p['limit'] === 'below_min_lot' && str_contains((string) ($p['detail'] ?? ''), 'half') => 'Profit-taking not applied',
                 default => 'Signal skipped',
             };

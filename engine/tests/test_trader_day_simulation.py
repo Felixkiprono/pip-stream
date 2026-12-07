@@ -311,3 +311,21 @@ async def test_trial_signals_channel_as_posted(stack):  # noqa: F811
                                        "where source_message_id=507"), timeout=15)
     await post(r, 508, "CLOSE ALL PROFITS")
     await n_open(507, 0)
+
+
+async def test_close_all_profit_positions(stack):  # noqa: F811
+    """"CLOSE ALL PROFIT POSITIONS": the winners of every open signal close, the losers stay."""
+    db, r = stack["db"], stack["redis"]
+    await price(r, 3500)
+    await post(r, 601, alert("BUY", 3500, 3490, 3520, 3530))
+    await opened(db, 601)
+    await post(r, 602, alert("SELL", 3500, 3510, 3480, 3470))
+    await opened(db, 602)
+    await price(r, 3504)                                   # the buy is $4 up, the sell $4 down
+    await post(r, 603, "CLOSE ALL PROFIT POSITIONS")
+    ts = await closed(db, 601, 3)
+    assert pnl(ts) == pytest.approx(12)
+    assert all(t["status"] == "open" for t in await trades(db, 602))
+    await post(r, 604, "CLOSE ALL PROFIT POSITIONS")       # nothing in profit now: nothing closes
+    await skipped(r, "none_in_profit")
+    assert all(t["status"] == "open" for t in await trades(db, 602))

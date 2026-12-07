@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Award, Banknote, CalendarClock, ChevronRight, CircleX, Eye, Globe, Repeat, Search, Send, TrendingDown, UserMinus, UserPlus, Users, Wallet } from 'lucide-react'
+import { Award, Banknote, CalendarClock, ChevronLeft, ChevronRight, CircleX, Clock, Eye, Globe, Layers, LogOut, Repeat, Search, Send, Server, TrendingDown, UserMinus, UserPlus, Users, Wallet } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BarList, DualArea, Donut } from '../../components/Charts'
@@ -498,18 +498,26 @@ export function AdminActivity() {
 
 type VisitorRow = {
   visitor_id: string; ip: string; country: string | null; region: string | null; city: string | null; org: string | null
-  device: string | null; browser: string | null; os: string | null; referrer: string | null; utm_source: string | null
-  user_id: string | null; email: string | null; views: number; ips: number; first_seen: string; last_seen: string
+  device: string | null; browser: string | null; os: string | null; landing: string | null; referrer: string | null
+  utm_source: string | null; utm_campaign: string | null; user_id: string | null; email: string | null
+  views: number; pages: number; ips: number; first_seen: string; last_seen: string; hosting: boolean
 }
+type VisitorTotals = { views: number; visitors: number; ips: number; signed_up: number; bounces: number; avg_secs: number | null; per_visitor: number | null; hosting: number; returning: number }
+type Top = { key: string; n: number; signed: number }
 type VisitorsResp = {
   days: number
-  summary: { views: number; visitors: number; ips: number; signed_up: number; all_time: number }
-  series: { t: string; visitors: number; views: number }[]
-  countries: { key: string; n: number }[]
-  referrers: { key: string; n: number }[]
-  devices: { key: string; n: number }[]
-  browsers: { key: string; n: number }[]
+  traffic: 'all' | 'people' | 'hosting'
+  summary: VisitorTotals & { all_time: number }
+  previous: VisitorTotals
+  series: { t: string; visitors: number; views: number; signups: number }[]
+  unit: 'hour' | 'day'
+  hours: number[]
+  countries: Top[]; cities: Top[]; referrers: Top[]; campaigns: Top[]; landing: Top[]
+  pages: { key: string; n: number; visitors: number }[]
+  devices: Top[]; browsers: Top[]; os: Top[]
+  networks: (Top & { hosting: boolean })[]
   geo: { provider: string | null; token: boolean }
+  page: number; per_page: number; total: number
   rows: VisitorRow[]
 }
 
@@ -522,76 +530,183 @@ export function flag(code: string | null) {
   return code && /^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 0x1f1a5 + c.charCodeAt(0))) : '🌐'
 }
 
+const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0)
+const secs = (n: number | null) => (n == null ? '—' : n < 60 ? `${n}s` : n < 3600 ? `${Math.floor(n / 60)}m ${n % 60}s` : `${Math.floor(n / 3600)}h ${Math.floor((n % 3600) / 60)}m`)
+const network = (org: string | null) => org?.replace(/^AS\d+\s*/, '') ?? null
+
+/** "+25% vs previous 7d" (or nothing when there is nothing to compare with). */
+function Delta({ now, before, days, invert }: { now: number; before: number; days: number; invert?: boolean }) {
+  if (!before && !now) return null
+  const span = days === 1 ? 'previous 24h' : `previous ${days}d`
+  if (!before) return <span className="text-up">new vs {span}</span>
+  const d = Math.round((100 * (now - before)) / before)
+  const good = invert ? d < 0 : d > 0
+  return <span className={clsx(d === 0 ? 'text-ink-3' : good ? 'text-up' : 'text-down')}>{d > 0 ? '+' : ''}{d}% vs {span}</span>
+}
+
+/** A short top list whose rows can be clicked to filter the page. */
+function TopList({ rows, label, active, onPick, empty = 'Nothing yet.', badge }: {
+  rows: Top[]; label: (k: string) => ReactNode; active?: string; onPick?: (k: string) => void; empty?: string; badge?: (r: Top) => ReactNode
+}) {
+  if (!rows.length) return <p className="text-sm text-ink-3">{empty}</p>
+  const max = Math.max(1, ...rows.map((r) => r.n))
+  return (
+    <ul className="space-y-1">
+      {rows.map((r) => {
+        const on = active != null && active === r.key
+        const body = (
+          <>
+            <span className="relative flex items-baseline justify-between gap-3 text-sm">
+              <span className="min-w-0 truncate font-semibold">{label(r.key)}{badge && <span className="ml-1.5">{badge(r)}</span>}</span>
+              <span className="shrink-0 text-xs text-ink-3 tabular"><b className="text-ink">{r.n}</b>{r.signed > 0 && <span className="text-up"> · {r.signed} signed up</span>}</span>
+            </span>
+            <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-surface-2"><span className="block h-full rounded-full bg-brand" style={{ width: `${(100 * r.n) / max}%` }} /></span>
+          </>
+        )
+        return (
+          <li key={r.key || 'none'}>
+            {onPick ? (
+              <button onClick={() => onPick(r.key)} className={clsx('block w-full rounded-lg px-2 py-1.5 text-left hover:bg-surface-2', on && 'bg-brand-soft text-brand')}>{body}</button>
+            ) : <div className="px-2 py-1.5">{body}</div>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** Visitors by hour of the day, in the viewer's own time zone. */
+function Hours({ utc }: { utc: number[] }) {
+  const off = -new Date().getTimezoneOffset() / 60
+  const local = Array.from({ length: 24 }, (_, h) => utc[(((h - off) % 24) + 24) % 24 | 0] ?? 0)
+  const max = Math.max(1, ...local)
+  const peak = local.indexOf(Math.max(...local))
+  return (
+    <div>
+      <div className="flex h-28 items-end gap-[3px]">
+        {local.map((n, h) => (
+          <div key={h} className="flex h-full flex-1 flex-col justify-end" title={`${String(h).padStart(2, '0')}:00 · ${n} visitors`}>
+            <div className="rounded-t-[3px]" style={{ height: `${Math.max(n ? 4 : 1, (100 * n) / max)}%`, background: n ? 'var(--brand)' : 'var(--line)', opacity: h === peak && n ? 1 : 0.7 }} />
+          </div>
+        ))}
+      </div>
+      <div className="mt-1.5 flex justify-between text-[11px] text-ink-3 tabular"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+      {local[peak] > 0 && <p className="mt-2 text-xs text-ink-3">Busiest around {String(peak).padStart(2, '0')}:00 your time.</p>}
+    </div>
+  )
+}
+
 /** Superadmin: who visits the landing page, from where, and whether they signed up. */
 export function AdminVisitors() {
   const { params, text, setText, set } = useSearch()
   const days = Number(params.get('days') ?? 7)
   const country = params.get('country') ?? ''
-  const qs = new URLSearchParams({ days: String(days), ...(params.get('q') ? { q: params.get('q')! } : {}), ...(country ? { country } : {}) }).toString()
-  const q = useQuery({ queryKey: ['admin', 'visitors', qs], queryFn: () => api<VisitorsResp>(`admin/visitors?${qs}`), refetchInterval: 30000 })
+  const source = params.get('source') ?? ''
+  const device = params.get('device') ?? ''
+  const traffic = params.get('traffic') ?? 'all'
+  const page = Number(params.get('page') ?? 1)
+  const perPage = Number(params.get('per_page') ?? 50)
+  const qs = new URLSearchParams(Object.entries({ days: String(days), q: params.get('q') ?? '', country, source, device, traffic: traffic === 'all' ? '' : traffic, page: page > 1 ? String(page) : '', per_page: perPage !== 50 ? String(perPage) : '' }).filter(([, v]) => v)).toString()
+  const q = useQuery({ queryKey: ['admin', 'visitors', qs], queryFn: () => api<VisitorsResp>(`admin/visitors?${qs}`), refetchInterval: 30000, placeholderData: (prev) => prev })
+  // any new filter starts again from the first page (the server also clamps a page past the end)
+  const pick = (k: string, v: string) => set(k, v, { page: '' })
   if (q.error) return <><H>Visitors</H><Forbidden e={q.error} /></>
   const d = q.data
-  const label = (t: string) => toDate(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-  const conv = d && d.summary.visitors ? Math.round((100 * d.summary.signed_up) / d.summary.visitors) : null
+  const label = (t: string) => d?.unit === 'hour'
+    ? toDate(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    : toDate(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  const s = d?.summary
+  const p = d?.previous
+  const pages = d ? Math.max(1, Math.ceil(d.total / d.per_page)) : 1
+  const chips: [string, ReactNode][] = [
+    ...(country ? [['country', <>{flag(country)} {countryName(country)}</>] as [string, ReactNode]] : []),
+    ...(source ? [['source', source === 'direct' ? 'Direct' : source] as [string, ReactNode]] : []),
+    ...(device ? [['device', device] as [string, ReactNode]] : []),
+  ]
   return (
     <div className="space-y-4 md:space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Visitors</h1>
-          <p className="mt-1 text-sm text-ink-2">People who opened the landing page, by IP and where it maps to. Bots are left out.</p>
+          <p className="mt-1 text-sm text-ink-2">People who opened the landing page, by IP and where it maps to. Known bots are left out.</p>
         </div>
-        <Tabs value={String(days)} options={[['1', '24h'], ['7', '7d'], ['30', '30d'], ['90', '90d']]} onChange={(v) => set('days', v)} />
+        <Tabs value={traffic} options={[['all', 'All'], ['people', 'People'], ['hosting', 'Data centers']]} onChange={(v) => pick('traffic', v === 'all' ? '' : v)} />
+        <Tabs value={String(days)} options={[['1', '24h'], ['7', '7d'], ['30', '30d'], ['90', '90d']]} onChange={(v) => pick('days', v)} />
       </div>
-      {!d ? <Spinner /> : (
+      {!d || !s || !p ? <Spinner /> : (
         <>
+          {traffic === 'all' && s.hosting > 0 && (
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface-2 px-4 py-3 text-sm">
+              <Server className="size-4 shrink-0 text-warn" />
+              <span className="min-w-0 flex-1"><b>{s.hosting} of {s.visitors}</b> visitors ({pct(s.hosting, s.visitors)}%) came from cloud and data-center networks such as Google, Amazon or hosting companies. These are usually link previews, scanners and uptime checks, not people.</span>
+              <button onClick={() => pick('traffic', 'people')} className="rounded-lg bg-brand-soft px-3 py-1.5 font-semibold text-brand">Show people only</button>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <Stat icon={Users} label="Visitors" value={d.summary.visitors} color="var(--brand)" foot={`${d.summary.all_time} all time`} />
-            <Stat icon={Eye} label="Page views" value={d.summary.views} color="var(--violet)" foot={`${d.summary.ips} different IPs`} />
-            <Stat icon={UserPlus} label="Signed up" value={d.summary.signed_up} color="var(--up)" foot={conv != null ? `${conv}% of visitors` : undefined} />
+            <Stat icon={Users} label="Visitors" value={s.visitors} color="var(--brand)" foot={<><Delta now={s.visitors} before={p.visitors} days={days} /><span className="block">{s.all_time} all time</span></>} />
+            <Stat icon={Eye} label="Page views" value={s.views} color="var(--violet)" foot={<><Delta now={s.views} before={p.views} days={days} /><span className="block">{s.per_visitor ?? 0} per visitor · {s.ips} IPs</span></>} />
+            <Stat icon={UserPlus} label="Signed up" value={s.signed_up} color="var(--up)" foot={<><Delta now={s.signed_up} before={p.signed_up} days={days} /><span className="block">{pct(s.signed_up, s.visitors)}% of visitors (was {pct(p.signed_up, p.visitors)}%)</span></>} />
+            <Stat icon={Repeat} label="Returning" value={s.returning} color="var(--warn)" foot={<>{pct(s.returning, s.visitors)}% had visited before<span className="block">{s.visitors - s.returning} new</span></>} />
+            <Stat icon={LogOut} label="Bounce rate" value={`${pct(s.bounces, s.visitors)}%`} color="var(--down)" foot={<><Delta now={pct(s.bounces, s.visitors)} before={pct(p.bounces, p.visitors)} days={days} invert /><span className="block">{s.bounces} saw one page only</span></>} />
+            <Stat icon={Clock} label="Time on site" value={secs(s.avg_secs)} color="var(--brand)" foot="Average, for visitors who opened 2+ pages" />
             <Stat icon={Globe} label="Countries" value={d.countries.filter((c) => c.key).length} color="var(--warn)" foot={d.countries[0]?.key ? `Most from ${countryName(d.countries[0].key)}` : undefined} />
+            <Stat icon={Server} label="Data centers" value={s.hosting} color="var(--ink-3)" foot={`${pct(s.hosting, s.visitors)}% of visitors, likely bots`} />
           </div>
           {!d.geo.provider && <ErrorNote>Location lookups are off (PS_GEO_PROVIDER is empty), so only IPs are shown.</ErrorNote>}
-          <Panel title="Visitors per day" action={<span className="flex gap-3 text-xs text-ink-3"><span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-brand" />Visitors</span><span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: 'var(--violet)' }} />Page views</span></span>}>
-            <DualArea data={d.series.map((s) => ({ t: s.t, a: s.visitors, b: s.views }))} a="var(--brand)" b="var(--violet)" labelOf={label} />
-          </Panel>
           <div className="grid gap-4 lg:grid-cols-3">
+            <Panel className="lg:col-span-2" title={d.unit === 'hour' ? 'Visitors per hour' : 'Visitors per day'} action={<span className="flex gap-3 text-xs text-ink-3"><span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-brand" />Visitors</span><span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: 'var(--violet)' }} />Page views</span></span>}>
+              <DualArea data={d.series.map((x) => ({ t: x.t, a: x.visitors, b: x.views }))} a="var(--brand)" b="var(--violet)" labelOf={label} />
+              {d.series.some((x) => x.signups) && <p className="mt-2 text-xs text-ink-3">Sign-ups: {d.series.filter((x) => x.signups).map((x) => `${label(x.t)} ${x.signups}`).join(' · ')}</p>}
+            </Panel>
+            <Panel title="Time of day"><Hours utc={d.hours} /></Panel>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <Panel title="Countries">
-              {!d.countries.length ? <p className="text-sm text-ink-3">No visits yet.</p> : (
-                <ul className="space-y-1">
-                  {d.countries.map((c) => (
-                    <li key={c.key || 'none'}>
-                      <button onClick={() => set('country', country === c.key ? '' : c.key)} disabled={!c.key} className={clsx('flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-surface-2', country === c.key && c.key && 'bg-brand-soft text-brand')}>
-                        <span>{flag(c.key || null)}</span><span className="flex-1 truncate font-semibold">{countryName(c.key || null)}</span><b className="tabular">{c.n}</b>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <TopList rows={d.countries} active={country} onPick={(k) => k && pick('country', country === k ? '' : k)} empty="No visits yet." label={(k) => <>{flag(k || null)} {countryName(k || null)}</>} />
+            </Panel>
+            <Panel title="Cities">
+              <TopList rows={d.cities} label={(k) => { const [c, cc] = k.split('|'); return k ? <>{flag(cc || null)} {c}</> : 'Unknown' }} />
             </Panel>
             <Panel title="Where they came from">
-              <BarList rows={d.referrers.map((r) => ({ label: r.key || 'Direct / unknown', value: r.n, sub: `${r.n}` }))} />
+              <TopList rows={d.referrers} active={source === 'direct' ? '' : source || undefined} onPick={(k) => { const v = k || 'direct'; pick('source', source === v ? '' : v) }} label={(k) => k || 'Direct / unknown'} />
             </Panel>
-            <Panel title="Devices and browsers">
-              <BarList rows={[...d.devices.map((r) => ({ label: r.key || 'unknown', value: r.n, sub: `${r.n}` })), ...d.browsers.map((r) => ({ label: r.key || 'unknown', value: r.n, sub: `${r.n}`, tone: 'up' as const }))]} />
+            <Panel title="Landing pages">
+              <TopList rows={d.landing} label={(k) => <span className="font-mono text-xs">{k || '/'}</span>} />
+            </Panel>
+            <Panel title="Most viewed pages">
+              <BarList rows={d.pages.map((r) => ({ label: r.key, value: r.n, sub: `${r.n} views · ${r.visitors} visitors` }))} />
+            </Panel>
+            <Panel title="Campaigns (utm)">
+              <TopList rows={d.campaigns} label={(k) => k || 'No campaign'} />
+            </Panel>
+            <Panel title="Devices">
+              <TopList rows={d.devices} active={device} onPick={(k) => k && pick('device', device === k ? '' : k)} label={(k) => k || 'unknown'} />
+            </Panel>
+            <Panel title="Browsers and systems">
+              <BarList rows={[...d.browsers.map((r) => ({ label: r.key || 'unknown', value: r.n, sub: `${r.n}` })), ...d.os.map((r) => ({ label: r.key || 'unknown', value: r.n, sub: `${r.n}`, tone: 'up' as const }))]} />
+            </Panel>
+            <Panel title="Networks">
+              <TopList rows={d.networks} label={(k) => network(k || null) || 'Unknown'} badge={(r) => (r as Top & { hosting: boolean }).hosting ? <Badge tone="warn">cloud</Badge> : null} />
             </Panel>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <SearchBox value={text} onChange={setText} placeholder="Search IP, city, referrer or email" />
-            {country && <button onClick={() => set('country', '')} className="h-11 rounded-xl bg-brand-soft px-4 text-sm font-semibold text-brand">{flag(country)} {countryName(country)} ✕</button>}
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <SearchBox value={text} onChange={setText} placeholder="Search IP, city, network, referrer, page or email" />
+            {chips.map(([k, v]) => <button key={k} onClick={() => pick(k, '')} className="h-11 rounded-xl bg-brand-soft px-4 text-sm font-semibold text-brand">{v} ✕</button>)}
           </div>
           {!d.rows.length ? <p className="text-ink-3">No visitors match.</p> : (
             <Card className="overflow-x-auto p-0">
-              <table className="w-full min-w-[860px] text-left text-sm">
-                <thead className="text-ink-3"><tr className="border-b border-line">{['Last seen', 'IP', 'Location', 'Network', 'Device', 'Came from', 'Views', 'Signed up'].map((h) => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr></thead>
+              <table className="w-full min-w-[980px] text-left text-sm">
+                <thead className="text-ink-3"><tr className="border-b border-line">{['Last seen', 'IP', 'Location', 'Network', 'Device', 'Came from', 'Landed on', 'Views', 'Signed up'].map((h) => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr></thead>
                 <tbody className="divide-y divide-line">
                   {d.rows.map((v) => (
-                    <tr key={v.visitor_id}>
+                    <tr key={v.visitor_id} className={clsx(v.hosting && 'opacity-60')}>
                       <td className="px-4 py-3 whitespace-nowrap text-ink-3">{ago(v.last_seen)}<span className="block text-xs">first {ago(v.first_seen)}</span></td>
                       <td className="px-4 py-3 font-mono text-xs">{v.ip}{v.ips > 1 && <span className="block text-ink-3">+{v.ips - 1} more</span>}</td>
                       <td className="px-4 py-3">{flag(v.country)} <span className="font-semibold">{[v.city, v.country ? countryName(v.country) : null].filter(Boolean).join(', ') || 'Unknown'}</span>{v.region && v.region !== v.city && <span className="block text-xs text-ink-3">{v.region}</span>}</td>
-                      <td className="max-w-48 truncate px-4 py-3 text-ink-3" title={v.org ?? undefined}>{v.org?.replace(/^AS\d+\s*/, '') ?? '—'}</td>
+                      <td className="max-w-48 px-4 py-3 text-ink-3" title={v.org ?? undefined}><span className="block truncate">{network(v.org) ?? '—'}</span>{v.hosting && <Badge tone="warn">cloud</Badge>}</td>
                       <td className="px-4 py-3">{v.device ?? '—'}<span className="block text-xs text-ink-3">{[v.browser, v.os].filter(Boolean).join(' · ')}</span></td>
-                      <td className="px-4 py-3">{v.referrer ?? 'Direct'}{v.utm_source && <span className="block text-xs text-ink-3">utm: {v.utm_source}</span>}</td>
+                      <td className="px-4 py-3">{v.referrer ?? 'Direct'}{v.utm_source && <span className="block text-xs text-ink-3">utm: {[v.utm_source, v.utm_campaign].filter(Boolean).join(' / ')}</span>}</td>
+                      <td className="max-w-40 px-4 py-3"><span className="block truncate font-mono text-xs">{v.landing ?? '/'}</span>{v.pages > 1 && <span className="block text-xs text-ink-3">{v.pages} pages</span>}</td>
                       <td className="px-4 py-3 tabular">{v.views}</td>
                       <td className="px-4 py-3">{v.user_id ? <Link to={`/admin/users/${v.user_id}`} className="font-semibold text-up hover:underline">{v.email}</Link> : <span className="text-ink-3">—</span>}</td>
                     </tr>
@@ -600,7 +715,21 @@ export function AdminVisitors() {
               </table>
             </Card>
           )}
-          <p className="text-xs text-ink-3">One row per visitor (browser session), newest 300. Locations come from the IP{d.geo.provider === 'ipinfo' ? ' via ipinfo.io' : ''} and are city-level guesses, not exact addresses.</p>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="text-ink-3 tabular">{d.total ? `${(d.page - 1) * d.per_page + 1}–${Math.min(d.total, d.page * d.per_page)} of ${d.total} visitors` : '0 visitors'}</span>
+            <span className="flex-1" />
+            <label className="flex items-center gap-2 text-ink-3"><Layers className="size-4" />
+              <select value={d.per_page} onChange={(e) => set('per_page', e.target.value === '50' ? '' : e.target.value, { page: '' })} className="rounded-lg border border-line bg-surface px-2 py-1.5 text-ink">
+                {[25, 50, 100].map((n) => <option key={n} value={n}>{n} per page</option>)}
+              </select>
+            </label>
+            <div className="flex items-center gap-1">
+              <button disabled={d.page <= 1} onClick={() => set('page', d.page - 1 > 1 ? String(d.page - 1) : '')} className="grid size-9 place-items-center rounded-lg border border-line disabled:opacity-40" aria-label="Previous page"><ChevronLeft className="size-4" /></button>
+              <span className="px-2 tabular">Page {d.page} of {pages}</span>
+              <button disabled={d.page >= pages} onClick={() => set('page', String(d.page + 1))} className="grid size-9 place-items-center rounded-lg border border-line disabled:opacity-40" aria-label="Next page"><ChevronRight className="size-4" /></button>
+            </div>
+          </div>
+          <p className="text-xs text-ink-3">One row per visitor (browser session). "Returning" means the same IP visited before, at least 30 minutes earlier. "Data centers" are cloud and hosting networks, which are almost never real people. Locations come from the IP{d.geo.provider === 'ipinfo' ? ' via ipinfo.io' : ''} and are city-level guesses, not exact addresses. Times of day use your time zone.</p>
         </>
       )}
     </div>

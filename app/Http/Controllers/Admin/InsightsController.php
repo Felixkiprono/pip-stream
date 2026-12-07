@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\BrokerController;
 use App\Http\Controllers\Controller;
 use App\Models\BrokerAccount;
+use App\Pipstream\Visitors;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -314,23 +315,91 @@ class InsightsController extends Controller
     /** Landing page visitors: one row per visitor (browser session), with IP, place, device and whether they signed up. */
     public function visitors(Request $req)
     {
-        $d = $req->validate(['days' => ['nullable', 'integer', 'in:1,7,30,90'], 'q' => ['nullable', 'string', 'max:100'], 'country' => ['nullable', 'string', 'size:2']]);
+        $d = $req->validate([
+            'days' => ['nullable', 'integer', 'in:1,7,30,90'], 'q' => ['nullable', 'string', 'max:100'], 'country' => ['nullable', 'string', 'size:2'],
+            'source' => ['nullable', 'string', 'max:200'], 'device' => ['nullable', 'in:mobile,tablet,desktop'], 'traffic' => ['nullable', 'in:all,people,hosting'],
+            'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', 'in:25,50,100'],
+        ]);
         $days = (int) ($d['days'] ?? 7);
+        $traffic = $d['traffic'] ?? 'all';
         $from = $days === 1 ? now()->subDay() : now()->startOfDay()->subDays($days - 1);
-        $base = fn () => DB::table('landing_visits')->where('landing_visits.created_at', '>=', $from);
+        $prevFrom = $from->copy()->subSeconds((int) abs(now()->diffInSeconds($from)));
+        $re = Visitors::HOSTING;
+        // every filter works on single page views, so the charts and the table always agree
+        $base = function ($since = null, $until = null) use ($d, $traffic, $from, $re) {
+            $q = DB::table('landing_visits')->where('landing_visits.created_at', '>=', $since ?? $from);
+            if ($until) {
+                $q->where('landing_visits.created_at', '<', $until);
+            }
+            if (! empty($d['country'])) {
+                $q->where('landing_visits.country', strtoupper($d['country']));
+            }
+            if (isset($d['source'])) {
+                $d['source'] === 'direct' ? $q->whereNull('landing_visits.referrer_host') : $q->where('landing_visits.referrer_host', $d['source']);
+            }
+            if (! empty($d['device'])) {
+                $q->where('landing_visits.device', $d['device']);
+            }
+            if ($traffic === 'people') {
+                $q->where(fn ($w) => $w->whereNull('landing_visits.org')->orWhereRaw('landing_visits.org !~* ?', [$re]));
+            } elseif ($traffic === 'hosting') {
+                $q->whereRaw('landing_visits.org ~* ?', [$re]);
+            }
 
-        $sum = $base()->selectRaw('count(*) as views, count(distinct visitor_id) as visitors, count(distinct ip) as ips,
-            count(distinct visitor_id) filter (where user_id is not null) as signed_up')->first();
-        $group = fn (string $col, int $n = 8) => $base()->selectRaw("coalesce({$col}, '') as k, count(distinct visitor_id) as n")
-            ->groupBy('k')->orderByDesc('n')->limit($n)->get()->map(fn ($r) => ['key' => $r->k, 'n' => (int) $r->n]);
-        $series = collect(DB::select(<<<'SQL'
-            with b as (select generate_series(date_trunc('day', :f::timestamptz), date_trunc('day', now()), interval '1 day') as t)
-            select b.t,
-              (select count(distinct visitor_id) from landing_visits where date_trunc('day', created_at) = b.t) as visitors,
-              (select count(*) from landing_visits where date_trunc('day', created_at) = b.t) as views
-            from b order by b.t
-            SQL, ['f' => $from->toIso8601String()]))->map(fn ($x) => ['t' => $x->t, 'visitors' => (int) $x->visitors, 'views' => (int) $x->views]);
+            return $q;
+        };
+        // one row per visitor (browser session): what they did and where they came from
+        $per = fn ($since = null, $until = null) => $base($since, $until)->groupBy('landing_visits.visitor_id')->selectRaw("landing_visits.visitor_id,
+            count(*) as views, count(distinct landing_visits.path) as pages,
+            extract(epoch from max(landing_visits.created_at) - min(landing_visits.created_at)) as secs,
+            bool_or(landing_visits.user_id is not null) as su, min(landing_visits.created_at) as first_at,
+            (array_agg(landing_visits.ip order by landing_visits.id))[1] as ip,
+            (array_agg(landing_visits.country order by landing_visits.id desc) filter (where landing_visits.country is not null))[1] as country,
+            (array_agg(landing_visits.city order by landing_visits.id desc) filter (where landing_visits.city is not null))[1] as city,
+            (array_agg(landing_visits.org order by landing_visits.id desc) filter (where landing_visits.org is not null))[1] as org,
+            (array_agg(landing_visits.device order by landing_visits.id))[1] as device,
+            (array_agg(landing_visits.browser order by landing_visits.id))[1] as browser,
+            (array_agg(landing_visits.os order by landing_visits.id))[1] as os,
+            (array_agg(landing_visits.path order by landing_visits.id))[1] as landing,
+            (array_agg(landing_visits.referrer_host order by landing_visits.id) filter (where landing_visits.referrer_host is not null))[1] as src,
+            (array_agg(concat_ws(' / ', landing_visits.utm_source, landing_visits.utm_campaign) order by landing_visits.id) filter (where landing_visits.utm_source is not null))[1] as utm");
+        $pv = $per();
 
+        $totals = function ($sub) use ($re) {
+            $r = DB::query()->fromSub($sub, 'v')->selectRaw("count(*) as visitors, coalesce(sum(views), 0) as views, count(distinct ip) as ips,
+                count(*) filter (where su) as signed_up, count(*) filter (where views = 1) as bounces,
+                avg(secs) filter (where views > 1) as avg_secs, avg(views) as per_visitor,
+                count(*) filter (where org ~* ?) as hosting,
+                count(*) filter (where exists (select 1 from landing_visits o where o.ip = v.ip and o.visitor_id <> v.visitor_id and o.created_at < v.first_at - interval '30 minutes')) as returning", [$re])->first();
+
+            return ['visitors' => (int) $r->visitors, 'views' => (int) $r->views, 'ips' => (int) $r->ips, 'signed_up' => (int) $r->signed_up,
+                'bounces' => (int) $r->bounces, 'avg_secs' => $r->avg_secs === null ? null : (int) round($r->avg_secs),
+                'per_visitor' => $r->per_visitor === null ? null : round((float) $r->per_visitor, 2), 'hosting' => (int) $r->hosting, 'returning' => (int) $r->returning];
+        };
+        $summary = $totals($pv) + ['all_time' => DB::table('landing_visits')->distinct()->count('visitor_id')];
+        $prev = $totals($per($prevFrom, $from));
+
+        // top lists over visitors, with how many of each signed up
+        $group = fn (string $expr, int $n = 8) => DB::query()->fromSub($pv, 'v')->selectRaw("coalesce({$expr}, '') as k, count(*) as n, count(*) filter (where su) as signed")
+            ->groupBy('k')->orderByDesc('n')->orderBy('k')->limit($n)->get()->map(fn ($r) => ['key' => $r->k, 'n' => (int) $r->n, 'signed' => (int) $r->signed]);
+
+        $unit = $days === 1 ? 'hour' : 'day';
+        $counts = $base()->selectRaw("date_trunc('{$unit}', landing_visits.created_at) as t, count(distinct visitor_id) as visitors, count(*) as views,
+            count(distinct visitor_id) filter (where user_id is not null) as signups")->groupBy('t')->get()->keyBy(fn ($r) => (string) $r->t);
+        $series = collect(DB::select("select generate_series(date_trunc('{$unit}', ?::timestamptz), date_trunc('{$unit}', now()), interval '1 {$unit}') as t", [$from->toIso8601String()]))
+            ->map(function ($x) use ($counts) {
+                $c = $counts->get((string) $x->t);
+
+                return ['t' => $x->t, 'visitors' => (int) ($c->visitors ?? 0), 'views' => (int) ($c->views ?? 0), 'signups' => (int) ($c->signups ?? 0)];
+            });
+        $hours = array_fill(0, 24, 0);
+        foreach ($base()->selectRaw("extract(hour from landing_visits.created_at at time zone 'UTC')::int as h, count(distinct visitor_id) as n")->groupBy('h')->get() as $r) {
+            $hours[(int) $r->h] = (int) $r->n;
+        }
+        $pages = $base()->selectRaw("coalesce(landing_visits.path, '/') as k, count(*) as n, count(distinct visitor_id) as visitors")
+            ->groupBy('k')->orderByDesc('n')->limit(8)->get()->map(fn ($r) => ['key' => $r->k, 'n' => (int) $r->n, 'visitors' => (int) $r->visitors]);
+
+        // the table: newest visitors first, a page at a time
         $q = $base()->leftJoin('users', 'users.id', '=', 'landing_visits.user_id')
             ->groupBy('landing_visits.visitor_id')
             ->selectRaw("landing_visits.visitor_id,
@@ -342,29 +411,43 @@ class InsightsController extends Controller
                 (array_agg(landing_visits.device order by landing_visits.id))[1] as device,
                 (array_agg(landing_visits.browser order by landing_visits.id))[1] as browser,
                 (array_agg(landing_visits.os order by landing_visits.id))[1] as os,
+                (array_agg(landing_visits.path order by landing_visits.id))[1] as landing,
                 (array_agg(landing_visits.referrer_host order by landing_visits.id) filter (where landing_visits.referrer_host is not null))[1] as referrer,
                 (array_agg(landing_visits.utm_source order by landing_visits.id) filter (where landing_visits.utm_source is not null))[1] as utm_source,
+                (array_agg(landing_visits.utm_campaign order by landing_visits.id) filter (where landing_visits.utm_campaign is not null))[1] as utm_campaign,
                 max(users.id) as user_id, max(users.email) as email,
-                count(*) as views, count(distinct landing_visits.ip) as ips, min(landing_visits.created_at) as first_seen, max(landing_visits.created_at) as last_seen")
-            ->orderByDesc('last_seen');
+                count(*) as views, count(distinct landing_visits.path) as pages, count(distinct landing_visits.ip) as ips,
+                min(landing_visits.created_at) as first_seen, max(landing_visits.created_at) as last_seen");
         if ($s = trim($d['q'] ?? '')) {
-            $q->havingRaw('bool_or(landing_visits.ip ilike ? or landing_visits.city ilike ? or landing_visits.referrer_host ilike ? or users.email ilike ?)', array_fill(0, 4, "%{$s}%"));
+            $q->havingRaw('bool_or(landing_visits.ip ilike ? or landing_visits.city ilike ? or landing_visits.org ilike ? or landing_visits.referrer_host ilike ? or landing_visits.path ilike ? or users.email ilike ?)', array_fill(0, 6, "%{$s}%"));
         }
-        if (! empty($d['country'])) {
-            $q->havingRaw('bool_or(landing_visits.country = ?)', [strtoupper($d['country'])]);
-        }
+        $total = DB::query()->fromSub($q, 'x')->count();
+        $perPage = (int) ($d['per_page'] ?? 50);
+        $page = min((int) ($d['page'] ?? 1), max(1, (int) ceil($total / $perPage)));
+        $rows = $q->orderByDesc('last_seen')->orderBy('landing_visits.visitor_id')->offset(($page - 1) * $perPage)->limit($perPage)->get()
+            ->map(fn ($r) => array_merge((array) $r, ['views' => (int) $r->views, 'pages' => (int) $r->pages, 'ips' => (int) $r->ips, 'hosting' => Visitors::isHosting($r->org)]));
 
         return [
             'days' => $days,
-            'summary' => ['views' => (int) $sum->views, 'visitors' => (int) $sum->visitors, 'ips' => (int) $sum->ips, 'signed_up' => (int) $sum->signed_up,
-                'all_time' => DB::table('landing_visits')->distinct()->count('visitor_id')],
+            'traffic' => $traffic,
+            'summary' => $summary,
+            'previous' => $prev,
             'series' => $series,
-            'countries' => $group('landing_visits.country'),
-            'referrers' => $group('landing_visits.referrer_host'),
-            'devices' => $group('landing_visits.device', 3),
-            'browsers' => $group('landing_visits.browser', 6),
+            'unit' => $unit,
+            'hours' => $hours,
+            'countries' => $group('country', 10),
+            'cities' => $group("case when city is null then null else concat(city, '|', coalesce(country, '')) end", 8),
+            'referrers' => $group('src', 8),
+            'campaigns' => $group('utm', 8),
+            'landing' => $group('landing', 8),
+            'pages' => $pages,
+            'devices' => $group('device', 3),
+            'browsers' => $group('browser', 6),
+            'os' => $group('os', 6),
+            'networks' => $group('org', 8)->map(fn ($r) => $r + ['hosting' => Visitors::isHosting($r['key'])]),
             'geo' => ['provider' => config('pipstream.geo_provider') ?: null, 'token' => (bool) config('pipstream.ipinfo_token')],
-            'rows' => $q->limit(300)->get()->map(fn ($r) => array_merge((array) $r, ['views' => (int) $r->views, 'ips' => (int) $r->ips])),
+            'page' => $page, 'per_page' => $perPage, 'total' => $total,
+            'rows' => $rows,
         ];
     }
 

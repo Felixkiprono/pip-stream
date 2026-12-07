@@ -13,6 +13,14 @@ class Visitors
 {
     private const BOTS = '/bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegrambot|headless|lighthouse|python|curl|wget|go-http|axios|node-fetch|monitor|uptime/i';
 
+    /** Cloud and hosting networks: a "visitor" from one of these is almost always a crawler, preview or uptime check. */
+    public const HOSTING = 'google llc|google cloud|amazon|aws|microsoft|azure|digitalocean|ovh|hetzner|linode|akamai|vultr|choopa|constant company|oracle|alibaba|tencent|huawei cloud|contabo|leaseweb|m247|scaleway|online s\\.a\\.s|hostpapa|carinet|gtt communications|cloudflare|datacamp|hostinger|ionos|hostwinds|psychz|colocrossing|quadranet|zenlayer|kamatera|facebook|meta platforms|censys|shodan|palo alto|internet archive|hosting|datacenter|data center|server';
+
+    public static function isHosting(?string $org): bool
+    {
+        return $org !== null && (bool) preg_match('/'.self::HOSTING.'/i', $org);
+    }
+
     public static function isBot(?string $ua): bool
     {
         return ! $ua || (bool) preg_match(self::BOTS, $ua);

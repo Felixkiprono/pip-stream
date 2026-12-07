@@ -54,4 +54,42 @@ class LandingVisitorsTest extends TestCase
         $this->getJson('/api/v1/admin/visitors?q=nairobi')->assertJsonCount(1, 'rows');
         $this->getJson('/api/v1/admin/visitors?country=US')->assertJsonCount(0, 'rows');
     }
+
+    public function test_metrics_filters_and_pages(): void
+    {
+        $row = fn (string $vid, string $ip, array $x = []) => DB::table('landing_visits')->insert($x + [
+            'visitor_id' => $vid, 'ip' => $ip, 'device' => 'mobile', 'browser' => 'Chrome', 'os' => 'Android', 'path' => '/', 'created_at' => now()->subHour(),
+        ]);
+        // 60 people from Kenya, one of them came back after an earlier visit and clicked through to /pricing
+        for ($i = 0; $i < 60; $i++) {
+            $row("p{$i}", "41.90.0.{$i}", ['country' => 'KE', 'city' => 'Nairobi', 'org' => 'AS33771 Safaricom', 'referrer_host' => $i < 10 ? 'facebook.com' : null]);
+        }
+        $row('old', '41.90.0.1', ['country' => 'KE', 'created_at' => now()->subDays(20)]);
+        $row('p1', '41.90.0.1', ['path' => '/pricing', 'country' => 'KE', 'created_at' => now()->subMinutes(30)]);
+        // 3 cloud servers
+        for ($i = 0; $i < 3; $i++) {
+            $row("c{$i}", "34.1.1.{$i}", ['country' => 'US', 'city' => 'Council Bluffs', 'org' => 'AS15169 Google LLC', 'device' => 'desktop']);
+        }
+        // last week, for the comparison
+        $row('w', '41.90.9.9', ['country' => 'KE', 'created_at' => now()->subDays(9)]);
+
+        $sa = User::forceCreate(['name' => 'S', 'email' => 's@example.com', 'password' => 'secret-pass-1', 'role' => 'superadmin']);
+        $r = $this->actingAs($sa)->getJson('/api/v1/admin/visitors?days=7')->assertOk()
+            ->assertJsonPath('summary.visitors', 63)->assertJsonPath('summary.views', 64)->assertJsonPath('summary.hosting', 3)
+            ->assertJsonPath('summary.returning', 1)->assertJsonPath('summary.bounces', 62)
+            ->assertJsonPath('previous.visitors', 1)
+            ->assertJsonPath('total', 63)->assertJsonPath('page', 1)->assertJsonCount(50, 'rows')
+            ->assertJsonPath('countries.0.key', 'KE')->assertJsonPath('referrers.0.key', '')->assertJsonPath('referrers.1.key', 'facebook.com')
+            ->assertJsonPath('landing.0.key', '/')->assertJsonPath('networks.0.hosting', false)->assertJsonPath('networks.1.hosting', true);
+        $this->assertSame(64, array_sum(array_column($r->json('series'), 'views')));
+        $this->assertGreaterThanOrEqual(63, array_sum($r->json('hours')));
+
+        $this->getJson('/api/v1/admin/visitors?days=7&page=2')->assertJsonCount(13, 'rows')->assertJsonPath('page', 2);
+        $this->getJson('/api/v1/admin/visitors?days=7&page=9')->assertJsonPath('page', 2); // past the end shows the last page
+        $this->getJson('/api/v1/admin/visitors?days=7&traffic=people')->assertJsonPath('summary.visitors', 60)->assertJsonPath('summary.hosting', 0);
+        $this->getJson('/api/v1/admin/visitors?days=7&traffic=hosting')->assertJsonPath('total', 3)->assertJsonPath('rows.0.hosting', true);
+        $this->getJson('/api/v1/admin/visitors?days=7&source=facebook.com')->assertJsonPath('summary.visitors', 10);
+        $this->getJson('/api/v1/admin/visitors?days=7&source=direct&device=desktop')->assertJsonPath('summary.visitors', 3);
+        $this->getJson('/api/v1/admin/visitors?days=1')->assertJsonPath('unit', 'hour')->assertJsonCount(25, 'series');
+    }
 }

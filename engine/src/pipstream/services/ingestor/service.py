@@ -144,6 +144,18 @@ class IngestorService:
             return  # not a channel we track
         if not self.replay and self.assignment.get(channel_id) != account_id:
             return  # another session is the reader for this channel
+        if post.is_delete:
+            dkey = f"{self.p}:dedupe:{post.tg_chat_id}:{post.message_id}:deleted"
+            if not await self.c.redis.set(dkey, "1", nx=True, ex=DEDUPE_TTL_S):
+                return
+            version = await self.c.redis.incr(f"{self.p}:editver:{post.tg_chat_id}:{post.message_id}")
+            msg = TgMessage(telegram_account_id=account_id, channel_id=channel_id, tg_chat_id=post.tg_chat_id,
+                            message_id=post.message_id, edit_version=version, text="", posted_at=post.posted_at,
+                            deleted=True)
+            ev = await self.c.bus.publish(Topic.TG_MESSAGE_EDITED, msg, trace_id=new_id("tr"))
+            self.c.log.info("post deleted by the channel", extra=ctx(trace_id=ev.trace_id, channel_id=channel_id,
+                                                                     message_id=post.message_id))
+            return
         version = 0
         tkey = f"{self.p}:editver:{post.tg_chat_id}:{post.message_id}:text"
         digest = hashlib.sha256(" ".join(post.text.split()).encode()).hexdigest()[:24]

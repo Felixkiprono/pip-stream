@@ -37,12 +37,12 @@ def entry_passed(sig: ParsedSignal, quote: float | None, max_slippage_points: fl
     if sig.sl is not None:  # posted late: price is already through the stop
         if (sig.side == "buy" and quote <= sig.sl) or (sig.side == "sell" and quote >= sig.sl):
             return "price_beyond_sl"
-    if sig.tps:
+    if sig.tps and not (sig.entry and sig.entry.type == "limit"):  # a limit waits for a pullback first
         tp1 = sig.tps[0]
         if (sig.side == "buy" and quote >= tp1) or (sig.side == "sell" and quote <= tp1):
             return "price_beyond_tp1"
     ref = sig.entry.reference_price() if sig.entry else None
-    if ref is not None and max_slippage_points:
+    if ref is not None and max_slippage_points and sig.entry.type not in ("limit", "stop"):  # an order waits for its price
         if sig.entry.type == "range":
             lo, hi = sorted([sig.entry.from_, sig.entry.to])
             dist = 0 if lo <= quote <= hi else min(abs(quote - lo), abs(quote - hi))

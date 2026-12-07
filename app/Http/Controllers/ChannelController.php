@@ -85,6 +85,11 @@ class ChannelController extends Controller
             'enter_on_now' => ['sometimes', 'boolean'],
             'safety_sl_pips' => ['sometimes', 'nullable', 'numeric', 'min:10', 'max:2000'],
             'be_plus_pips' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:500'],
+            // trade management the copier does on its own
+            'be_after_tp1' => ['sometimes', 'boolean'],
+            'trail_pips' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:5000'],
+            'close_on_delete' => ['sometimes', 'boolean'],
+            'max_entry_pips' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:5000'],
         ]);
         $broker = $data['broker_account_id'] ?? null
             ? $u->brokerAccounts()->findOrFail($data['broker_account_id'])
@@ -112,11 +117,19 @@ class ChannelController extends Controller
         }
         // like "ask me first", these survive a change of style
         $old = (array) ($rule->limits ?? []);
-        foreach (['enter_on_now', 'safety_sl_pips', 'be_plus_pips'] as $k) {
+        if (array_key_exists('close_on_delete', $data)) {
+            $data['on_delete'] = $data['close_on_delete'] ? 'close' : null;
+        }
+        foreach (['enter_on_now', 'safety_sl_pips', 'be_plus_pips', 'be_after_tp1', 'trail_pips', 'on_delete', 'max_entry_pips'] as $k) {
             $v = array_key_exists($k, $data) ? $data[$k] : ($old[$k] ?? null);
-            if ($v !== null && $v !== false) {
-                $preset['limits'][$k] = $k === 'enter_on_now' ? true : (float) $v;
+            if ($v === null || $v === false || (in_array($k, ['trail_pips', 'max_entry_pips'], true) && (float) $v <= 0)) {
+                continue;
             }
+            $preset['limits'][$k] = match ($k) {
+                'enter_on_now', 'be_after_tp1' => true,
+                'on_delete' => 'close',
+                default => (float) $v,
+            };
         }
         $rule->fill($preset + [
             'broker_account_id' => $broker->id, 'enabled' => $data['enabled'] ?? true,

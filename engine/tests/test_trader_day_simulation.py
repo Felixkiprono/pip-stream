@@ -178,3 +178,101 @@ async def test_a_trading_day(stack):  # noqa: F811
 async def _sls(db, msg: int, want: set[float], open_only: bool = False) -> bool:
     q = "select sl from positions where source_message_id=$1" + (" and status='open'" if open_only else "")
     return {float(x["sl"]) for x in await db.fetch(q, msg)} == want
+
+
+async def test_automatic_management_break_even_after_tp1_and_trailing(stack):  # noqa: F811
+    """What the copier does on its own, when the customer switches it on."""
+    db, r = stack["db"], stack["redis"]
+
+    # Break-even after TP1: TP1 hits at the broker -> the other legs go to entry + $1 -> pullback
+    await db.execute("update copy_rules set limits = limits || '{\"be_after_tp1\": true}' where id = 'rule_fx_paper'")
+    await price(r, 3492)
+    await post(r, 201, alert("BUY", 3492, 3483, 3496, 3500))
+    await opened(db, 201)
+    await price(r, 3496.5)
+    await closed(db, 201, 1)
+    await wait_for(lambda: _sls(db, 201, {3493.0}, open_only=True), timeout=20)
+    await price(r, 3492.9)
+    ts = await closed(db, 201, 3)
+    assert pnl(ts) == pytest.approx(4 + 1 + 1)
+
+    # Trailing stop 50 pips ($5): a sell runs $10 in profit, the stop follows, then price turns
+    await db.execute("update copy_rules set limits = limits - 'be_after_tp1' || '{\"trail_pips\": 50}' where id = 'rule_fx_paper'")
+    await price(r, 3510)
+    await post(r, 202, alert("SELL", 3510, 3516, 3490, 3480))
+    await opened(db, 202)
+    await price(r, 3504)                                   # $6 in profit: trailing starts, SL 3509
+    await wait_for(lambda: _sls(db, 202, {3509.0}, open_only=True), timeout=20)
+    await price(r, 3500)                                   # $10: SL follows to 3505
+    await wait_for(lambda: _sls(db, 202, {3505.0}, open_only=True), timeout=20)
+    await price(r, 3502)                                   # pullback: the stop never moves back
+    await asyncio.sleep(4)
+    assert await _sls(db, 202, {3505.0}, open_only=True)
+    await price(r, 3505.3)
+    ts = await closed(db, 202, 3)
+    assert pnl(ts) == pytest.approx(15.0)                  # 3 x $5 locked by the trailing stop
+
+
+async def delete_post(r, msg: int) -> None:
+    m = TgMessage(telegram_account_id="tga_spare", channel_id=CH, tg_chat_id=CHAT, message_id=msg, text="",
+                  deleted=True)
+    ev = Event(topic=Topic.TG_MESSAGE_EDITED, trace_id=f"tr_del_{msg}", producer="intake",
+               payload=m.model_dump(mode="json"))
+    await r.xadd(f"ps:stream:{Topic.TG_MESSAGE_EDITED}", {"e": ev.model_dump_json()})
+
+
+def limit_alert(side: str, price: float, sl: float, tp1: float, tp2: float) -> str:
+    return (f"XAUUSD {side} LIMIT {price}\nSL {sl}\nTP1 {tp1}\nTP2 {tp2}\nTP3 OPEN")
+
+
+async def test_pending_orders_cancel_and_deleted_posts(stack):  # noqa: F811
+    """Limit orders the channel takes back, and posts the channel deletes."""
+    db, r = stack["db"], stack["redis"]
+
+    # "Cancel the pending order" while price never reached the buy limit: the orders go
+    await price(r, 3520)
+    await post(r, 301, limit_alert("BUY", 3510, 3500, 3530, 3540))
+    await opened(db, 301)
+    await post(r, 302, "Cancel the pending order, setup invalid", reply_to=301)
+    ts = await closed(db, 301, 3)
+    assert pnl(ts) == pytest.approx(0, abs=31)              # never a running trade; just removed
+
+    # The same cancel on a market trade that is running: nothing is closed
+    await price(r, 3512)
+    await post(r, 303, alert("BUY", 3512, 3503, 3516, 3520))
+    await opened(db, 303)
+    await post(r, 304, "Cancel the pending order", reply_to=303)
+    await skipped(r, "nothing_pending")
+    assert all(t["status"] == "open" for t in await trades(db, 303))
+
+    # The channel deletes that post: by default running trades stay open
+    await delete_post(r, 303)
+    await skipped(r, "post_deleted")
+    await asyncio.sleep(2)
+    assert all(t["status"] == "open" for t in await trades(db, 303))
+
+    # A deleted limit signal: its unfilled orders are cancelled even with the default setting
+    await price(r, 3490)
+    await post(r, 305, limit_alert("SELL", 3500, 3508, 3480, 3470))
+    await opened(db, 305)
+    await delete_post(r, 305)
+    await closed(db, 305, 3)
+
+    # Customer chose "close trades when the channel deletes the post"
+    await db.execute("update copy_rules set limits = limits || '{\"on_delete\": \"close\"}' where id = 'rule_fx_paper'")
+    await delete_post(r, 303)
+    await closed(db, 303, 3)
+
+
+async def test_max_distance_from_entry(stack):  # noqa: F811
+    """The customer's "max distance from entry" (pips): a late post whose price ran away is skipped."""
+    db, r = stack["db"], stack["redis"]
+    await db.execute("update copy_rules set limits = limits || '{\"max_entry_pips\": 30}' where id = 'rule_fx_paper'")
+    await price(r, 3515)                                    # $5 = 50 pips above the posted 3510
+    await post(r, 401, alert("BUY", 3510, 3500, 3525, 3535))
+    await skipped(r, "entry_slippage_exceeded")
+    await price(r, 3512)                                    # 20 pips away: copied
+    await post(r, 402, alert("BUY", 3511, 3501, 3526, 3536))
+    await opened(db, 402)
+    await post(r, 403, limit_alert("BUY", 3480, 3470, 3500, 3510))   # a limit order waits for its price
+    await opened(db, 403)

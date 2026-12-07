@@ -15,6 +15,7 @@ class RawPost:
     is_edit: bool
     has_media: bool
     posted_at: datetime
+    is_delete: bool = False  # the channel deleted this post (text is empty)
 
 
 OnPost = Callable[[str, RawPost], Awaitable[None]]  # (telegram_account_id, post)

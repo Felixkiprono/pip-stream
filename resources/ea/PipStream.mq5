@@ -11,7 +11,7 @@
 //+------------------------------------------------------------------+
 #property copyright "PipStream"
 #property link      "https://pips.stream"
-#property version   "1.13"
+#property version   "1.15"
 #property description "Places, updates and closes the trades from the Telegram channels you copy in PipStream."
 
 #include <Trade\Trade.mqh>
@@ -22,7 +22,7 @@ input string PipStreamUrl = PS_DEFAULT_URL;  // Server (add it under Tools > Opt
 input int    SlippagePoints = 30;                  // Max slippage for market orders, in points
 
 #define PS_MAGIC 770077
-#define PS_VERSION "1.14"
+#define PS_VERSION "1.15"
 #define PS_KEY_FILE "PipStream.key"
 #define PS_CODE_LABEL "PipStreamPairCode"
 
@@ -282,6 +282,30 @@ string StateJson()
                  ",\"profit\":" + Num(PositionGetDouble(POSITION_PROFIT), 2) +
                  ",\"magic\":" + (string)PositionGetInteger(POSITION_MAGIC) + "}";
       s += (first ? "" : ",") + p;
+      first = false;
+   }
+   // pending limit/stop orders too (marked "pending"), so PipStream keeps tracking them until they fill
+   // (the position keeps the order's ticket) or the channel cancels them
+   int no = OrdersTotal();
+   for(int k = 0; k < no && k < 300; k++)
+   {
+      ulong ot = OrderGetTicket(k);
+      if(ot == 0)
+         continue;
+      long otp = OrderGetInteger(ORDER_TYPE);
+      if(otp != ORDER_TYPE_BUY_LIMIT && otp != ORDER_TYPE_SELL_LIMIT && otp != ORDER_TYPE_BUY_STOP && otp != ORDER_TYPE_SELL_STOP)
+         continue;
+      bool ob = (otp == ORDER_TYPE_BUY_LIMIT || otp == ORDER_TYPE_BUY_STOP);
+      string q = "{\"ticket\":\"" + (string)ot + "\"" +
+                 ",\"symbol\":\"" + Esc(OrderGetString(ORDER_SYMBOL)) + "\"" +
+                 ",\"side\":\"" + (ob ? "buy" : "sell") + "\"" +
+                 ",\"volume\":" + Num(OrderGetDouble(ORDER_VOLUME_CURRENT)) +
+                 ",\"open_price\":" + Num(OrderGetDouble(ORDER_PRICE_OPEN)) +
+                 ",\"sl\":" + Num(OrderGetDouble(ORDER_SL)) +
+                 ",\"tp\":" + Num(OrderGetDouble(ORDER_TP)) +
+                 ",\"profit\":0,\"pending\":true" +
+                 ",\"magic\":" + (string)OrderGetInteger(ORDER_MAGIC) + "}";
+      s += (first ? "" : ",") + q;
       first = false;
    }
    return(s + "]," + QuotesJson() + "}");
@@ -644,6 +668,15 @@ void Execute(const string line)
    }
    if(action == "close")
    {
+      if(!PositionSelectByTicket(ticket) && OrderSelect(ticket))
+      {
+         // a pending order that never filled: cancelling it is the close
+         bool del = g_trade.OrderDelete(ticket);
+         uint dr = g_trade.ResultRetcode();
+         bool dok = del && RetOk(dr);
+         AddResult(id, dok, ticket, 0, 0, (int)dr, dok ? "" : g_trade.ResultRetcodeDescription());
+         return;
+      }
       if(!PositionSelectByTicket(ticket))
       {
          AddResult(id, false, ticket, 0, 0, 0, "position " + (string)ticket + " not found (already closed?)");

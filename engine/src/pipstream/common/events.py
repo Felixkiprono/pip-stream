@@ -48,6 +48,7 @@ class TgMessage(BaseModel):
     text: str
     has_media: bool = False
     posted_at: datetime = Field(default_factory=utcnow)
+    deleted: bool = False  # the channel deleted this post
 
 
 # ---------------------------------------------------------------- Signals
@@ -109,6 +110,7 @@ class ParsedSignal(BaseModel):
     new_sl: float | None = None
     new_tp: float | None = None
     close_fraction: float | None = None  # 1.0 = close all
+    cancel_pending: bool = False  # "cancel the pending order": close only legs whose limit/stop never filled
     be_plus: bool = False  # "BE+": SL to entry plus the account's small buffer (with move_sl_to_entry)
     # open signals in pieces: "XAUUSD BUY NOW" has no SL/TP yet; the full alert follows
     levels_pending: bool = False
@@ -238,6 +240,7 @@ class Position(BaseModel):
     sl: float | None = None
     tp: float | None = None
     profit: float | None = None
+    pending: bool = False  # a limit/stop order that has not filled yet
 
 
 class ClosedDeal(BaseModel):

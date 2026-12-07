@@ -43,7 +43,7 @@ from datetime import datetime, timedelta, timezone
 
 import json
 
-from ...common.events import (AccountInfo, Event, ParsedSignal, RiskLimitHit, SymbolSpec, TradeIntent,
+from ...common.events import (AccountInfo, Event, ParsedSignal, RiskLimitHit, SignalSource, SymbolSpec, TradeClosed, TradeIntent,
                               Topic, UserCommand)
 from ...common.ids import new_id
 from ...common.log import ctx
@@ -91,6 +91,8 @@ class RiskEngine:
     async def dispatch(self, ev: Event) -> None:
         if ev.topic == Topic.USER_COMMAND:
             return await self.command(ev)
+        if ev.topic == Topic.TRADE_CLOSED:
+            return await self.on_closed(ev)
         return await self.handle(ev)
 
     async def handle(self, ev: Event) -> None:
@@ -270,6 +272,16 @@ class RiskEngine:
                 raise Skip("plan_no_live", "plan allows paper only")
             if reason := check_filters(sig, rule["filters"] or {}):
                 raise Skip(reason)
+        if sig.parser_profile == "deleted":
+            # unfilled orders of a deleted signal are always cancelled; running trades close only
+            # for customers who chose so (limits.on_delete = "close")
+            open_ = await self._open_positions(rule["broker_account_id"], sig.channel_id, sig.source.reply_to_id)
+            if not open_:
+                raise Skip("post_deleted", "the channel deleted a post with no open trades")
+            if (rule["limits"] or {}).get("on_delete") != "close":
+                sig = sig.model_copy(update={"cancel_pending": True})
+                if not await self._pending_only(open_):
+                    raise Skip("post_deleted", "the channel deleted a post; this rule leaves its trades open")
         if sig.kind in ("modify", "close"):
             return await self._followup(sig, rule)
         if sig.source.edit_version > 0:
@@ -383,7 +395,10 @@ class RiskEngine:
             raise Skip("symbol_unavailable", f"no spec for {broker_sym}")
         q = await self.c.redis.get(f"{self.p}:quote:{broker_sym}")
         quote = float(q) if q else None
-        if self.checks and (reason := entry_passed(sig, quote, limits.get("max_entry_slippage_points"), spec.point)):
+        max_pts = limits.get("max_entry_slippage_points")
+        if limits.get("max_entry_pips"):  # set in the app, in pips: "skip if price is this far from entry"
+            max_pts = float(limits["max_entry_pips"]) * self._pip_for(sig.symbol) / (spec.point or 0.01)
+        if self.checks and (reason := entry_passed(sig, quote, max_pts, spec.point)):
             raise Skip(reason)
 
         ref = (sig.entry.reference_price() if sig.entry else None) or quote
@@ -590,6 +605,11 @@ class RiskEngine:
                                                sig.source.reply_to_id, sig.symbol)
         if not positions:
             raise Skip("no_open_positions", f"nothing to {sig.kind} for message {sig.source.reply_to_id}")
+        if sig.cancel_pending:
+            positions = await self._pending_only(positions)
+            if not positions:
+                raise Skip("nothing_pending", "every order of this signal has already filled, so the running trades stay open")
+            return [self._ticket_intent(sig, rule, p, "close", volume=float(p["volume"])) for p in positions]
         quote = None
         if sig.move_sl_to_entry:
             q = await self.c.redis.get(f"{self.p}:quote:{positions[0]['symbol']}")
@@ -622,6 +642,27 @@ class RiskEngine:
             raise Skip("below_min_lot", why)
         return out
 
+    async def _pending_only(self, positions: list[dict]) -> list[dict]:
+        """Legs placed as limit/stop orders that price has not reached yet. Market legs, and any
+        leg we can't price, are treated as filled, so a cancel never closes a running trade."""
+        tickets = [p["ticket"] for p in positions]
+        rows = await self.c.db.fetch(
+            "select o.ticket, i.payload->>'order_type' as ot from orders o join trade_intents i on i.id = o.intent_id "
+            "where o.broker_account_id = $1 and o.ticket = any($2::text[]) and o.action = 'open'",
+            positions[0]["broker_account_id"], tickets)
+        kinds = {r["ticket"]: r["ot"] for r in rows}
+        q = await self.c.redis.get(f"{self.p}:quote:{positions[0]['symbol']}")
+        if q is None:
+            return []
+        quote, out = float(q), []
+        for p in positions:
+            ot, op, buy = kinds.get(p["ticket"]), float(p["open_price"] or 0), p["side"] == "buy"
+            waiting = ((ot == "limit" and (quote > op if buy else quote < op))
+                       or (ot == "stop" and (quote < op if buy else quote > op)))
+            if waiting:
+                out.append(p)
+        return out
+
     def _move_sl(self, sig: ParsedSignal, rule: dict, p: dict, quote: float | None) -> TradeIntent | None:
         """Entry, entry + the account's BE+ buffer, or the new SL. A level price has not passed
         yet (the broker would refuse it) falls back to plain entry, else nothing."""
@@ -651,6 +692,92 @@ class RiskEngine:
             raise Skip("edit_no_change", "edit did not change SL/TP")
         return out
 
+    # ------------------------------------------------------------------ automatic management
+    async def _rule_for(self, p: dict) -> dict | None:
+        rows = await self.c.db.fetch(RULES_SQL, p["channel_id"])
+        for r in rows:
+            if r["user_id"] == p["user_id"] and r["broker_account_id"] == p["broker_account_id"]:
+                return dict(r)
+        return None
+
+    @staticmethod
+    def _auto_sig(p: dict, tag: str, **kw) -> ParsedSignal:
+        return ParsedSignal(signal_id=tag, channel_id=p["channel_id"], kind="modify", confidence=1.0, raw_text=tag,
+                            parser_profile="auto", source=SignalSource(message_id=p["source_message_id"]), **kw)
+
+    async def on_closed(self, ev: Event) -> None:
+        """Break-even after TP1 (per rule, limits.be_after_tp1): when the first leg of a split signal
+        closes at the broker in profit (its TP), the legs still open move their SL to entry (plus the
+        BE+ buffer when price allows), the way a trader secures a running signal."""
+        tc: TradeClosed = ev.parse()
+        if tc.reason == "intent" or (tc.reason == "sl"):
+            return
+        p = await self.c.db.fetchrow("select * from positions where broker_account_id=$1 and ticket=$2",
+                                     tc.broker_account_id, tc.ticket)
+        if not p or p["tp_index"] != 1 or p["tp"] is None:
+            return
+        p = dict(p)
+        rule = await self._rule_for(p)
+        if not rule or not (rule["limits"] or {}).get("be_after_tp1"):
+            return
+        # without a reported profit (EA accounts), judge by where price is: past entry towards the TP
+        q = await self.c.redis.get(f"{self.p}:quote:{p['symbol']}")
+        sign = 1 if p["side"] == "buy" else -1
+        won = tc.reason == "tp" or (tc.profit is not None and tc.profit > 0) or \
+            (tc.profit is None and q is not None and (float(q) - float(p["open_price"])) * sign > 0)
+        if not won:
+            return
+        rest = [dict(r) for r in await self.c.db.fetch(
+            "select * from positions where broker_account_id=$1 and channel_id=$2 and source_message_id=$3 "
+            "and status='open' and ticket <> $4", p["broker_account_id"], p["channel_id"], p["source_message_id"], p["ticket"])]
+        if not rest:
+            return
+        sig = self._auto_sig(p, f"auto_be_{p['broker_account_id']}_{p['ticket']}", move_sl_to_entry=True, be_plus=True)
+        quote = float(q) if q else None
+        intents = [i for x in rest if (i := self._move_sl(sig, rule, x, quote))]
+        for intent in intents:
+            if intent.sl is not None and x_sl_better(intent.sl, rest, intent.ticket, sign):
+                await self._emit(intent, ev.trace_id)
+        if intents:
+            self.c.log.info("TP1 hit: rest moved to break-even", extra=ctx(rule=rule["id"], legs=len(intents)))
+
+    async def watch_trailing(self, interval: float = 3.0) -> None:
+        """Trailing stop (per rule, limits.trail_pips): once price is that many pips in profit, the
+        SL follows it at that distance, only ever towards profit, in steps of a fifth of the distance."""
+        while not self.c.stop.is_set():
+            try:
+                rows = await self.c.db.fetch(
+                    "select p.*, (r.limits->>'trail_pips')::float8 as trail from positions p "
+                    "join copy_rules r on r.user_id = p.user_id and r.channel_id = p.channel_id "
+                    "and r.broker_account_id = p.broker_account_id and r.enabled "
+                    "where p.status = 'open' and coalesce((r.limits->>'trail_pips')::float8, 0) > 0")
+                for p in map(dict, rows):
+                    q = await self.c.redis.get(f"{self.p}:quote:{p['symbol']}")
+                    if not q:
+                        continue
+                    pip = self._pip_for(p["symbol"])
+                    dist, sign, quote = p["trail"] * pip, (1 if p["side"] == "buy" else -1), float(q)
+                    if (quote - float(p["open_price"])) * sign < dist:
+                        continue  # not far enough in profit yet
+                    new = round(quote - sign * dist, 6)
+                    last = await self.c.redis.get(f"{self.p}:trail:{p['broker_account_id']}:{p['ticket']}")
+                    known = [float(x) for x in (p["sl"], last) if x is not None]
+                    ref = (max(known) if sign > 0 else min(known)) if known else None  # the tightest stop so far
+                    if ref is not None and (new - ref) * sign < dist / 5:
+                        continue
+                    rule = await self._rule_for(p)
+                    if not rule:
+                        continue
+                    sig = self._auto_sig(p, f"trail_{p['broker_account_id']}_{p['ticket']}_{new:g}")
+                    await self.c.redis.set(f"{self.p}:trail:{p['broker_account_id']}:{p['ticket']}", str(new), ex=3600)
+                    await self._emit(self._ticket_intent(sig, rule, p, "modify", sl=new, tp=None), f"trail_{p['ticket']}")
+            except Exception:
+                self.c.log.exception("trailing failed")
+            try:
+                await asyncio.wait_for(self.c.stop.wait(), interval)
+            except asyncio.TimeoutError:
+                pass
+
     def _ticket_intent(self, sig, rule, p: dict, action: str, **kw) -> TradeIntent:
         return TradeIntent(**self._base(
             sig, rule, idempotency_key=f"{sig.signal_id}:{rule['id']}:{action}:{p['ticket']}", action=action,
@@ -660,6 +787,15 @@ class RiskEngine:
 async def main(c: Context) -> None:
     engine = RiskEngine(c)
     await asyncio.gather(
-        c.bus.subscribe([Topic.SIGNAL_PARSED, Topic.USER_COMMAND], engine.dispatch, consumer=c.consumer),
+        c.bus.subscribe([Topic.SIGNAL_PARSED, Topic.USER_COMMAND, Topic.TRADE_CLOSED], engine.dispatch, consumer=c.consumer),
         engine.watch_now(),
+        engine.watch_trailing(),
     )
+
+
+def x_sl_better(new_sl: float, positions: list[dict], ticket: str, sign: int) -> bool:
+    """Only move a stop towards profit (never loosen a stop the channel or trailing already tightened)."""
+    for p in positions:
+        if p["ticket"] == ticket:
+            return p["sl"] is None or (new_sl - float(p["sl"])) * sign > 0
+    return True

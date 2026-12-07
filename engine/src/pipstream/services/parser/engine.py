@@ -149,6 +149,10 @@ _FOLLOW_PARTIAL = re.compile(rf"\b(?:CLOSE|TAKE|SECURE|LOCK(?:\s*IN)?|BOOK|BANK)
 _FOLLOW_CLOSE = re.compile(r"\b(?:CLOSE|EXIT)\s+(?:ALL|NOW|FULL|TRADES?|IT|POSITIONS?|EARLY|YOUR|EVERYTHING|"
                            r"(?:THE|THIS|OUR)\s+(?:TRADES?|POSITIONS?|RUNNERS?|ORDERS?)|RUNNERS?|REMAINING|OUT|HERE|MANUALLY)\b"
                            r"|(?:^|\n|[.!✅🔥]\s*)(?:CLOSE|EXIT)\b(?!\s+(?:AT|TO|ABOVE|BELOW|NEAR|AROUND)\b)")
+_FOLLOW_CANCEL = re.compile(r"\b(?:CANCEL+|DELETE|REMOVE)\s+(?:THE\s+|ALL\s+|OUR\s+|THIS\s+|THAT\s+|YOUR\s+)*"
+                            r"(?:PENDING|(?:BUY\s+|SELL\s+)?(?:LIMITS?|STOPS?\b(?!\s*LOSS))|ORDERS?|ENTR(?:Y|IES)|SIGNAL|SETUP)"
+                            r"|\b(?:ORDERS?|SIGNAL|SETUP|LIMITS?|PENDING)\s+(?:IS\s+|HAS\s+BEEN\s+)?CANCEL+ED\b"
+                            r"|\bPENDING\b.*\bCANCEL")
 _INFO = re.compile(r"\b(HIT|SMASHED|RUNNING|BOOKED|SECURED|CONGRATS|RESULTS?|REPORT)\b")
 _OPTIONS_DIR = re.compile(r"\b(RISE|FALL|CALL|PUT|HIGHER|LOWER)\b")
 _OPTIONS_DUR = re.compile(rf"\b({NUM})\s*(TICKS?|T|SECONDS?|SECS?|S|MINUTES?|MINS?|M|HOURS?|H|DAYS?|D)\b")
@@ -193,7 +197,7 @@ class SignalParser:
         sides = self._find_sides(norm, profile)
         has_num = bool(re.search(r"\d", norm))
         fw = self._followup_words(norm, profile)
-        followup_word = bool(fw["be"] or fw["close"] or fw["partial"] or _FOLLOW_NEW_SL.search(norm)
+        followup_word = bool(fw["be"] or fw["close"] or fw["partial"] or fw["cancel"] or _FOLLOW_NEW_SL.search(norm)
                              or _FOLLOW_NEW_TP.search(norm))
 
         # "XAUUSD BUY NOW": symbol and direction only; SL/TP come in a later post
@@ -286,7 +290,8 @@ class SignalParser:
     def _followup_words(self, norm: str, profile: ParserProfile) -> dict:
         return {"partial": _FOLLOW_PARTIAL.search(norm) or self._phrase(norm, profile.partial_words),
                 "be": bool(_FOLLOW_BE.search(norm)) or self._phrase(norm, profile.breakeven_words),
-                "close": bool(_FOLLOW_CLOSE.search(norm)) or self._phrase(norm, profile.close_words)}
+                "close": bool(_FOLLOW_CLOSE.search(norm)) or self._phrase(norm, profile.close_words),
+                "cancel": bool(_FOLLOW_CANCEL.search(norm))}
 
     @staticmethod
     def _is_head(norm: str, aliases: dict[str, str], profile: ParserProfile) -> bool:
@@ -443,6 +448,8 @@ class SignalParser:
         kw = dict(channel_id=channel_id, source=source, symbol=symbols[0] if symbols else None,
                   parser_profile=profile.id, raw_text=text)
         be, be_plus = bool(fw["be"]), bool(_BE_PLUS.search(norm))
+        if fw["cancel"]:  # only orders that never filled; a running trade is left alone
+            return ParsedSignal(kind="close", close_fraction=1.0, cancel_pending=True, confidence=conf, **kw), issues
         if fw["partial"]:  # "lock in half and shift to BE+" does both: close part, then move the rest
             m = fw["partial"] if isinstance(fw["partial"], re.Match) else None
             pct = re.search(rf"({NUM})\s*%", norm)

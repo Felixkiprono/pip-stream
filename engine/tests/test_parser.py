@@ -207,3 +207,18 @@ def test_real_world_corpus(text, exp):
         assert s.kind == "close" and s.close_fraction == exp[1]
     else:
         assert s.kind == exp[0]
+
+
+@pytest.mark.parametrize("text,cancel", [
+    ("Cancel the pending order", True), ("Delete buy limit", True), ("Signal cancelled, setup invalid", True),
+    ("Pending orders cancelled", True), ("Remove the limit orders", True),
+    ("Move stop loss to entry", False), ("Close all now", False),
+])
+def test_cancel_pending(text, cancel):
+    sig = parse(text, reply=10).signal
+    assert sig is not None and sig.cancel_pending is cancel
+
+
+def test_limit_signal_still_opens():
+    sig = parse("XAUUSD BUY LIMIT 3510\nSL 3500\nTP1 3530\nTP2 3540").signal
+    assert sig.kind == "open" and sig.entry.type == "limit" and not sig.cancel_pending

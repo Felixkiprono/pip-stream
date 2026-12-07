@@ -12,7 +12,7 @@
 //+------------------------------------------------------------------+
 #property copyright "PipStream"
 #property link      "https://pips.stream"
-#property version   "1.13"
+#property version   "1.15"
 #property description "Places, updates and closes the trades from the Telegram channels you copy in PipStream."
 #property strict
 
@@ -22,7 +22,7 @@ input string PipStreamUrl = PS_DEFAULT_URL;  // Server (add it under Tools > Opt
 input int    SlippagePoints = 30;                  // Max slippage for market orders, in points
 
 #define PS_MAGIC 770077
-#define PS_VERSION "1.14"
+#define PS_VERSION "1.15"
 #define PS_KEY_FILE "PipStream.key"
 #define PS_CODE_LABEL "PipStreamPairCode"
 
@@ -298,11 +298,12 @@ string StateJson()
    {
       if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES))
          continue;
-      if(OrderType() > OP_SELL)
-         continue;   // pending orders are not positions
+      bool pend = OrderType() > OP_SELL;   // limit/stop not filled yet: listed so PipStream keeps tracking it
+      bool isbuy = (OrderType() == OP_BUY || OrderType() == OP_BUYLIMIT || OrderType() == OP_BUYSTOP);
       string p = "{\"ticket\":\"" + IntegerToString(OrderTicket()) + "\"" +
                  ",\"symbol\":\"" + Esc(OrderSymbol()) + "\"" +
-                 ",\"side\":\"" + (OrderType() == OP_BUY ? "buy" : "sell") + "\"" +
+                 ",\"side\":\"" + (isbuy ? "buy" : "sell") + "\"" +
+                 (pend ? ",\"pending\":true" : "") +
                  ",\"volume\":" + Num(OrderLots()) +
                  ",\"open_price\":" + Num(OrderOpenPrice()) +
                  ",\"sl\":" + Num(OrderStopLoss()) +
@@ -717,6 +718,15 @@ void Execute(const string line)
       if(t < 0 || !OrderSelect(t, SELECT_BY_TICKET))
       {
          AddResult(id, false, ticket, 0, 0, 4108, "position " + IntegerToString(ticket) + " not found (already closed?)");
+         return;
+      }
+      if(OrderType() > OP_SELL)
+      {
+         // a pending order that never filled: cancelling it is the close
+         ResetLastError();
+         bool del = OrderDelete(t);
+         int derr = del ? 0 : GetLastError();
+         AddResult(id, del, ticket, 0, 0, derr, del ? "" : "cancel failed: error " + IntegerToString(derr));
          return;
       }
       double have = OrderLots();

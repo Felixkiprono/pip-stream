@@ -18,6 +18,9 @@ from . import selftest
 from .engine import ParserProfile, SignalParser, SymbolCatalog
 
 
+DELETED_VERSION = 1_000_000  # the signals row of a deletion; one per post, never an edit's number
+
+
 class ParserService:
     def __init__(self, c: Context):
         self.on_result = None  # optional async hook(msg, signal, rejected), e.g. dev confirmations
@@ -57,6 +60,18 @@ class ParserService:
             return
         source = SignalSource(message_id=msg.message_id, reply_to_id=msg.reply_to_id,
                               edit_version=msg.edit_version, posted_at=msg.posted_at)
+        if msg.deleted:
+            # the channel took the post back: its trades are closed for customers who chose so
+            # (copy rule limits.on_delete = "close"); the risk engine decides per rule
+            had = await self.c.db.fetchval("select exists(select 1 from signals where channel_id=$1 and message_id=$2 "
+                                           "and status='parsed')", msg.channel_id, msg.message_id)
+            if had:
+                await self._emit_parsed(ParsedSignal(
+                    channel_id=msg.channel_id, kind="close", close_fraction=1.0, confidence=1.0,
+                    source=SignalSource(message_id=msg.message_id, reply_to_id=msg.message_id,
+                                        edit_version=DELETED_VERSION, posted_at=msg.posted_at),
+                    parser_profile="deleted", raw_text="(the channel deleted this post)"), ev.trace_id)
+            return
         if code := selftest.find_code(msg.text):
             await self._self_test(code, msg, source, profile, ev.trace_id)
             return

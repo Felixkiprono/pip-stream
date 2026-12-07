@@ -45,12 +45,13 @@ SERVICES: dict[str, ServicePerms] = {
     "risk": ServicePerms(
         publish=frozenset({T.TRADE_INTENT, T.RISK_LIMIT_HIT}),
         # user.command: close all / approve or skip a held signal, asked by the customer
-        consume=frozenset({T.SIGNAL_PARSED, T.USER_COMMAND}),
+        consume=frozenset({T.SIGNAL_PARSED, T.USER_COMMAND, T.TRADE_CLOSED}),  # trade.closed: BE after TP1
         broadcast=frozenset({T.CONFIG_CHANGED, T.BILLING_CHANGED}),
         ro_keys=("ps:acct:*", "ps:quote:*", "ps:killswitch:*"),
         # channel self-tests (what it would copy), the duplicate-signal guard, signals held for a yes
         # and signals in pieces: a "BUY NOW" waiting for its alert (now/nowwait), alert -> first post (msgalias)
-        rw_keys=("ps:chtest:*", "ps:dup:*", "ps:pending:*", "ps:now:*", "ps:nowwait", "ps:msgalias:*"),
+        rw_keys=("ps:chtest:*", "ps:dup:*", "ps:pending:*", "ps:now:*", "ps:nowwait", "ps:msgalias:*",
+                 "ps:trail:*"),
     ),
     # executor = execution router + position tracker (holds broker credentials)
     "executor": ServicePerms(

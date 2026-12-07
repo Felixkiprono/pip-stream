@@ -36,6 +36,28 @@ class SplitSignalsTest extends TestCase
         $this->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'careful', 'safety_sl_pips' => 2])->assertStatus(422);
     }
 
+    public function test_trade_management_settings_save_and_survive_a_style_change(): void
+    {
+        $u = $this->customer();
+        $ch = Channel::create(['tg_chat_id' => -100780, 'title' => 'Gold Hunter ICT', 'parser_profile_id' => 'pp_default']);
+        DB::table('subscriptions')->insert(['user_id' => $u->id, 'channel_id' => $ch->id]);
+        $this->actingAs($u)->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'balanced', 'be_after_tp1' => true,
+            'trail_pips' => 50, 'close_on_delete' => true, 'max_entry_pips' => 30])->assertOk();
+        $this->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'careful'])->assertOk();
+        $limits = json_decode(DB::table('copy_rules')->value('limits'), true);
+        $this->assertTrue($limits['be_after_tp1']);
+        $this->assertEquals(50, $limits['trail_pips']);
+        $this->assertSame('close', $limits['on_delete']);
+        $this->assertEquals(30, $limits['max_entry_pips']);
+
+        $this->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'careful', 'be_after_tp1' => false,
+            'trail_pips' => null, 'close_on_delete' => false, 'max_entry_pips' => 0])->assertOk();
+        $limits = json_decode(DB::table('copy_rules')->value('limits'), true);
+        foreach (['be_after_tp1', 'trail_pips', 'on_delete', 'max_entry_pips'] as $k) {
+            $this->assertArrayNotHasKey($k, $limits);
+        }
+    }
+
     public function test_admin_sets_a_channels_wording(): void
     {
         $p = ParserProfile::firstOrCreate(['id' => 'pp_default'], ['name' => 'Default', 'config' => []]);

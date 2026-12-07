@@ -32,6 +32,11 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
   const [safety, setSafety] = useState(String(c.rule?.limits?.safety_sl_pips ?? 100))
   const [bePlus, setBePlus] = useState(String(c.rule?.limits?.be_plus_pips ?? 10))
   const [lots, setLots] = useState(String(c.rule?.fixed_lots ?? '0.01'))
+  const lim = c.rule?.limits ?? {}
+  const [beTp1, setBeTp1] = useState(!!lim.be_after_tp1)
+  const [trail, setTrail] = useState(lim.trail_pips ? String(lim.trail_pips) : '')
+  const [onDelete, setOnDelete] = useState(lim.on_delete === 'close')
+  const [maxDist, setMaxDist] = useState(lim.max_entry_pips ? String(lim.max_entry_pips) : '')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const selected = brokers.data?.brokers.find((b) => b.id === broker)
@@ -44,6 +49,7 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
       const saved = await saveRule(c.id, {
         style: style === 'custom' ? 'balanced' : style, broker_account_id: broker || undefined, live: live && !isPaper, enabled, confirm_first: askFirst,
         enter_on_now: onNow, safety_sl_pips: Number(safety) || 100, be_plus_pips: bePlus === '' ? 10 : Number(bePlus),
+        be_after_tp1: beTp1, trail_pips: Number(trail) || null, close_on_delete: onDelete, max_entry_pips: Number(maxDist) || null,
         ...(style === 'fixed' ? { fixed_lots: Math.max(Number(lots) || 0.01, 0.01) } : {}),
       })
       qc.invalidateQueries({ queryKey: ['channels'] })
@@ -138,6 +144,41 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
               </label>
             </div>
           )}
+        </div>
+        <div className="space-y-3 rounded-2xl bg-surface-2 p-3">
+          <p className="font-semibold">Manage my trades</p>
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              <span className="block font-semibold">Break-even after TP1</span>
+              <span className="block text-sm text-ink-3">When TP1 is hit, the other trades of that signal move their stop loss to entry plus your BE+ pips.</span>
+            </span>
+            <Toggle on={beTp1} onChange={setBeTp1} label="Break-even after TP1" />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              <span className="block font-semibold">Close when the channel deletes the post</span>
+              <span className="block text-sm text-ink-3">Unfilled limit orders are always cancelled. On: running trades are closed too.</span>
+            </span>
+            <Toggle on={onDelete} onChange={setOnDelete} label="Close when the channel deletes the post" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-sm">
+              <span className="mb-1 block font-semibold">Trailing stop</span>
+              <span className="flex items-center gap-2">
+                <input inputMode="decimal" placeholder="Off" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-[16px] outline-none focus:border-brand" value={trail} onChange={(e) => setTrail(e.target.value.replace(/[^\d.]/g, ''))} aria-label="Trailing stop in pips" />
+                <span className="text-ink-3">pips</span>
+              </span>
+              <span className="mt-1 block text-ink-3">Follows price at this distance once in profit. Gold: 50 pips = $5</span>
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block font-semibold">Max distance from entry</span>
+              <span className="flex items-center gap-2">
+                <input inputMode="decimal" placeholder="Any" className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-[16px] outline-none focus:border-brand" value={maxDist} onChange={(e) => setMaxDist(e.target.value.replace(/[^\d.]/g, ''))} aria-label="Max distance from entry in pips" />
+                <span className="text-ink-3">pips</span>
+              </span>
+              <span className="mt-1 block text-ink-3">Skip the signal if price has already moved further than this from its entry</span>
+            </label>
+          </div>
         </div>
         <div>
           <p className="mb-2 text-sm font-semibold text-ink-3">Trade size</p>

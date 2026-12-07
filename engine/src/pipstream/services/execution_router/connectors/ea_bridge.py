@@ -115,7 +115,7 @@ class EABridgeConnector:
                 continue  # never touch trades the customer opened by hand
             out.append(Position(ticket=str(p["ticket"]), symbol=p["symbol"], side=p["side"],
                                 volume=float(p["volume"]), open_price=float(p.get("open_price") or 0),
-                                sl=p.get("sl") or None, tp=p.get("tp") or None, profit=p.get("profit")))
+                                sl=p.get("sl") or None, tp=p.get("tp") or None, profit=p.get("profit"), pending=bool(p.get("pending"))))
         return out
 
     async def account_info(self, symbols: list[str] | None = None) -> AccountInfo:

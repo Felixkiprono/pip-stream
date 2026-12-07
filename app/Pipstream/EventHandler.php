@@ -93,7 +93,7 @@ class EventHandler
 
                 return;
             }
-            if (in_array($p['limit'], ['confirm_rejected', 'levels_to_follow'], true)) {
+            if (in_array($p['limit'], ['confirm_rejected', 'levels_to_follow', 'post_deleted'], true)) {
                 return; // tapped Skip: they know / "BUY NOW" with Enter on NOW off: the SL/TP post opens it
             }
             if ($p['limit'] === 'levels_missing') {
@@ -122,10 +122,15 @@ class EventHandler
                 'entry_slippage_exceeded' => 'price had moved too far from the signal\'s entry',
                 'sl_not_movable' => 'price had not passed the entry yet, so the stop loss was not moved',
                 'below_min_lot' => ! empty($p['detail']) && str_contains($p['detail'], 'half') ? $p['detail'] : 'the trade size came out below your broker\'s minimum lot',
+                'nothing_pending' => 'the order had already filled, so the running trade was left open',
                 'confirm_expired' => 'you didn\'t tap Copy it within 5 minutes',
                 default => str_replace('_', ' ', $p['limit']),
             };
-            $title = $p['limit'] === 'below_min_lot' && str_contains((string) ($p['detail'] ?? ''), 'half') ? 'Profit-taking not applied' : 'Signal skipped';
+            $title = match (true) {
+                $p['limit'] === 'nothing_pending' => 'Nothing to cancel',
+                $p['limit'] === 'below_min_lot' && str_contains((string) ($p['detail'] ?? ''), 'half') => 'Profit-taking not applied',
+                default => 'Signal skipped',
+            };
             $u->notify(new TradeAlert('signal_skipped', $title, ($title === 'Signal skipped' ? 'Not copied because ' : 'Nothing changed: ').$why.'.', $p));
         }
     }

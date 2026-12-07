@@ -48,7 +48,17 @@ class TelethonSource:
                 reply_to_id=reply_to, is_edit=is_edit, has_media=m.media is not None,
                 posted_at=m.date))
 
+        async def _deleted(event):
+            if not event.chat_id:  # Telegram only says where for channels and supergroups
+                return
+            from datetime import datetime, timezone
+            for mid in event.deleted_ids:
+                await on_post(self.account_id, RawPost(tg_chat_id=event.chat_id, message_id=mid, text="", reply_to_id=None,
+                                                       is_edit=False, has_media=False, posted_at=datetime.now(timezone.utc),
+                                                       is_delete=True))
+
         client.add_event_handler(lambda e: _emit(e, False), events.NewMessage())
+        client.add_event_handler(_deleted, events.MessageDeleted())
         client.add_event_handler(lambda e: _emit(e, True), events.MessageEdited())
         self._client = client
         log.info("telethon source connected", extra={"ctx": {"telegram_account_id": self.account_id}})

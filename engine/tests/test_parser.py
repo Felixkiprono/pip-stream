@@ -168,3 +168,42 @@ def test_profile_from_php_with_empty_lists():
 def test_close_needs_an_instruction(text, kind):
     r = parse(text, profile=ParserProfile(followups_without_reply=True))
     assert (r.signal.kind if r.signal else None) == kind
+
+
+# ---------------------------------------------------------------- real-world corpus (competitor failure modes)
+@pytest.mark.parametrize("text,exp", [
+    ("XAUUSD SELL 3760\nSL-3768\nTP-3752\nTP-3745", ("open", "sell", 3768, [3752, 3745])),      # SL glued to a dash
+    ("GOLD BUY NOW @3755\nSl :3748\nTp :3762", ("open", "buy", 3748, [3762])),                  # odd casing/colons
+    ("Buy gold 3748-3741\nSL 3735\nTP 3755\nTP 3762", ("open", "buy", 3735, [3755, 3762])),     # entry zone
+    ("#XAUUSD 🟢 BUY\nEntry: 3755.5\nStop Loss: 3749.5\nTake Profit 1: 3760\nTake Profit 2: 3765\nTake Profit 3: 3775",
+     ("open", "buy", 3749.5, [3760, 3765, 3775])),
+    ("XAU/USD Long 3755 | SL 3747 | TP1 3760 TP2 3766", ("open", "buy", 3747, [3760, 3766])),
+    ("GOLD SELL 3761/3764\nSL 3770\nTP 3755/3750/3740", ("open", "sell", 3770, [3755, 3750, 3740])),
+    ("XAUUSD SELL NOW\nPrice: 3761\nSL: 3769\nTP1: 3755\nTP2: 3748\nTP3: OPEN", ("open", "sell", 3769, [3755, 3748])),
+    ("XAUUSD BUY 3755\nSL : 374=38\nTP 3762", None),          # garbled stop: never guess one
+    ("XAUUSD BUY 3755\nSL 3762\nTP 3770", None),             # SL on the wrong side
+    ("🔥🔥 Another 500 pips this week! Join VIP now, link in bio 🔥🔥", None),
+    ("Gold analysis: we may see a buy from 3740 if price holds, wait for confirmation", None),
+    ("Good morning traders, markets open soon. Move carefully today.", None),
+    ("Results this week: 12 wins 2 losses. SL hit on Tuesday.", None),
+    ("TP1 hit ✅ move SL to entry", ("modify",)),
+    ("Move SL to 3752", ("sl", 3752)),
+    ("SL to 3752 now", ("sl", 3752)),
+    ("Close 30% now", ("part", 0.3)),
+    ("Close half and let the rest run", ("part", 0.5)),
+    ("Exit now", ("close",)),
+    ("Hold, don't close yet", None),
+])
+def test_real_world_corpus(text, exp):
+    s = parse(text, profile=ParserProfile(followups_without_reply=True)).signal
+    if exp is None:
+        assert s is None or s.kind not in ("open", "close"), s
+        return
+    if exp[0] == "open":
+        assert (s.kind, s.side, s.sl, list(s.tps)) == exp and s.symbol == "XAUUSD"
+    elif exp[0] == "sl":
+        assert s.kind == "modify" and s.new_sl == exp[1]
+    elif exp[0] == "part":
+        assert s.kind == "close" and s.close_fraction == exp[1]
+    else:
+        assert s.kind == exp[0]

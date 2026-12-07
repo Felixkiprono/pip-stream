@@ -34,6 +34,9 @@ def entry_passed(sig: ParsedSignal, quote: float | None, max_slippage_points: fl
     """Skip if price already ran past TP1, or is too far from the posted entry."""
     if quote is None or sig.side is None:
         return None
+    if sig.sl is not None:  # posted late: price is already through the stop
+        if (sig.side == "buy" and quote <= sig.sl) or (sig.side == "sell" and quote >= sig.sl):
+            return "price_beyond_sl"
     if sig.tps:
         tp1 = sig.tps[0]
         if (sig.side == "buy" and quote >= tp1) or (sig.side == "sell" and quote <= tp1):

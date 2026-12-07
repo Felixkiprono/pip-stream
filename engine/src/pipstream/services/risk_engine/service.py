@@ -280,6 +280,13 @@ class RiskEngine:
                 raise Skip("duplicate_edit", "this post was already copied; an edit never opens it again")
             if sig.source.posted_at and datetime.now(timezone.utc) - sig.source.posted_at > timedelta(seconds=120):
                 raise Skip("stale_edit", "edited signal older than 120 s with no trade")
+        # a post that reaches us late (engine restart, Telegram backlog) would trade at a price the
+        # channel never meant: opens older than the limit are skipped; closes and SL moves still apply.
+        # (A held signal the customer approved re-plans with claim=False and isn't held to this.)
+        max_age = (rule["limits"] or {}).get("max_signal_age_s", self.c.settings.risk_max_signal_age_s)
+        if (claim and sig.kind in ("open", "options") and self.checks and max_age and sig.source.posted_at and sig.source.edit_version == 0
+                and (age := (datetime.now(timezone.utc) - sig.source.posted_at).total_seconds()) > float(max_age)):
+            raise Skip("stale_signal", f"posted {int(age // 60)} min {int(age % 60)} s ago, older than {int(float(max_age))} s")
         if sig.kind == "open" and sig.levels_pending:
             return await self._open_now(sig, rule)  # no duplicate guard: every "BUY NOW" looks the same
         else:
@@ -396,10 +403,12 @@ class RiskEngine:
             raise Skip("missing_sl", "rule requires a stop loss")
 
         if self.checks and (mx := limits.get("max_open_trades")) is not None:
-            n = await self.c.db.fetchval("select count(*) from positions where broker_account_id=$1 and status='open'",
-                                         rule["broker_account_id"])
+            # a signal split over TP1/TP2/runner is one trade to the trader: count signals, not legs
+            n = await self.c.db.fetchval(
+                "select count(distinct (channel_id, source_message_id)) from positions "
+                "where broker_account_id=$1 and status='open'", rule["broker_account_id"])
             if n >= int(mx):
-                raise Skip("max_open_trades", f"{n} open")
+                raise Skip("max_open_trades", f"{n} signals open")
         if self.checks and (mdl := limits.get("max_daily_loss")) is not None:
             pnl = await self.c.db.fetchval(
                 "select coalesce(sum(profit),0) from positions where broker_account_id=$1 and status='closed' "

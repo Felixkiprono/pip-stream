@@ -140,7 +140,8 @@ _FOLLOW_BE = re.compile(r"\b(?:MOVE|SET|PUT|SHIFT)?\s*(?:SL|S/L|STOP\s*LOSS|STOP
                         r"|\bBE\s*\+|\bRISK\s*FREE\b")
 # "BE+": entry plus a small buffer in profit (the account's be_plus_pips)
 _BE_PLUS = re.compile(r"\b(?:BE|B/E|BREAK\s*EVEN|BREAKEVEN|ENTRY)\s*\+")
-_FOLLOW_NEW_SL = re.compile(rf"\b(?:MOVE|SET|NEW|ADJUST|CHANGE)\s*(?:SL|S/L|STOP\s*LOSS)\s*(?:TO|AT|@|:)?\s*({NUM})")
+_FOLLOW_NEW_SL = re.compile(rf"\b(?:(?:MOVE|SET|NEW|ADJUST|CHANGE|TRAIL)\s*(?:SL|S/L|STOP\s*LOSS)\s*(?:TO|AT|@|:)?"
+                            rf"|(?:SL|S/L|STOP\s*LOSS)\s+(?:NOW\s+)?(?:TO|@))\s*({NUM})")
 _FOLLOW_NEW_TP = re.compile(rf"\b(?:NEW|MOVE|SET|ADJUST|CHANGE)\s*(?:TP|T/P|TAKE\s*PROFIT)\s*(?:TO|AT|@|:)?\s*({NUM})")
 _FOLLOW_PARTIAL = re.compile(rf"\b(?:CLOSE|TAKE|SECURE|LOCK(?:\s*IN)?|BOOK|BANK)\s*(?:(HALF|PARTIALS?)|({NUM})\s*%)")
 # an instruction to close, not the word in passing ("the trades close at TP2"): close/exit followed
@@ -333,7 +334,11 @@ class SignalParser:
 
         sl, sl_pips = None, None
         m = _SL.search(norm)
-        if m:
+        if m and re.match(r"\s*[=*#]\s*\d", norm[m.end(1):]):
+            # a garbled stop ("SL : 374=38"): never guess a number from it
+            issues.append("sl_unreadable")
+            conf -= 0.5
+        elif m:
             sl, sl_pips, flag = self._level(float(m.group(1)), bool(m.group(2)), ref, side, pip, is_sl=True)
             if flag:
                 issues.append(flag)
@@ -344,7 +349,8 @@ class SignalParser:
 
         tps: list[float] = []
         tp_pips: list[float] = []
-        for tm in _TP.finditer(norm):
+        runner = bool(_TP_OPEN.search(norm))
+        for tm in _TP.finditer(_TP_OPEN.sub(" ", norm)):  # "TP3: OPEN" is a runner, not 3 pips
             for n in re.findall(NUM, tm.group(1)):
                 v, vp, flag = self._level(float(n), bool(tm.group(2)), ref, side, pip, is_sl=False)
                 if v is not None and v not in tps:
@@ -354,7 +360,6 @@ class SignalParser:
                 if flag and flag not in issues:
                     issues.append(flag)
                     conf -= 0.05
-        runner = bool(_TP_OPEN.search(norm))
         if not tps and not tp_pips and not runner:
             issues.append("missing_tp")
             conf -= 0.1

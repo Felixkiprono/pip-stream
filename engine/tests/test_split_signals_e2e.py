@@ -191,3 +191,41 @@ async def test_alert_identical_to_an_earlier_one_still_completes_the_now_trades(
         return {float(x["sl"]) for x in await legs(db, 951)} == {3483.0}
     await wait_for(completed, timeout=15)
     assert await db.fetchval("select count(*) from positions where symbol like 'XAUUSD%'") == 6
+
+
+async def test_trader_safety_late_post_price_through_sl_and_open_signal_limit(stack):
+    """What a trader expects from an automated copier:
+    - a signal that reaches us minutes late (restart, backlog) is not traded at today's price;
+    - a signal whose SL price already went through is not opened;
+    - "at most N trades open" counts signals: a TP1/TP2/runner split is one trade."""
+    from datetime import datetime, timedelta, timezone
+    db, r = stack["db"], stack["redis"]
+    await r.set("ps:quote:XAUUSD", "3491.8")
+
+    old = TgMessage(telegram_account_id="tga_spare", channel_id=CH, tg_chat_id=CHAT, message_id=960, text=ALERT,
+                    posted_at=datetime.now(timezone.utc) - timedelta(minutes=12))
+    ev = Event(topic=Topic.TG_MESSAGE_NEW, trace_id="tr_960", producer="intake", payload=old.model_dump(mode="json"))
+    await r.xadd(f"ps:stream:{Topic.TG_MESSAGE_NEW}", {"e": ev.model_dump_json()})
+    await wait_for(lambda: _has_limit(r, "stale_signal"), timeout=15)
+
+    await r.set("ps:quote:XAUUSD", "3482.0")  # below the alert's SL 3483
+    await post(r, 961, ALERT.replace("3511.00", "3512.00"))
+    await wait_for(lambda: _has_limit(r, "price_beyond_sl"), timeout=15)
+    assert await db.fetchval("select count(*) from positions") == 0
+
+    await r.set("ps:quote:XAUUSD", "3491.8")
+    await stack["db"].execute("update copy_rules set limits = limits || '{\"max_open_trades\": 2}' where id = 'rule_fx_paper'")
+    await stack["redis"].xadd("ps:stream:config.changed", {"e": Event(topic=Topic.CONFIG_CHANGED, trace_id="t", producer="laravel",
+                              payload={"entity": "copy_rule", "entity_id": "rule_fx_paper"}).model_dump_json()})
+    await asyncio.sleep(0.5)
+    await post(r, 962, ALERT.replace("3511.00", "3513.00"))   # 3 legs = 1 signal
+    await wait_for(lambda: db.fetchval("select count(*) = 3 from positions where source_message_id=962"), timeout=15)
+    await post(r, 963, ALERT.replace("3511.00", "3514.00"))   # 2nd signal: still allowed
+    await wait_for(lambda: db.fetchval("select count(*) = 3 from positions where source_message_id=963"), timeout=15)
+    await post(r, 964, ALERT.replace("3511.00", "3515.00"))   # 3rd signal: over the limit of 2
+    await wait_for(lambda: _has_limit(r, "max_open_trades"), timeout=15)
+    assert await db.fetchval("select count(*) from positions where source_message_id=964") == 0
+
+
+async def _has_limit(r: Redis, name: str) -> bool:
+    return any(x.get("limit") == name for x in await limits(r))

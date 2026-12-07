@@ -64,6 +64,7 @@ class Settings(BaseModel):
     risk_now_wait_s: int = 180
     # "BE+": SL to entry plus this many pips in profit (limits.be_plus_pips overrides)
     risk_be_plus_pips: float = 10.0
+    risk_max_signal_age_s: float = 300.0  # opens posted longer ago than this are skipped (0 = off)
 
     # Router
     router_global_max_lot: float = 5.0

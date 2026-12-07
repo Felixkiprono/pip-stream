@@ -385,6 +385,62 @@ class AdminController extends Controller
         return ['profile' => $profile->fresh()->only(['id', 'name', 'version', 'min_confidence', 'config'])];
     }
 
+    /**
+     * "Download test report": everything that happened to signals in the last few hours, in order,
+     * so a test run can be checked afterwards: each post and how it parsed, what the engine decided
+     * (intents and skips), what the broker did (orders), the trades with their SL/TP, and the
+     * alerts customers got. No secrets: broker logins and keys are not in these tables.
+     */
+    public function testReport(Request $req)
+    {
+        $d = $req->validate(['hours' => ['nullable', 'integer', 'min:1', 'max:72'], 'channel_id' => ['nullable', 'string']]);
+        $since = now()->subHours($d['hours'] ?? 6);
+        $ch = $d['channel_id'] ?? null;
+        $j = fn ($v) => is_string($v) ? (json_decode($v, true) ?? $v) : $v;
+
+        $signals = DB::table('signals')->where('created_at', '>=', $since)->when($ch, fn ($q) => $q->where('channel_id', $ch))
+            ->orderBy('created_at')->get()->map(fn ($s) => ['at' => $s->created_at, 'channel_id' => $s->channel_id,
+                'message_id' => $s->message_id, 'reply_to_id' => $s->reply_to_id, 'edit_version' => $s->edit_version,
+                'status' => $s->status, 'kind' => $s->kind, 'symbol' => $s->symbol, 'side' => $s->side,
+                'confidence' => $s->confidence, 'reason' => $s->reason, 'signal_id' => $s->id,
+                'text' => $j($s->payload)['raw_text'] ?? null, 'parsed' => $j($s->payload)]);
+        $ids = $signals->pluck('signal_id');
+        $intents = DB::table('trade_intents as i')->leftJoin('orders as o', 'o.intent_id', '=', 'i.id')
+            ->where('i.created_at', '>=', $since)->when($ch, fn ($q) => $q->whereIn('i.signal_id', $ids))
+            ->orderBy('i.created_at')->get(['i.created_at', 'i.signal_id', 'i.copy_rule_id', 'i.broker_account_id', 'i.action', 'i.payload',
+                'o.status as order_status', 'o.ticket', 'o.price', 'o.volume as filled_volume', 'o.error', 'o.latency_ms'])
+            ->map(function ($r) use ($j) {
+                $p = $j($r->payload);
+
+                return ['at' => $r->created_at, 'signal_id' => $r->signal_id, 'rule' => $r->copy_rule_id, 'broker_account_id' => $r->broker_account_id,
+                    'action' => $r->action, 'symbol' => $p['symbol'] ?? null, 'side' => $p['side'] ?? null, 'volume' => $p['volume'] ?? null,
+                    'sl' => $p['sl'] ?? null, 'tp' => $p['tp'] ?? null, 'tp_index' => $p['tp_index'] ?? null, 'ticket_target' => $p['ticket'] ?? null,
+                    'close_volume' => $p['close_volume'] ?? null, 'order' => ['status' => $r->order_status, 'ticket' => $r->ticket,
+                        'price' => $r->price, 'volume' => $r->filled_volume, 'error' => $r->error, 'latency_ms' => $r->latency_ms]];
+            });
+        $positions = DB::table('positions')->where(fn ($q) => $q->where('opened_at', '>=', $since)->orWhere('closed_at', '>=', $since))
+            ->when($ch, fn ($q) => $q->where('channel_id', $ch))->orderBy('opened_at')
+            ->get(['opened_at', 'closed_at', 'channel_id', 'source_message_id', 'signal_id', 'broker_account_id', 'tp_index', 'ticket',
+                'symbol', 'side', 'volume', 'open_price', 'sl', 'tp', 'status', 'close_price', 'profit']);
+        $users = DB::table('trade_intents')->where('created_at', '>=', $since)->distinct()->pluck('user_id');
+        $alerts = DB::table('notifications')->where('created_at', '>=', $since)->whereIn('notifiable_id', $users)
+            ->orderBy('created_at')->get(['created_at', 'notifiable_id', 'data'])
+            ->map(fn ($n) => ['at' => $n->created_at, 'user_id' => $n->notifiable_id] + (array) $j($n->data));
+        $rules = DB::table('copy_rules')->whereIn('id', $intents->pluck('rule')->unique())->get(['id', 'channel_id', 'mode', 'sizing_mode',
+            'fixed_lots', 'risk_pct', 'max_lot', 'tp_split', 'limits']);
+        $profiles = DB::table('channels as c')->leftJoin('parser_profiles as p', 'p.id', '=', 'c.parser_profile_id')
+            ->when($ch, fn ($q) => $q->where('c.id', $ch))->get(['c.id as channel_id', 'c.title', 'p.id as profile', 'p.version', 'p.config']);
+
+        return response()->json([
+            'report' => 'PipStream test report', 'generated_at' => now()->toIso8601String(), 'since' => $since->toIso8601String(),
+            'channel_id' => $ch, 'engine' => \App\Pipstream\EngineHealth::check(),
+            'counts' => ['posts' => $signals->count(), 'intents' => $intents->count(), 'positions' => $positions->count(), 'alerts' => $alerts->count()],
+            'channels' => $profiles->map(fn ($p) => array_merge((array) $p, ['config' => $j($p->config)])),
+            'copy_rules' => $rules->map(fn ($r) => array_merge((array) $r, ['limits' => $j($r->limits)])),
+            'posts' => $signals, 'intents' => $intents, 'positions' => $positions, 'alerts' => $alerts,
+        ], 200, ['Content-Disposition' => 'attachment; filename="pipstream-report-'.now()->format('Ymd-Hi').'.json"'], JSON_PRETTY_PRINT);
+    }
+
     /** The "Test engine" button: each step from finding the engine to parsing a test signal. */
     public function engineTest(Bus $bus)
     {

@@ -66,4 +66,34 @@ class EngineHealthTest extends TestCase
         $this->postJson('/api/v1/admin/system/engine-test')->assertJsonPath('steps.0.state', 'fail')
             ->assertJsonPath('steps.0.detail', fn ($s) => str_contains($s, 'never reported'));
     }
+
+    public function test_admin_downloads_a_test_report(): void
+    {
+        $this->actingAs($this->customer())->getJson('/api/v1/admin/system/test-report')->assertForbidden();
+        Http::fake(['*' => Http::response([], 500)]);
+        $u = $this->customer();
+        $ch = \App\Models\Channel::create(['tg_chat_id' => -100992, 'title' => 'FX Desk', 'parser_profile_id' => 'pp_default']);
+        \DB::table('subscriptions')->insert(['user_id' => $u->id, 'channel_id' => $ch->id]);
+        $this->actingAs($u)->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'fixed', 'fixed_lots' => 0.03])->assertOk();
+        $rule = \DB::table('copy_rules')->where('user_id', $u->id)->first();
+        $this->assertEquals(0.03, (float) $rule->fixed_lots);
+        \DB::table('signals')->insert(['id' => 'sig1', 'channel_id' => $ch->id, 'message_id' => 5, 'status' => 'parsed', 'kind' => 'open',
+            'payload' => json_encode(['raw_text' => 'XAUUSD BUY NOW', 'levels_pending' => true])]);
+        \DB::table('trade_intents')->insert(['id' => 'i1', 'idempotency_key' => 'k1', 'copy_rule_id' => $rule->id, 'user_id' => $u->id,
+            'broker_account_id' => $rule->broker_account_id, 'signal_id' => 'sig1', 'action' => 'open',
+            'payload' => json_encode(['symbol' => 'XAUUSDm', 'side' => 'buy', 'volume' => 0.01, 'sl' => 3748.0]), 'expires_at' => now()->addMinute()]);
+        \DB::table('orders')->insert(['id' => 'o1', 'intent_id' => 'i1', 'user_id' => $u->id, 'broker_account_id' => $rule->broker_account_id,
+            'action' => 'open', 'status' => 'executed', 'ticket' => '77', 'price' => 3758.1]);
+        \DB::table('positions')->insert(['id' => 'p1', 'user_id' => $u->id, 'broker_account_id' => $rule->broker_account_id, 'channel_id' => $ch->id,
+            'source_message_id' => 5, 'signal_id' => 'sig1', 'ticket' => '77', 'symbol' => 'XAUUSDm', 'side' => 'buy', 'volume' => 0.01, 'sl' => 3748.0]);
+        $u->notify(new \App\Notifications\TradeAlert('levels_missing', 'No SL/TP from the channel', 'BUY XAUUSD: ...'));
+
+        $res = $this->actingAs($this->customer(['role' => 'admin']))->get('/api/v1/admin/system/test-report?hours=3')->assertOk();
+        $this->assertStringContainsString('attachment', $res->headers->get('Content-Disposition'));
+        $res->assertJsonStructure(['report', 'since', 'counts', 'posts', 'intents', 'positions', 'alerts', 'copy_rules', 'channels'])
+            ->assertJsonPath('posts.0.text', 'XAUUSD BUY NOW')->assertJsonPath('intents.0.order.ticket', '77')
+            ->assertJsonPath('intents.0.sl', 3748)->assertJsonPath('positions.0.ticket', '77')
+            ->assertJsonPath('copy_rules.0.limits', fn ($l) => is_array($l));
+        $this->assertGreaterThanOrEqual(0, $res->json('counts.alerts'));
+    }
 }

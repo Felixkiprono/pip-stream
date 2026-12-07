@@ -94,6 +94,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('overview', [AdminController::class, 'overview']);
         Route::get('dashboard', [AdminController::class, 'dashboard']);
         Route::get('system', [AdminController::class, 'system']);
+        Route::get('system/test-report', [AdminController::class, 'testReport']);
         Route::post('system/engine-test', [AdminController::class, 'engineTest'])->middleware('throttle:admin-test');
         Route::post('system/telegram-test', [AdminController::class, 'telegramTest'])->middleware('throttle:admin-test');
         Route::post('kill-switch', [AdminController::class, 'killSwitch']);

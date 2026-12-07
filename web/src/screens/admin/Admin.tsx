@@ -325,6 +325,7 @@ type EngineTestResult = {
 /** "Test engine": runs every check now and shows the exact error, or that it works. */
 function EngineTest() {
   const [res, setRes] = useState<EngineTestResult | null>(null)
+  const [hours, setHours] = useState('3')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   async function run() {
@@ -349,6 +350,13 @@ function EngineTest() {
           <div className="text-sm text-ink-2">Finds the engine, asks each worker, parses a test signal, and shows the last crash it logged.</div>
         </div>
         <Button onClick={run} busy={busy}><Play className="size-4" /> Test engine</Button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-sm">
+        <span className="flex-1 text-ink-2">Test report: every post, how it parsed, what was traded or skipped, SL/TP changes and alerts.</span>
+        <select className="rounded-xl border border-line bg-bg px-2 py-1.5" value={hours} onChange={(e) => setHours(e.target.value)} aria-label="Report period">
+          {['1', '3', '6', '12', '24', '72'].map((h) => <option key={h} value={h}>last {h} h</option>)}
+        </select>
+        <a className="rounded-xl bg-brand-soft px-3 py-1.5 font-semibold text-brand" href={`/api/v1/admin/system/test-report?hours=${hours}`} download>Download report</a>
       </div>
       {err && <div className="mt-3"><ErrorNote>{err}</ErrorNote></div>}
       {res && (

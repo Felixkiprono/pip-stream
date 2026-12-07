@@ -18,6 +18,7 @@ import Welcome from './screens/onboarding/Welcome'
 import { ForgotPassword, ResetPassword } from './screens/onboarding/Password'
 import Landing from './screens/Landing'
 import Legal from './screens/Legal'
+import GuidePage, { AppGuide } from './screens/Guide'
 import AlertsScreen from './screens/app/Alerts'
 import BillingScreen from './screens/app/Billing'
 import BrokersScreen from './screens/app/Brokers'
@@ -71,6 +72,7 @@ export default function App() {
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/risk" element={<Legal doc="risk" />} />
+        <Route path="/guide" element={<GuidePage />} />
         <Route path="/welcome" element={<Welcome />} />
         <Route path="/signup" element={<Auth mode="signup" />} />
         <Route path="/login" element={<Auth mode="login" />} />
@@ -100,6 +102,7 @@ export default function App() {
           <Route path="settings" element={<SettingsScreen />} />
           <Route path="billing" element={<BillingScreen />} />
           <Route path="brokers" element={<BrokersScreen />} />
+          <Route path="guide" element={<AppGuide />} />
         </Route>
 
         <Route path="/admin" element={<RequireUser admin><Admin.Layout /></RequireUser>}>

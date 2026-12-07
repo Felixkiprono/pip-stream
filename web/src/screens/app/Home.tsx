@@ -88,7 +88,7 @@ export default function Home() {
   return (
     <div className="anim-rise space-y-5 px-4 md:px-0">
       <header className="page-bar flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 md:hidden"><Logo size={26} />{user?.beta && <BetaPill />}</span>
+        <span className="flex items-center gap-2 md:hidden"><Link to="/" state={{ site: true }} aria-label="PipStream website"><Logo size={26} /></Link>{user?.beta && <BetaPill />}</span>
         <h1 className="hidden text-3xl font-bold tracking-tight md:block">Home</h1>
         <span className="flex items-center gap-1">
           <span className="flex items-center gap-1 text-sm text-ink-3">Hi{first ? `, ${first}` : ''} <CrownMark plan={user?.plan} /></span>
@@ -126,6 +126,8 @@ export default function Home() {
           <ChevronRight className="size-5" />
         </Link>
       )}
+
+      <GuideCard fresh={!h.onboarding.complete || !h.onboarding.real_broker} />
 
       <div className="grid grid-cols-3 gap-2.5">
         {[
@@ -219,5 +221,30 @@ function BetaNote() {
         <X className="size-4" />
       </button>
     </div>
+  )
+}
+
+/** The setup guide: a big card while someone is still setting up or testing, then a slim link. */
+function GuideCard({ fresh }: { fresh: boolean }) {
+  if (!fresh) {
+    return (
+      <Link to="/app/guide" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-3 text-[15px]">
+        <span className="grid size-9 place-items-center rounded-full bg-brand-soft text-brand"><Play className="ml-0.5 size-4" fill="currentColor" /></span>
+        <span className="flex-1 font-semibold">Setup guide and test signals</span>
+        <ChevronRight className="size-5 text-ink-3" />
+      </Link>
+    )
+  }
+  return (
+    <Link to="/app/guide" className="flex items-center gap-4 overflow-hidden rounded-3xl border border-brand/30 bg-brand-soft p-4">
+      <span className="anim-pulse grid size-14 shrink-0 place-items-center rounded-full bg-brand text-white shadow-card">
+        <Play className="ml-1 size-6" fill="currentColor" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold text-ink">Watch the 1-minute setup guide</span>
+        <span className="block text-sm text-ink-2">Connect Telegram and MetaTrader 5, set your copy settings, then test signals in your own private channel.</span>
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-brand" />
+    </Link>
   )
 }

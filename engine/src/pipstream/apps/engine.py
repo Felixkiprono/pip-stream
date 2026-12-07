@@ -25,8 +25,10 @@ Environment (site-root .env, passed to the engine container):
 from __future__ import annotations
 
 import asyncio
+import collections
 import json
 import os
+import re
 import signal
 import sys
 import time
@@ -83,11 +85,57 @@ def log(msg: str, **kw) -> None:
                       "msg": msg, **kw}), flush=True)
 
 
+_SECRET_URL = re.compile(r"(\w+://)[^/@\s]*@")
+
+
+def redact(line: str) -> str:
+    """Log lines shown on the admin page: no passwords from connection URLs, no huge lines."""
+    return _SECRET_URL.sub(r"\1***@", line)[:500]
+
+
 class Supervisor:
     def __init__(self, workers: tuple[str, ...], env: dict[str, str]):
         self.workers, self.env = workers, env
         self.procs: dict[str, asyncio.subprocess.Process] = {}
         self.stopping = False
+        # What the admin "Test engine" button reads from Redis (ps:health:engine*), so a worker that
+        # crashes before it can say anything still shows its error on the website.
+        self.tails: dict[str, collections.deque[str]] = {w: collections.deque(maxlen=40) for w in workers}
+        self.info: dict[str, dict] = {w: {"restarts": 0, "last_exit": None} for w in workers}
+        self.acl_error: str | None = None
+        self.started_at = time.time()
+        self._redis = None
+
+    def _admin(self):
+        from ..common.permissions import admin_url_from_env
+        url = admin_url_from_env(self.env)
+        if not url:
+            return None
+        if self._redis is None:
+            import redis
+            self._redis = redis.Redis.from_url(url, decode_responses=True, socket_timeout=3)
+        return self._redis
+
+    def _key(self, suffix: str = "") -> str:
+        return f"{self.env.get('PS_STREAM_PREFIX', 'ps')}:health:engine{suffix}"
+
+    def report(self, error: dict | None = None) -> None:
+        """Supervisor heartbeat + per-worker restarts, and the last crash with its log tail."""
+        try:
+            r = self._admin()
+            if r is None:
+                return
+            from ..common.version import code_version
+            r.set(self._key(), str(time.time()), ex=60)
+            r.set(self._key(":status"), json.dumps({
+                "started_at": self.started_at, "code": code_version(), "acl_error": self.acl_error,
+                "workers": {w: {**self.info[w], "pid": (p.pid if (p := self.procs.get(w)) else None),
+                                "running": bool(p and p.returncode is None)} for w in self.workers},
+            }), ex=60)
+            if error is not None:
+                r.set(self._key(":lasterror"), json.dumps(error), ex=7 * 86400)
+        except Exception as e:  # never let reporting stop the engine
+            log("health report failed", error=f"{type(e).__name__}: {e}")
 
     def ensure_acl(self) -> None:
         """Hosts without an ACL file (NanoDeploi's Redis): (re)create the workers' Redis users
@@ -98,15 +146,33 @@ class Supervisor:
             return
         try:
             users = apply_acl(url, self.env, self.env.get("PS_STREAM_PREFIX", "ps"))
+            self.acl_error = None
             log("redis users applied", users=users)
         except Exception as e:  # keep going: the worker fails to log in and is retried with backoff
+            self.acl_error = redact(f"{type(e).__name__}: {e}")
             log("redis users not applied", error=f"{type(e).__name__}: {e}")
 
     async def spawn(self, w: str) -> None:
         await asyncio.to_thread(self.ensure_acl)
-        self.procs[w] = await asyncio.create_subprocess_exec(
-            sys.executable, "-m", f"pipstream.apps.{w}", env=child_env(w, self.env))
-        log("worker started", worker=w, pid=self.procs[w].pid)
+        self.procs[w] = p = await asyncio.create_subprocess_exec(
+            sys.executable, "-m", f"pipstream.apps.{w}", env=child_env(w, self.env),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        asyncio.create_task(self._pump(w, p))
+        log("worker started", worker=w, pid=p.pid)
+        await asyncio.to_thread(self.report)
+
+    async def _pump(self, w: str, p: asyncio.subprocess.Process) -> None:
+        """Pass the worker's output through to the container log and keep its last lines."""
+        assert p.stdout is not None
+        while line := await p.stdout.readline():
+            sys.stdout.buffer.write(line)
+            sys.stdout.flush()
+            self.tails[w].append(redact(line.decode("utf-8", "replace").rstrip()))
+
+    async def _beat(self) -> None:
+        while not self.stopping:
+            await asyncio.to_thread(self.report)
+            await asyncio.sleep(10)
 
     async def watch(self, w: str) -> None:
         backoff = 1.0
@@ -117,6 +183,11 @@ class Supervisor:
                 return
             backoff = 1.0 if time.monotonic() - started > 60 else min(backoff * 2, 30)
             log("worker exited; restarting", worker=w, code=code, in_s=backoff)
+            await asyncio.sleep(0.2)  # let the pump read the last lines (the traceback)
+            self.info[w]["restarts"] += 1
+            self.info[w]["last_exit"] = {"code": code, "at": time.time()}
+            await asyncio.to_thread(self.report, {"worker": w, "code": code, "at": time.time(),
+                                                  "tail": list(self.tails[w])[-30:]})
             await asyncio.sleep(backoff)
             await self.spawn(w)
 
@@ -129,6 +200,7 @@ class Supervisor:
             await self.spawn(w)
             await asyncio.sleep(0.5)
         watchers = [asyncio.create_task(self.watch(w)) for w in self.workers]
+        watchers.append(asyncio.create_task(self._beat()))
         await stop.wait()
         self.stopping = True
         log("stopping workers")

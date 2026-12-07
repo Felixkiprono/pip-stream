@@ -29,4 +29,30 @@ class EngineHealthTest extends TestCase
         $this->getJson('/api/v1/admin/system')->assertJsonPath('engine.reachable', true)->assertJsonPath('engine.ok', false);
         $this->getJson('/api/v1/admin/system')->assertJsonPath('engine.reachable', false);
     }
+
+    public function test_engine_test_button_reports_each_step_and_the_last_crash(): void
+    {
+        $admin = $this->customer(['role' => 'admin']);
+        $p = config('pipstream.stream_prefix');
+        $redis = app(\App\Pipstream\Bus::class)->redis()->client();
+        $redis->set("{$p}:health:engine", (string) microtime(true));
+        $redis->set("{$p}:health:engine:lasterror", json_encode(['worker' => 'risk', 'code' => 1, 'at' => microtime(true) - 120,
+            'tail' => ['Traceback (most recent call last):', 'ConnectionRefusedError: [Errno 111]']]));
+        $up = ['intake' => ['ok' => true, 'seconds_ago' => 2], 'risk' => ['ok' => true, 'seconds_ago' => 1], 'executor' => ['ok' => true, 'seconds_ago' => 3]];
+
+        config(['pipstream.engine_url' => 'http://127.0.0.1:8001']);
+        Http::fake(['*/health' => Http::response(['ok' => true, 'code' => EngineHealth::siteCode(), 'workers' => $up]),
+            '*/parse-preview' => Http::response(['status' => 'parsed', 'signal' => ['symbol' => 'XAUUSD', 'side' => 'buy']])]);
+        $res = $this->actingAs($admin)->postJson('/api/v1/admin/system/engine-test')->assertOk()
+            ->assertJsonPath('ok', true)->assertJsonPath('last_error.worker', 'risk')->assertJsonPath('last_error.ago', '2 min');
+        $this->assertContains('Parse a test signal', array_column($res->json('steps'), 'name'));
+
+        config(['pipstream.engine_url' => 'http://engine-missing.invalid:8001']);
+        $this->postJson('/api/v1/admin/system/engine-test')->assertOk()->assertJsonPath('ok', false)
+            ->assertJsonPath('summary', fn ($s) => str_contains($s, 'No service named "engine-missing.invalid"'));
+
+        $redis->del("{$p}:health:engine", "{$p}:health:engine:lasterror");
+        $this->postJson('/api/v1/admin/system/engine-test')->assertJsonPath('steps.0.state', 'fail')
+            ->assertJsonPath('steps.0.detail', fn ($s) => str_contains($s, 'never reported'));
+    }
 }

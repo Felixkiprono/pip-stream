@@ -34,6 +34,119 @@ class EngineHealth
         }
     }
 
+    /**
+     * The admin "Test engine" button: every step from "can we find the engine" to "does it parse a
+     * signal", each ok/fail with the reason in plain words, plus what the engine's supervisor last
+     * wrote to Redis (a crashing worker's last log lines), which shows even when HTTP is down.
+     *
+     * @param  mixed  $redis  a Redis client (get), or null
+     * @return array{ok: bool, summary: string, steps: array, last_error: ?array, supervisor: ?array}
+     */
+    public static function test($redis = null): array
+    {
+        $steps = [];
+        $step = function (string $name, string $state, string $detail) use (&$steps) {
+            $steps[] = compact('name', 'state', 'detail'); // ok | warn | fail | skip
+        };
+        $url = rtrim((string) config('pipstream.engine_url'), '/');
+        $host = parse_url($url, PHP_URL_HOST) ?: $url;
+        $port = parse_url($url, PHP_URL_PORT) ?: 80;
+
+        // 1 · supervisor (Redis): is the engine container alive at all, and what did it last say?
+        $p = config('pipstream.stream_prefix');
+        $sup = $lastError = null;
+        $beat = null;
+        try {
+            $beat = $redis?->get("{$p}:health:engine");
+            $sup = json_decode((string) ($redis?->get("{$p}:health:engine:status") ?? ''), true) ?: null;
+            $lastError = json_decode((string) ($redis?->get("{$p}:health:engine:lasterror") ?? ''), true) ?: null;
+        } catch (Throwable $e) {
+            $step('Redis', 'fail', 'The website can\'t read Redis, so it can\'t see the engine\'s reports.');
+        }
+        $age = $beat ? microtime(true) - (float) $beat : null;
+        if ($age !== null && $age < 60) {
+            $restarts = collect($sup['workers'] ?? [])->map(fn ($w, $n) => ($w['restarts'] ?? 0) ? "{$n} restarted {$w['restarts']}×" : null)->filter()->implode(', ');
+            $step('Engine container', $restarts ? 'warn' : 'ok', 'running'.(isset($sup['started_at']) ? ' for '.self::ago(microtime(true) - $sup['started_at']) : '')
+                .($restarts ? " · {$restarts}" : ''));
+        } else {
+            $step('Engine container', 'fail', $beat ? 'stopped reporting '.self::ago($age).' ago: the container stopped or was removed.'
+                : 'has never reported: the engine container isn\'t running, or runs code from before this check. In NanoDeploi open the site → Services → Extra services → engine: deploy it and open its logs.');
+        }
+        if (! empty($sup['acl_error'])) {
+            $step('Redis users', 'fail', 'The engine couldn\'t create its Redis users: '.$sup['acl_error']);
+        }
+
+        // 2 · name lookup: is there a service called "engine" on the site's network?
+        $ip = filter_var($host, FILTER_VALIDATE_IP) ? $host : gethostbyname($host);
+        if ($ip === $host && ! filter_var($host, FILTER_VALIDATE_IP)) {
+            $step('Find the engine', 'fail', "No service named \"{$host}\" on the site's network. The engine service isn't running, or has another name (PS_ENGINE_URL is {$url}).");
+            $http = null;
+        } else {
+            $step('Find the engine', 'ok', "{$host} → {$ip}");
+            // 3 · HTTP health
+            $http = null;
+            try {
+                $res = Http::timeout(4)->get($url.'/health');
+                $http = $res->json() ?: [];
+                $step('Engine answers', 'ok', "{$url}/health answered {$res->status()}");
+            } catch (Throwable $e) {
+                $m = $e->getMessage();
+                $why = match (true) {
+                    str_contains($m, 'refused') => "The container is there but nothing listens on port {$port}: it is starting, or the intake worker (which serves this port) keeps crashing.",
+                    str_contains($m, 'timed out') || str_contains($m, 'cURL error 28') => 'No answer within 4 seconds: the engine is stuck or overloaded.',
+                    default => 'Error: '.mb_substr($m, 0, 200),
+                };
+                $step('Engine answers', 'fail', $why);
+            }
+        }
+
+        // 4 · workers + code
+        if ($http !== null) {
+            foreach (['intake', 'risk', 'executor'] as $w) {
+                $wk = $http['workers'][$w] ?? null;
+                $step(ucfirst($w).' worker', ($wk['ok'] ?? false) ? 'ok' : 'fail', ($wk['ok'] ?? false)
+                    ? 'heartbeat '.$wk['seconds_ago'].'s ago'
+                    : ($wk && $wk['seconds_ago'] !== null ? 'last heartbeat '.self::ago($wk['seconds_ago']).' ago' : 'no heartbeat: it crashes on start or can\'t log in to Redis'));
+            }
+            $site = self::siteCode();
+            $code = $http['code'] ?? null;
+            if ($code && $site) {
+                $step('Same code as the website', $code === $site ? 'ok' : 'warn', $code === $site ? $code : "engine {$code}, website {$site}: redeploy the engine service");
+            }
+            // 5 · a real parse, end to end through the intake worker
+            try {
+                $r = Http::timeout(5)->post($url.'/parse-preview', ['text' => "XAUUSD BUY 2350\nSL 2340\nTP 2360"])->throw()->json();
+                $sig = $r['signal'] ?? null;
+                $step('Parse a test signal', ($r['status'] ?? '') === 'parsed' ? 'ok' : 'fail', ($r['status'] ?? '') === 'parsed'
+                    ? 'XAUUSD BUY 2350 SL 2340 TP 2360 → '.strtoupper((string) ($sig['side'] ?? '')).' '.($sig['symbol'] ?? '').' parsed'
+                    : 'rejected: '.($r['reason'] ?? 'unknown'));
+            } catch (Throwable $e) {
+                $step('Parse a test signal', 'fail', 'The parser didn\'t answer: '.mb_substr($e->getMessage(), 0, 160));
+            }
+        } else {
+            $step('Workers and parser', 'skip', 'skipped: the engine isn\'t answering');
+        }
+
+        $fail = collect($steps)->firstWhere('state', 'fail');
+        $warn = collect($steps)->firstWhere('state', 'warn');
+        $summary = $fail ? "{$fail['name']}: {$fail['detail']}" : ($warn ? "Working, with a warning: {$warn['name']}: {$warn['detail']}" : 'The engine is up and parsed a test signal.');
+        if ($lastError) {
+            $lastError['ago'] = isset($lastError['at']) ? self::ago(microtime(true) - $lastError['at']) : null;
+        }
+
+        return ['ok' => ! $fail, 'summary' => $summary, 'steps' => $steps, 'last_error' => $lastError, 'supervisor' => $sup];
+    }
+
+    private static function ago(float $s): string
+    {
+        return match (true) {
+            $s < 90 => round($s).' s',
+            $s < 5400 => round($s / 60).' min',
+            $s < 172800 => round($s / 3600).' h',
+            default => round($s / 86400).' days',
+        };
+    }
+
     /** Same hash as pipstream.common.version.code_version(): sorted relative paths + bytes of every .py file. */
     public static function siteCode(): ?string
     {

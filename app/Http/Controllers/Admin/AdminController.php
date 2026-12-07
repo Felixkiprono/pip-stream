@@ -381,6 +381,18 @@ class AdminController extends Controller
         return ['profile' => $profile->fresh()->only(['id', 'name', 'version', 'min_confidence', 'config'])];
     }
 
+    /** The "Test engine" button: each step from finding the engine to parsing a test signal. */
+    public function engineTest(Bus $bus)
+    {
+        $r = null;
+        try {
+            $r = $bus->redis()->client();
+        } catch (Throwable $e) {
+        }
+
+        return \App\Pipstream\EngineHealth::test($r);
+    }
+
     /** Ask the engine how a post would parse, without storing anything. */
     public function parsePreview(Request $req)
     {

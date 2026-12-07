@@ -248,6 +248,7 @@ export function AdminParser() {
       <H>Parser lab</H>
       <p className="mb-4 text-ink-2">Paste a channel post to see exactly how the rule-based parser reads it. Nothing is stored or traded.</p>
       <EngineStatus />
+      <EngineTest />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card className="min-w-0">
           <textarea className="h-48 w-full resize-y rounded-2xl border border-line bg-bg p-3 font-mono text-sm outline-none focus:border-brand" value={text} onChange={(e) => setText(e.target.value)} aria-label="Post text" />
@@ -304,6 +305,66 @@ function EngineStatus() {
       {e.ok && e.same_code !== false ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" />}
       <span className="flex-1">{text} <Link to="/admin/system" className="underline">System</Link></span>
     </div>
+  )
+}
+
+type EngineTestResult = {
+  ok: boolean
+  summary: string
+  steps: { name: string; state: 'ok' | 'warn' | 'fail' | 'skip'; detail: string }[]
+  last_error: { worker: string; code: number; ago: string | null; tail: string[] } | null
+}
+
+/** "Test engine": runs every check now and shows the exact error, or that it works. */
+function EngineTest() {
+  const [res, setRes] = useState<EngineTestResult | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function run() {
+    setBusy(true)
+    setErr('')
+    try {
+      setRes(await post<EngineTestResult>('admin/system/engine-test', {}))
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const icon = (st: string) =>
+    st === 'ok' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-up" /> : st === 'warn' ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-warn" />
+      : st === 'fail' ? <CircleX className="mt-0.5 size-4 shrink-0 text-down" /> : <ChevronRight className="mt-0.5 size-4 shrink-0 text-ink-3" />
+  return (
+    <Card className="mb-6 p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex-1">
+          <div className="font-semibold">Test engine</div>
+          <div className="text-sm text-ink-2">Finds the engine, asks each worker, parses a test signal, and shows the last crash it logged.</div>
+        </div>
+        <Button onClick={run} busy={busy}><Play className="size-4" /> Test engine</Button>
+      </div>
+      {err && <div className="mt-3"><ErrorNote>{err}</ErrorNote></div>}
+      {res && (
+        <div className="mt-4 space-y-3">
+          <div className={clsx('rounded-xl p-3 text-sm font-semibold', res.ok ? 'bg-up-soft text-up' : 'bg-down-soft text-down')}>
+            {res.ok ? '✅ ' : '❌ '}{res.summary}
+          </div>
+          <ul className="space-y-1.5 text-sm">
+            {res.steps.map((st, i) => (
+              <li key={i} className="flex items-start gap-2">{icon(st.state)}<span><b>{st.name}</b> <span className="text-ink-2">{st.detail}</span></span></li>
+            ))}
+          </ul>
+          {res.last_error && (
+            <div>
+              <div className="mb-1 text-sm font-semibold">
+                Last crash: {res.last_error.worker} worker exited with code {res.last_error.code}{res.last_error.ago ? `, ${res.last_error.ago} ago` : ''}
+              </div>
+              <pre className="max-h-72 overflow-auto rounded-xl bg-black/80 p-3 text-xs leading-relaxed text-white">{res.last_error.tail.join('\n') || '(no output)'}</pre>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
   )
 }
 
@@ -794,6 +855,7 @@ export function AdminSystem() {
     <>
       <H right={<Badge tone={fails ? 'down' : warns ? 'warn' : 'up'}>{fails ? `${fails} failing` : warns ? `${warns} to check` : 'all good'}</Badge>}>System</H>
       <p className="mb-4 text-ink-2">What is running and how it is configured. Secrets show only as set or missing, never their values. Refreshes every 5 seconds.</p>
+      <EngineTest />
 
       <h2 className="mb-2 text-lg font-bold">Incidents</h2>
       <Card className="mb-6 p-0">

@@ -174,3 +174,20 @@ async def test_enter_on_now_off_waits_for_the_alert(stack):
     ls = await legs(db, 922)
     assert [None if x["tp"] is None else float(x["tp"]) for x in ls] == [3511.0, 3520.0, None]
     assert {float(x["sl"]) for x in ls} == {3483.0}
+
+
+async def test_alert_identical_to_an_earlier_one_still_completes_the_now_trades(stack):
+    """The channel reposts the same alert numbers after a NOW post: the duplicate guard must not
+    throw away the SL/TP update (it used to skip it as "repeat signal")."""
+    db, r = stack["db"], stack["redis"]
+    await r.set("ps:quote:XAUUSD", "3491.8")
+    await post(r, 950, ALERT)  # copied normally: 3 trades
+    await wait_for(lambda: db.fetchval("select count(*) = 3 from positions where source_message_id=950"), timeout=15)
+    await post(r, 951, "XAUUSD BUY NOW")
+    await wait_for(lambda: db.fetchval("select count(*) = 3 from positions where source_message_id=951"), timeout=15)
+    await post(r, 952, ALERT)  # same numbers as 950, within the duplicate window
+
+    async def completed():
+        return {float(x["sl"]) for x in await legs(db, 951)} == {3483.0}
+    await wait_for(completed, timeout=15)
+    assert await db.fetchval("select count(*) from positions where symbol like 'XAUUSD%'") == 6

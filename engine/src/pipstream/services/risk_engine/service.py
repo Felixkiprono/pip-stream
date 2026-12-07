@@ -35,6 +35,7 @@ Signals in pieces (Gold Hunter style: "XAUUSD BUY NOW", then the full SIGNAL ALE
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import math
 import time
@@ -285,7 +286,10 @@ class RiskEngine:
             if sig.kind == "open" and claim and sig.test is None and sig.source.edit_version == 0:
                 attached = await self._attach_alert(sig, rule)
                 if attached is not None:
-                    await self._claim(sig, rule)
+                    # record it for the guard, but a repeat of an older alert's numbers must not
+                    # cancel this update: it opens nothing, it completes the NOW trades
+                    with contextlib.suppress(Skip):
+                        await self._claim(sig, rule)
                     return attached
             intents = await (self._options(sig, rule) if sig.kind == "options" else self._open(sig, rule))
         if claim:

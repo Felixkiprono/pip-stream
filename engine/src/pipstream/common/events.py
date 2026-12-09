@@ -50,6 +50,7 @@ class TgMessage(BaseModel):
     posted_at: datetime = Field(default_factory=utcnow)
     deleted: bool = False  # the channel deleted this post
     ocr_text: str = ""  # the text read from the post's photo (a signal sent as a picture)
+    ocr_confidence: float | None = None  # how clearly it read, 0..1 (see services/ingestor/ocr.py)
 
 
 # ---------------------------------------------------------------- Signals
@@ -127,6 +128,7 @@ class ParsedSignal(BaseModel):
     parser_profile: str | None = None
     template: str | None = None
     from_photo: bool = False  # read from a picture (OCR), not typed text
+    ocr_confidence: float | None = None
     raw_text: str
     test: SelfTest | None = None
 
@@ -137,6 +139,8 @@ class SignalRejected(BaseModel):
     reason: str
     confidence: float = 0.0
     raw_text: str
+    from_photo: bool = False  # held after reading a picture: raw_text is what was read
+    ocr_confidence: float | None = None
 
 
 # ---------------------------------------------------------------- Trading

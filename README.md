@@ -53,10 +53,18 @@ password `demo`, to see the two-step screen). Never set it in production.
   `PS_RISK_BE_PLUS_PIPS` or `limits.be_plus_pips`), "risk free", "close all"; one post can do two
   (close half and move the rest). Admin → Parser lab → Channel wording adds a channel's own words,
   its pip size, and whether management posts that are not replies are followed.
-- **Photo signals:** a signal posted as a picture (a screenshot or signal card) is read with
-  tesseract OCR on the engine (no AI model, the picture never leaves the server) and parsed like
-  text. A typed caption wins over the picture; a photo signal must show its stop loss and is marked
-  `from_photo` in the signal log. `PS_INGESTOR_OCR=0` turns it off; `pipstream fake-post CHAT "" --photo card.png` tries it locally.
+- **Photo signals:** a signal posted as a picture (a screenshot, a signal card, a chart with SL/TP
+  labels) is read with tesseract OCR on the engine (no AI model, the picture never leaves the
+  server) and parsed like text. A typed caption that is a signal wins over the picture; a caption
+  like "GOLD 🔥" plus levels in the picture is read together. Each picture is read several ways
+  (dark themes inverted, small screenshots enlarged, white labels on coloured chart boxes) and scored
+  for clarity, weighted to the numbers and BUY/SELL/SL/TP; every price must come out the same in a
+  second reading. Only a complete new trade (side, SL and a TP) that reads at least 0.75 clear
+  (`PS_OCR_MIN_CONFIDENCE`, or a profile's `photo_min_confidence`) is copied, marked `from_photo`.
+  Management words and "BUY NOW, levels to follow" in a picture, unclear or incomplete pictures go
+  to **Admin → Review** with the text that was read (reasons start with `photo`). Parser lab takes a
+  picture to try; Channel wording can stop reading a channel's photos. `PS_INGESTOR_OCR=0` turns it
+  off; `pipstream fake-post CHAT "" --photo card.png` tries it locally.
 - **Order retries:** a modify or close that failed because MetaTrader was offline, the network
   dropped or no answer came back is tried again after 5, 15, 45 and 120 s
   (`PS_ROUTER_FOLLOWUP_RETRY_S`). Opens are never re-sent after their 5 s window. The EAs (1.14)

@@ -45,6 +45,13 @@ class Settings(BaseModel):
     ingestor_lease_ttl_ms: int = 15_000
     ingestor_confirm_to_saved: bool = False  # post "PipStream read ..." to the reader's Saved Messages
     ingestor_ocr: bool = True  # read photo signals with tesseract (when it is installed)
+    # A photo signal is copied only when its picture reads at least this clearly (0..1, weighted to
+    # the numbers and BUY/SELL/SL/TP; a profile's photo_min_confidence overrides). Below it the post
+    # waits in Admin -> Review.
+    ocr_min_confidence: float = 0.75
+    ocr_lang: str = "eng"
+    ocr_timeout_s: float = 20.0
+    ocr_concurrency: int = 2  # pictures read at once (tesseract is CPU bound)
     ingestor_fake_telegram: bool = False  # dev only: web logins accept code 12345 (11111 -> 2FA "demo")
 
     # Risk: PS_RISK_CHECKS=false skips the business checks (plan/subscription, live allowed,

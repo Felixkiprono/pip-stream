@@ -15,7 +15,8 @@ from ...common.events import Event, ParsedSignal, SelfTest, SignalRejected, Sign
 from ...common.log import ctx
 from ...common.service import Context, run
 from . import selftest
-from .engine import ParseResult, ParserProfile, SignalParser, SymbolCatalog
+from .engine import ParserProfile, SignalParser, SymbolCatalog
+from .photo import parse_post
 
 
 DELETED_VERSION = 1_000_000  # the signals row of a deletion; one per post, never an edit's number
@@ -91,27 +92,14 @@ class ParserService:
             except Exception:
                 self.c.log.exception("on_result hook failed", extra=ctx(trace_id=ev.trace_id))
 
-    def parse_post(self, msg: TgMessage, source: SignalSource, profile: ParserProfile):
-        """The caption first; when it is not a signal and the post has a photo, the caption with the text
-        read from the photo. A signal read from a photo must carry its stop loss (a misread number must
-        never open a trade without one) and is marked from_photo so the admin review shows it."""
-        res = self.parser.parse(msg.text, channel_id=msg.channel_id, source=source, profile=profile)
-        if res.signal or not msg.ocr_text.strip():
-            return res
-        both = f"{msg.text.strip()}\n{msg.ocr_text.strip()}".strip()
-        pres = self.parser.parse(both, channel_id=msg.channel_id, source=source,
-                                 profile=profile.model_copy(update={"require_sl": True}))
-        if pres.signal is not None:
-            pres.signal.confidence = round(max(pres.signal.confidence - 0.05, 0.0), 3)
-            pres.signal.from_photo = True
-            pres.issues.append("from_photo")
-            if pres.signal.confidence < profile.min_confidence:
-                return ParseResult(rejected=SignalRejected(
-                    channel_id=msg.channel_id, source=source, reason="low_confidence:from_photo",
-                    confidence=pres.signal.confidence, raw_text=both), issues=pres.issues)
-        else:
-            pres.rejected.reason += ":from_photo"
-        return pres
+    def parse_post(self, msg: TgMessage, source: SignalSource, profile: ParserProfile, text: str | None = None):
+        """The post's text, plus what OCR read from its photo if it had one. The photo rules (caption
+        wins; only a complete, clearly read new trade is copied; the rest goes to review) are in photo.py."""
+        settings = getattr(getattr(self, "c", None), "settings", None)
+        return parse_post(self.parser, msg.text if text is None else text, ocr_text=msg.ocr_text,
+                          ocr_confidence=msg.ocr_confidence, channel_id=msg.channel_id, source=source,
+                          profile=profile,
+                          default_min_confidence=settings.ocr_min_confidence if settings else 0.75)
 
     async def _self_test(self, code: str, msg: TgMessage, source: SignalSource, profile: ParserProfile,
                          trace_id: str) -> None:
@@ -133,12 +121,12 @@ class ParserService:
             self.c.log.info("self-test code posted in another channel", extra=log)
             return
         text = selftest.strip_code(msg.text)
-        if not text:
+        if not text and not msg.ocr_text.strip():
             await selftest.update(self.c.redis, p, tid, state="received", arrived=arrived, done=True,
                                   parse={"status": "ping"})
             self.c.log.info("self-test ping received", extra=log)
             return
-        res = self.parser.parse(text, channel_id=msg.channel_id, source=source, profile=profile)
+        res = self.parse_post(msg, source, profile, text)  # a test post may be a picture too
         if res.signal is None:
             await selftest.update(self.c.redis, p, tid, state="received", arrived=arrived, done=True,
                                   parse={"status": "rejected", "reason": res.rejected.reason,

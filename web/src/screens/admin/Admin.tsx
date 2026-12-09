@@ -234,11 +234,24 @@ export function AdminParser() {
   // which channel's wording to parse with (its profile: own words, pip size, non-reply posts)
   const chq = useQuery({ queryKey: ['admin', 'channels'], queryFn: () => api<{ channels: { id: string; title: string }[] }>('admin/channels') })
   const [channel, setChannel] = useState(params.get('channel') ?? '')
+  // a picture to read like a photo post (OCR); the text box is then its caption
+  const [image, setImage] = useState<{ name: string; b64: string; url: string } | null>(null)
+  function pick(f: File | undefined) {
+    setErr('')
+    if (!f) return
+    if (f.size > 5 * 1024 * 1024) return setErr('Pictures up to 5 MB, please.')
+    const r = new FileReader()
+    r.onload = () => {
+      const url = String(r.result)
+      setImage({ name: f.name, b64: url.slice(url.indexOf(',') + 1), url })
+    }
+    r.readAsDataURL(f)
+  }
   async function run() {
     setBusy(true)
     setErr('')
     try {
-      setRes(await post('admin/parse-preview', { text, channel_id: channel || undefined }))
+      setRes(await post('admin/parse-preview', { text, channel_id: channel || undefined, image_b64: image?.b64 }))
     } catch (e) {
       setErr((e as Error).message)
     } finally {
@@ -249,7 +262,7 @@ export function AdminParser() {
   return (
     <>
       <H>Parser lab</H>
-      <p className="mb-4 text-ink-2">Paste a channel post to see exactly how the rule-based parser reads it. Nothing is stored or traded.</p>
+      <p className="mb-4 text-ink-2">Paste a channel post, or add a picture of one, to see exactly how the rule-based parser reads it. Nothing is stored or traded.</p>
       <EngineStatus />
       <EngineTest />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -259,6 +272,21 @@ export function AdminParser() {
             {chq.data?.channels.map((c) => <option key={c.id} value={c.id}>As posted in {c.title}</option>)}
           </select>
           <textarea className="h-48 w-full resize-y rounded-2xl border border-line bg-bg p-3 font-mono text-sm outline-none focus:border-brand" value={text} onChange={(e) => setText(e.target.value)} aria-label="Post text" />
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            <label className="cursor-pointer rounded-xl border border-line bg-surface px-3 py-2 font-semibold">
+              {image ? 'Change picture' : 'Add a picture'}
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
+            </label>
+            {image ? (
+              <>
+                <img src={image.url} alt="" className="h-12 w-12 rounded-lg object-cover" />
+                <span className="min-w-0 truncate text-ink-3">{image.name}: the text above is its caption</span>
+                <button type="button" className="text-down" onClick={() => setImage(null)}>Remove</button>
+              </>
+            ) : (
+              <span className="text-ink-3">Signals posted as photos are read with OCR</span>
+            )}
+          </div>
           <Button className="mt-3" block busy={busy} onClick={run}>
             Parse
           </Button>
@@ -274,6 +302,16 @@ export function AdminParser() {
                 {(res.confidence ?? sig?.confidence) != null && <span className="text-sm text-ink-3">confidence {Number(res.confidence ?? sig?.confidence).toFixed(2)}</span>}
                 {res.reason && <span className="text-sm text-down">{res.reason}</span>}
               </div>
+              {res.ocr && (
+                <div className="mb-3 rounded-2xl bg-surface-2 p-3 text-sm">
+                  <div className="mb-1 flex flex-wrap items-center gap-2">
+                    <b>Read from the picture</b>
+                    <Badge tone={res.ocr.confidence >= 0.75 ? 'up' : 'warn'}>clarity {Number(res.ocr.confidence).toFixed(2)}</Badge>
+                    {res.ocr.issues?.map((i: string) => <span key={i} className="text-warn">{i}</span>)}
+                  </div>
+                  <pre className="whitespace-pre-wrap font-mono text-xs">{res.ocr.text || '(no text found)'}</pre>
+                </div>
+              )}
               {sig && (
                 <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                   {entryRows(sig).map(([k, v]) => (
@@ -393,14 +431,14 @@ function ProfileWording() {
   const q = useQuery({ queryKey: ['admin', 'channels'], queryFn: () => api<{ profiles: Profile[]; channels: { title: string; parser_profile_id: string }[] }>('admin/channels') })
   const [id, setId] = useState('')
   const p = q.data?.profiles.find((x) => x.id === id) ?? q.data?.profiles[0]
-  const [form, setForm] = useState({ trust: false, partial: '', be: '', close: '', pips: '' })
+  const [form, setForm] = useState({ trust: false, photos: true, partial: '', be: '', close: '', pips: '' })
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!p) return
     const c = p.config ?? {}
     setForm({
-      trust: !!c.followups_without_reply, partial: lines(c.partial_words), be: lines(c.breakeven_words), close: lines(c.close_words),
+      trust: !!c.followups_without_reply, photos: c.read_photos !== false, partial: lines(c.partial_words), be: lines(c.breakeven_words), close: lines(c.close_words),
       pips: Object.entries(c.pip_sizes ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'),
     })
     setMsg(null)
@@ -419,7 +457,7 @@ function ProfileWording() {
         pip_sizes[k.toUpperCase()] = Number(v)
       }
       await put(`admin/parser-profiles/${p!.id}`, {
-        followups_without_reply: form.trust, partial_words: toList(form.partial), breakeven_words: toList(form.be),
+        followups_without_reply: form.trust, read_photos: form.photos, partial_words: toList(form.partial), breakeven_words: toList(form.be),
         close_words: toList(form.close), pip_sizes,
       })
       qc.invalidateQueries({ queryKey: ['admin', 'channels'] })
@@ -457,6 +495,13 @@ function ProfileWording() {
         </span>
         <Toggle on={form.trust} onChange={(v) => setForm({ ...form, trust: v })} label="Follow management posts that aren't replies" />
       </div>
+      <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 p-3">
+        <span>
+          <span className="block font-semibold">Read signals posted as photos</span>
+          <span className="block text-sm text-ink-3">Screenshots and charts with the levels written on them. Only a complete new trade (side, SL and a TP) that reads clearly is copied; anything else waits in Review.</span>
+        </span>
+        <Toggle on={form.photos} onChange={(v) => setForm({ ...form, photos: v })} label="Read signals posted as photos" />
+      </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {area('Close half', 'One phrase per line', 'partial', 'pay yourself\nbank some')}
         {area('Stop loss to entry', 'One phrase per line', 'be', 'protect the trade')}
@@ -478,13 +523,14 @@ export function AdminReview() {
   return (
     <>
       <H>Review queue</H>
-      <p className="mb-4 text-ink-2">Posts the parser could not read. Open one in the lab to see why, then tune that channel's parser profile.</p>
+      <p className="mb-4 text-ink-2">Posts the parser could not read, and photo signals held because the picture was unclear or incomplete (the text shown is what was read from it). Open one in the lab to see why, then tune that channel's parser profile.</p>
       <div className="space-y-2">
         {q.data.rejected.map((s) => (
           <Card key={s.id}>
             <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
               <b>{s.channel}</b>
               <Badge tone="down">{s.reason}</Badge>
+              {s.photo && <Badge tone="warn">photo{s.ocr_confidence != null ? ` · clarity ${Number(s.ocr_confidence).toFixed(2)}` : ''}</Badge>}
               <span className="text-ink-3">{ago(s.at)}</span>
             </div>
             <pre className="mb-3 rounded-2xl bg-surface-2 p-3 text-sm whitespace-pre-wrap">{s.text}</pre>

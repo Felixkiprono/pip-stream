@@ -81,6 +81,8 @@ class ParserProfile(BaseModel):
     buy_words: list[str] = Field(default_factory=lambda: ["BUY", "LONG"])
     sell_words: list[str] = Field(default_factory=lambda: ["SELL", "SHORT"])
     followups_without_reply: bool = False  # trust "move SL to BE" posted without a reply
+    read_photos: bool = True  # read signals posted as pictures (OCR)
+    photo_min_confidence: float | None = None  # how clearly a picture must read; None = PS_OCR_MIN_CONFIDENCE
     max_text_len: int = 600
     # the channel's own words, on top of the built-in ones (matched as whole words, any case)
     partial_words: list[str] = Field(default_factory=list)    # close half ("bank some", "pay yourself")

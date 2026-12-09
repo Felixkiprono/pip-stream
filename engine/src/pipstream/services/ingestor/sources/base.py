@@ -22,6 +22,15 @@ class RawPost:
     fetch_photo: Callable[[], Awaitable[bytes | None]] | None = field(default=None, repr=False)
 
 
+def photo_from_bytes(data: bytes) -> tuple[str, Callable[[], Awaitable[bytes | None]]]:
+    """(photo_key, fetch_photo) for a picture already in memory (replay files, tests)."""
+    import hashlib
+
+    async def fetch() -> bytes | None:
+        return data
+    return hashlib.sha256(data).hexdigest()[:16], fetch
+
+
 OnPost = Callable[[str, RawPost], Awaitable[None]]  # (telegram_account_id, post)
 
 

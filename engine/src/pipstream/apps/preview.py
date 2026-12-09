@@ -16,10 +16,11 @@ from ..services.parser.engine import ParserProfile
 
 
 class PreviewIn(BaseModel):
-    text: str
+    text: str = ""
     channel_id: str | None = None
     reply_to_id: int | None = None
     profile: dict | None = None  # unsaved profile config to try
+    image_b64: str | None = None  # a picture to read as the post (OCR), with text as its caption
 
 
 def build_app(par, c: Context | None = None) -> FastAPI:
@@ -53,11 +54,36 @@ def build_app(par, c: Context | None = None) -> FastAPI:
             profile = ParserProfile.model_validate(body.profile)
         else:
             profile = par.profiles.get(body.channel_id or "", ParserProfile())
-        res = par.parser.parse(body.text, channel_id=body.channel_id or "preview",
-                               source=SignalSource(message_id=0, reply_to_id=body.reply_to_id), profile=profile)
+        ocr_out = None
+        if body.image_b64:
+            import base64
+
+            from fastapi import HTTPException
+
+            from ..services.ingestor import ocr
+            if not ocr.available():
+                raise HTTPException(503, "Photo reading is not installed on the engine (tesseract-ocr).")
+            try:
+                data = base64.b64decode(body.image_b64, validate=True)
+                if len(data) > 8 * 1024 * 1024:
+                    raise ValueError("over 8 MB")
+                s = c.settings
+                ocr_out = await ocr.read_image_async(data, lang=s.ocr_lang, timeout=s.ocr_timeout_s,
+                                                     concurrency=s.ocr_concurrency)
+            except HTTPException:
+                raise
+            except Exception as e:
+                raise HTTPException(422, f"That picture could not be read: {str(e)[:150]}")
+        from ..services.parser.photo import parse_post
+        res = parse_post(par.parser, body.text, ocr_text=ocr_out.text if ocr_out else None,
+                         ocr_confidence=ocr_out.confidence if ocr_out else None,
+                         channel_id=body.channel_id or "preview",
+                         source=SignalSource(message_id=0, reply_to_id=body.reply_to_id), profile=profile,
+                         default_min_confidence=c.settings.ocr_min_confidence)
+        extra = {"ocr": ocr_out.as_dict()} if ocr_out else {}
         if res.signal:
-            return {"status": "parsed", "signal": res.signal.model_dump(mode="json", by_alias=True)}
-        return {"status": "rejected", "reason": res.rejected.reason, "confidence": res.rejected.confidence}
+            return {"status": "parsed", "signal": res.signal.model_dump(mode="json", by_alias=True), **extra}
+        return {"status": "rejected", "reason": res.rejected.reason, "confidence": res.rejected.confidence, **extra}
 
     return app
 

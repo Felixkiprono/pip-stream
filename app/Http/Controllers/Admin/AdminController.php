@@ -361,6 +361,8 @@ class AdminController extends Controller
     {
         $d = $req->validate([
             'followups_without_reply' => ['sometimes', 'boolean'],
+            'read_photos' => ['sometimes', 'boolean'],
+            'photo_min_confidence' => ['sometimes', 'nullable', 'numeric', 'between:0.3,1'],
             'partial_words' => ['sometimes', 'array', 'max:40'], 'partial_words.*' => ['nullable', 'string', 'max:60'],
             'breakeven_words' => ['sometimes', 'array', 'max:40'], 'breakeven_words.*' => ['nullable', 'string', 'max:60'],
             'close_words' => ['sometimes', 'array', 'max:40'], 'close_words.*' => ['nullable', 'string', 'max:60'],
@@ -456,13 +458,22 @@ class AdminController extends Controller
     /** Ask the engine how a post would parse, without storing anything. */
     public function parsePreview(Request $req)
     {
-        $d = $req->validate(['text' => ['required', 'string', 'max:4000'], 'channel_id' => ['nullable', 'string'],
-            'reply_to_id' => ['nullable', 'integer']]);
+        $d = $req->validate(['text' => ['required_without:image_b64', 'nullable', 'string', 'max:4000'], 'channel_id' => ['nullable', 'string'],
+            'reply_to_id' => ['nullable', 'integer'],
+            // a picture to read like a photo post (base64, at most ~5 MB): the text is its caption
+            'image_b64' => ['nullable', 'string', 'max:7000000']]);
+        $d['text'] ??= '';
         try {
-            return Http::timeout(5)->post(rtrim(config('pipstream.engine_url'), '/').'/parse-preview', $d)->throw()->json();
+            $res = Http::timeout(empty($d['image_b64']) ? 5 : 30)->post(rtrim(config('pipstream.engine_url'), '/').'/parse-preview', $d);
         } catch (Throwable $e) {
             abort(503, 'The engine is not reachable right now.');
         }
+        if (in_array($res->status(), [422, 503], true) && ! empty($d['image_b64'])) {
+            abort($res->status(), (string) ($res->json('detail') ?? 'That picture could not be read.'));
+        }
+        abort_unless($res->successful(), 503, 'The engine is not reachable right now.');
+
+        return $res->json();
     }
 
     public function review()
@@ -473,7 +484,10 @@ class AdminController extends Controller
             ->get(['id', 'channel_id', 'message_id', 'reason', 'confidence', 'payload', 'created_at'])
             ->map(fn ($s) => ['id' => $s->id, 'channel_id' => $s->channel_id, 'channel' => $titles[$s->channel_id] ?? null,
                 'message_id' => $s->message_id, 'reason' => $s->reason, 'confidence' => $s->confidence,
-                'text' => json_decode($s->payload, true)['raw_text'] ?? '', 'at' => $s->created_at])];
+                'text' => json_decode($s->payload, true)['raw_text'] ?? '', 'at' => $s->created_at,
+                // read from a picture (OCR): how clearly it read, 0..1
+                'photo' => (bool) (json_decode($s->payload, true)['from_photo'] ?? false),
+                'ocr_confidence' => json_decode($s->payload, true)['ocr_confidence'] ?? null])];
     }
 
     public function users(Request $req)

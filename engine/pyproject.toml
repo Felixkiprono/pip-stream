@@ -23,7 +23,8 @@ dependencies = [
 [project.optional-dependencies]
 telegram = ["telethon>=1.36", "segno>=1.6"]
 mt5 = ["rpyc>=6,<7"]
-dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+ocr = ["pillow>=10"]  # photo signals; also needs the tesseract-ocr system package
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "pillow>=10"]
 
 [project.scripts]
 pipstream = "pipstream.cli:main"

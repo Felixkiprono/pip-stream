@@ -243,3 +243,31 @@ def test_close_profit_positions(text, prof, every):
     sig = parse(text, profile=ParserProfile(followups_without_reply=True)).signal
     assert (sig.kind, sig.profit_only, sig.all_signals) == ("close", prof, every)
     assert parse(text, reply=5).signal.all_signals is False  # a reply closes only that signal
+
+
+# ----- trader corpus (Dec 2026): formats a signal provider posts that the parser used to miss
+@pytest.mark.parametrize("text,symbol,side,etype,price,sl,tps", [
+    ("XAUUSD 2650 BUY\nSL 2640\nTP 2665", "XAUUSD", "buy", "market", 2650, 2640, [2665]),
+    ("SELL GOLD CMP 2661\nSL 2668\nTP 2655, 2650, 2640", "XAUUSD", "sell", "market", 2661, 2668, [2655, 2650, 2640]),
+    ("SELL GOLD NOW 2660\nSL 2667\nTP 2650", "XAUUSD", "sell", "market", 2660, 2667, [2650]),
+    ("BUY GOLD LIMIT 2640\nSL 2632\nTP 2650", "XAUUSD", "buy", "limit", 2640, 2632, [2650]),
+    ("Buy gold around 2650\nSL 2643\nTP 2660", "XAUUSD", "buy", "market", 2650, 2643, [2660]),
+    ("USOIL SELL 71.20 SL 71.90 TP 70.50 TP 69.80", "USOIL", "sell", "market", 71.2, 71.9, [70.5, 69.8]),
+    ("GER40 SELL 19850 SL 19920 TP 19750", "GER40", "sell", "market", 19850, 19920, [19750]),
+    ("EURAUD BUY 1.6450 SL 1.6400 TP 1.6550", "EURAUD", "buy", "market", 1.645, 1.64, [1.655]),
+])
+def test_trader_corpus_opens(text, symbol, side, etype, price, sl, tps):
+    s = parse(text).signal
+    assert s and (s.symbol, s.side, s.entry.type) == (symbol, side, etype)
+    assert s.entry.price == pytest.approx(price) and s.sl == pytest.approx(sl) and s.tps == pytest.approx(tps)
+
+
+def test_change_numbered_tp():
+    assert parse("Change TP3 to 2680", reply=9).signal.new_tp == 2680
+    assert parse("Set TP 2680", reply=9).signal.new_tp == 2680
+
+
+def test_followup_naming_the_market_needs_no_reply():
+    s = parse("Close all gold trades now").signal
+    assert s and s.kind == "close" and s.symbol == "XAUUSD"
+    assert parse("Move SL to breakeven guys").signal is None  # which trade? still needs a reply or the flag

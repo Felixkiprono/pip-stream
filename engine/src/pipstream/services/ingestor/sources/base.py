@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
@@ -16,6 +16,10 @@ class RawPost:
     has_media: bool
     posted_at: datetime
     is_delete: bool = False  # the channel deleted this post (text is empty)
+    # a photo on the post: an id that changes when the picture does, and how to download it (only called
+    # for channels this reader copies, so untracked chats are never downloaded)
+    photo_key: str = ""
+    fetch_photo: Callable[[], Awaitable[bytes | None]] | None = field(default=None, repr=False)
 
 
 OnPost = Callable[[str, RawPost], Awaitable[None]]  # (telegram_account_id, post)

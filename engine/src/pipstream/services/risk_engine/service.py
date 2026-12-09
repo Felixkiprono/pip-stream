@@ -640,6 +640,12 @@ class RiskEngine:
         if sig.move_sl_to_entry:
             q = await self.c.redis.get(f"{self.p}:quote:{positions[0]['symbol']}")
             quote = float(q) if q else None
+        if sig.kind == "modify" and sig.new_tp_index and sig.new_sl is None and not sig.move_sl_to_entry:
+            # "Change TP3 to 2680": the TP3 trade only (a single-trade copy has just the one TP to change)
+            leg = [p for p in positions if (p["tp_index"] or 1) == sig.new_tp_index] if len(positions) > 1 else positions
+            if not leg:
+                raise Skip("no_open_positions", f"TP{sig.new_tp_index}'s trade is not open any more")
+            return [self._ticket_intent(sig, rule, p, "modify", tp=sig.new_tp) for p in leg]
         if sig.kind == "modify":
             out = [i for p in positions if (i := self._move_sl(sig, rule, p, quote))]
             if not out:

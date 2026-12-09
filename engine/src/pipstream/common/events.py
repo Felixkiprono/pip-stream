@@ -49,6 +49,7 @@ class TgMessage(BaseModel):
     has_media: bool = False
     posted_at: datetime = Field(default_factory=utcnow)
     deleted: bool = False  # the channel deleted this post
+    ocr_text: str = ""  # the text read from the post's photo (a signal sent as a picture)
 
 
 # ---------------------------------------------------------------- Signals
@@ -109,6 +110,7 @@ class ParsedSignal(BaseModel):
     move_sl_to_entry: bool = False
     new_sl: float | None = None
     new_tp: float | None = None
+    new_tp_index: int | None = None  # "Change TP3 to 2680": only the trade for TP3 (1-based)
     close_fraction: float | None = None  # 1.0 = close all
     lots: float | None = None  # "USE 0.05": the lot size the channel asks for
     positions: int | None = None  # "Sell gold now 5 positions": open this many trades
@@ -124,6 +126,7 @@ class ParsedSignal(BaseModel):
     confidence: float
     parser_profile: str | None = None
     template: str | None = None
+    from_photo: bool = False  # read from a picture (OCR), not typed text
     raw_text: str
     test: SelfTest | None = None
 

@@ -195,8 +195,19 @@ class ChannelTest
 
     public static function reason(string $r): string
     {
+        // a signal sent as a picture: its text was read from the photo
+        if (str_ends_with($r, ':from_photo')) {
+            $base = substr($r, 0, -strlen(':from_photo'));
+
+            return match ($base) {
+                'missing_sl', 'low_confidence' => 'it was read from a photo, and photo signals need a clear stop-loss',
+                default => self::reason($base).' (read from the photo)',
+            };
+        }
+
         return match ($r) {
-            'empty', 'media_only' => 'the post had no text',
+            'empty' => 'the post had no text',
+            'media_only' => 'the post was only a picture with no text we could read',
             'ignored_pattern' => 'it matches this channel\'s ignore list (promos, adverts)',
             'info_update', 'noise_prefilter' => 'there is no buy/sell with a price in it',
             'no_symbol' => 'no instrument we know (like XAUUSD or EURUSD)',

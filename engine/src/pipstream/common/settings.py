@@ -44,6 +44,7 @@ class Settings(BaseModel):
     ingestor_shards: int = 1
     ingestor_lease_ttl_ms: int = 15_000
     ingestor_confirm_to_saved: bool = False  # post "PipStream read ..." to the reader's Saved Messages
+    ingestor_ocr: bool = True  # read photo signals with tesseract (when it is installed)
     ingestor_fake_telegram: bool = False  # dev only: web logins accept code 12345 (11111 -> 2FA "demo")
 
     # Risk: PS_RISK_CHECKS=false skips the business checks (plan/subscription, live allowed,

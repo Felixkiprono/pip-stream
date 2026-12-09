@@ -142,7 +142,8 @@ _FOLLOW_BE = re.compile(r"\b(?:MOVE|SET|PUT|SHIFT)?\s*(?:SL|S/L|STOP\s*LOSS|STOP
 _BE_PLUS = re.compile(r"\b(?:BE|B/E|BREAK\s*EVEN|BREAKEVEN|ENTRY)\s*\+")
 _FOLLOW_NEW_SL = re.compile(rf"\b(?:(?:MOVE|SET|NEW|ADJUST|CHANGE|TRAIL)\s*(?:SL|S/L|STOP\s*LOSS)\s*(?:TO|AT|@|:)?"
                             rf"|(?:SL|S/L|STOP\s*LOSS)\s+(?:NOW\s+)?(?:TO|@))\s*({NUM})")
-_FOLLOW_NEW_TP = re.compile(rf"\b(?:NEW|MOVE|SET|ADJUST|CHANGE)\s*(?:TP|T/P|TAKE\s*PROFIT)\s*(?:TO|AT|@|:)?\s*({NUM})")
+# "Change TP3 to 2680": the 3 is the target's index, not the price
+_FOLLOW_NEW_TP = re.compile(rf"\b(?:NEW|MOVE|SET|ADJUST|CHANGE)\s*(?:TP|T/P|TAKE\s*PROFIT)\s*([1-6](?![\d.]))?\s*(?:TO|AT|@|:)?\s*({NUM})")
 _FOLLOW_PARTIAL = re.compile(rf"\b(?:CLOSE|TAKE|SECURE|LOCK(?:\s*IN)?|BOOK|BANK)\s*(?:(HALF|PARTIALS?)|({NUM})\s*%)")
 # an instruction to close, not the word in passing ("the trades close at TP2"): close/exit followed
 # by what to close or "now", or a line that starts with it
@@ -416,19 +417,25 @@ class SignalParser:
             return EntrySpec(type="market", price=a)
         words = profile.buy_words if side == "buy" else profile.sell_words
         alt = "|".join(re.escape(w.upper()) for w in words)
-        m = re.search(rf"(?<![A-Z])(?:{alt})(?![A-Z])\s*(LIMIT|STOP|NOW|MARKET|CE|CMP)?\s*"
-                      rf"(?:[A-Z0-9_]+\s+)?(?:@|AT|FROM|:)?\s*({NUM})(?:\s*(?:-|/|~|TO)\s*({NUM}))?", norm)
+        kinds = r"LIMIT|STOP|NOW|MARKET|CE|CMP"
+        # "BUY LIMIT GOLD 2640", "SELL GOLD CMP 2661", "SELL GOLD NOW 2660", "Buy gold around 2650"
+        m = re.search(rf"(?<![A-Z])(?:{alt})(?![A-Z])\s*({kinds})?\s*(?:[A-Z][A-Z0-9_]*\s+)?({kinds})?\s*"
+                      rf"(?:@|AT|FROM|:|AROUND|NEAR|ABOUT|ZONE)?\s*[:@]?\s*({NUM})(?:\s*(?:-|/|~|TO)\s*({NUM}))?", norm)
         # avoid picking the SL/TP number when the price is missing ("BUY GOLD SL 2340")
         if m:
-            between = norm[m.start():m.start(2)]
+            between = norm[m.start():m.start(3)]
             if re.search(r"\b(SL|TP|STOP\s*LOSS|TAKE)\b", between):
                 m = None
         if not m:
+            # "XAUUSD 2650 BUY": the price written before the direction
+            pm = re.search(rf"(?<![\w.])({NUM})\s+(?:{alt})(?![A-Z])", norm)
+            if pm and not re.search(r"\b(SL|TP|STOP|LOSS|PROFIT|TARGETS?|PIPS?)\W*$", norm[max(0, pm.start() - 14):pm.start()]):
+                return EntrySpec(type="market", price=float(pm.group(1)))
             return EntrySpec(type="market")
-        kind = (m.group(1) or "").strip()
-        a = float(m.group(2))
-        if m.group(3):
-            return EntrySpec(type="range", **{"from": a, "to": _expand_shorthand(a, m.group(3))})
+        kind = (m.group(1) or m.group(2) or "").strip()
+        a = float(m.group(3))
+        if m.group(4):
+            return EntrySpec(type="range", **{"from": a, "to": _expand_shorthand(a, m.group(4))})
         if kind in ("LIMIT", "STOP"):
             return EntrySpec(type=kind.lower(), price=a)
         return EntrySpec(type="market", price=a)
@@ -470,7 +477,10 @@ class SignalParser:
     def _extract_followup(self, norm, text, channel_id, source, profile, symbols, fw=None):
         fw = fw or self._followup_words(norm, profile)
         issues: list[str] = []
-        conf = 0.95 if source.reply_to_id else (0.85 if profile.followups_without_reply else 0.6)
+        # not a reply: trusted when the channel is set so, or the post names the market ("close all gold
+        # trades now" goes to the latest gold signal); a bare "close all" or "move SL to BE" is not
+        named = bool(symbols)
+        conf = 0.95 if source.reply_to_id else (0.85 if profile.followups_without_reply or named else 0.6)
         if not source.reply_to_id:
             issues.append("no_reply_anchor")
         kw = dict(channel_id=channel_id, source=source, symbol=symbols[0] if symbols else None,
@@ -490,7 +500,9 @@ class SignalParser:
         m_sl, m_tp = _FOLLOW_NEW_SL.search(norm), _FOLLOW_NEW_TP.search(norm)
         if m_sl or m_tp:
             return ParsedSignal(kind="modify", new_sl=float(m_sl.group(1)) if m_sl else None,
-                                new_tp=float(m_tp.group(1)) if m_tp else None, confidence=conf, **kw), issues
+                                new_tp=float(m_tp.group(2)) if m_tp else None,
+                                new_tp_index=int(m_tp.group(1)) if m_tp and m_tp.group(1) else None,
+                                confidence=conf, **kw), issues
         if fw["close"]:
             prof = bool(_PROFIT_ONLY.search(norm))
             return ParsedSignal(kind="close", close_fraction=1.0, profit_only=prof,

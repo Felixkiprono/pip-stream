@@ -132,6 +132,8 @@ class FakeTelegramSource:
 
     async def start(self, on_post) -> None:
         import asyncio
+        import base64
+        import hashlib
         import json
         import logging
         from datetime import datetime, timezone
@@ -150,10 +152,16 @@ class FakeTelegramSource:
                         await asyncio.sleep(0.3)
                         continue
                     d = json.loads(raw)
+                    photo = base64.b64decode(d["photo_b64"]) if d.get("photo_b64") else None
+
+                    async def fetch(p=photo):
+                        return p
                     await on_post(self.account_id, RawPost(
                         tg_chat_id=int(d["tg_chat_id"]), message_id=int(d["message_id"]), text=d.get("text", ""),
-                        reply_to_id=d.get("reply_to_id"), is_edit=bool(d.get("edit")), has_media=False,
-                        posted_at=datetime.now(timezone.utc)))
+                        reply_to_id=d.get("reply_to_id"), is_edit=bool(d.get("edit")), has_media=photo is not None,
+                        posted_at=datetime.now(timezone.utc),
+                        photo_key=hashlib.sha256(photo).hexdigest()[:16] if photo else "",
+                        fetch_photo=fetch if photo else None))
                 except asyncio.CancelledError:
                     raise
                 except Exception:

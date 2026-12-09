@@ -9,6 +9,7 @@
   pipstream dev-schema                 apply database/schema/pipstream.sql to an EMPTY dev database
   pipstream dev-seed [FILE]            load config/pipstream.yaml (dev / replay demos only)
   pipstream fake-post CHAT_ID TEXT     stand-in Telegram (PS_INGESTOR_FAKE_TELEGRAM): post TEXT in a channel
+                                       (--photo FILE posts a picture, TEXT its caption)
   pipstream fake-saved                 stand-in Telegram: print the Saved Messages notes intake wrote
 
 In production the schema is applied by Laravel (`php artisan migrate`) and configuration is
@@ -48,7 +49,7 @@ async def _seed(s: Settings, path: str) -> None:
 
 
 async def _fake_post(s: Settings, chat_id: int, text: str, message_id: int | None, edit: bool,
-                     reply_to: int | None) -> None:
+                     reply_to: int | None, photo: str | None = None) -> None:
     import json
     import time
 
@@ -64,7 +65,12 @@ async def _fake_post(s: Settings, chat_id: int, text: str, message_id: int | Non
         raise SystemExit("no linked Telegram account: connect one in the web app first (code 12345)")
     mid = message_id or int(time.time() * 1000) % 2_000_000_000
     r = Redis.from_url(s.redis_url, decode_responses=True)
-    body = json.dumps({"tg_chat_id": chat_id, "message_id": mid, "text": text, "edit": edit, "reply_to_id": reply_to})
+    d = {"tg_chat_id": chat_id, "message_id": mid, "text": text, "edit": edit, "reply_to_id": reply_to}
+    if photo:
+        import base64
+        from pathlib import Path
+        d["photo_b64"] = base64.b64encode(Path(photo).read_bytes()).decode()
+    body = json.dumps(d)
     for acc in accounts:
         await r.rpush(f"{inbox_key(s.stream_prefix)}:{acc}", body)
     await r.aclose()
@@ -125,6 +131,7 @@ def main(argv: list[str] | None = None) -> None:
     fp.add_argument("--message-id", type=int)
     fp.add_argument("--edit", action="store_true", help="edit of --message-id")
     fp.add_argument("--reply-to", type=int)
+    fp.add_argument("--photo", help="image file to post (read with OCR)")
     sub.add_parser("fake-saved")
     a = ap.parse_args(argv)
     s = Settings.from_env()
@@ -151,7 +158,7 @@ def main(argv: list[str] | None = None) -> None:
     elif a.cmd == "dev-schema":
         asyncio.run(_schema(s))
     elif a.cmd == "fake-post":
-        asyncio.run(_fake_post(s, a.chat_id, a.text, a.message_id, a.edit, a.reply_to))
+        asyncio.run(_fake_post(s, a.chat_id, a.text, a.message_id, a.edit, a.reply_to, a.photo))
     elif a.cmd == "fake-saved":
         asyncio.run(_fake_saved(s))
     elif a.cmd == "dev-seed":

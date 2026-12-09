@@ -158,7 +158,7 @@ class IngestorService:
             return
         version = 0
         tkey = f"{self.p}:editver:{post.tg_chat_id}:{post.message_id}:text"
-        digest = hashlib.sha256(" ".join(post.text.split()).encode()).hexdigest()[:24]
+        digest = hashlib.sha256((" ".join(post.text.split()) + "|" + post.photo_key).encode()).hexdigest()[:24]
         if post.is_edit:
             if await self.c.redis.get(tkey) == digest:
                 return  # nothing in the text changed: not a new version of the signal
@@ -169,13 +169,33 @@ class IngestorService:
         if not await self.c.redis.set(dkey, "1", nx=True, ex=DEDUPE_TTL_S):
             return
         await self.c.redis.set(tkey, digest, ex=7 * 24 * 3600)
+        ocr_text = await self._read_photo(post, channel_id)
         msg = TgMessage(telegram_account_id=account_id, channel_id=channel_id, tg_chat_id=post.tg_chat_id,
                         message_id=post.message_id, reply_to_id=post.reply_to_id, edit_version=version,
-                        text=post.text, has_media=post.has_media, posted_at=post.posted_at)
+                        text=post.text, has_media=post.has_media, posted_at=post.posted_at,
+                        ocr_text=ocr_text)
         topic = Topic.TG_MESSAGE_EDITED if post.is_edit else Topic.TG_MESSAGE_NEW
         ev = await self.c.bus.publish(topic, msg, trace_id=new_id("tr"))
         self.c.log.info("post ingested", extra=ctx(trace_id=ev.trace_id, channel_id=channel_id,
                                                    message_id=post.message_id, edit=version))
+
+    async def _read_photo(self, post: RawPost, channel_id: str) -> str:
+        """A signal sent as a picture: its text, read on this machine. "" when there is none."""
+        if not (post.fetch_photo and self.c.settings.ingestor_ocr):
+            return ""
+        from . import ocr
+        if not ocr.available():
+            if not getattr(self, "_warned_ocr", False):
+                self.c.log.warning("tesseract is not installed; photo signals are not read")
+                self._warned_ocr = True
+            return ""
+        try:
+            text = await ocr.read_text(await post.fetch_photo())
+        except Exception:
+            self.c.log.exception("photo download failed", extra=ctx(channel_id=channel_id, message_id=post.message_id))
+            return ""
+        self.c.log.info("photo read", extra=ctx(channel_id=channel_id, message_id=post.message_id, chars=len(text)))
+        return text
 
 
 async def main(c: Context) -> None:

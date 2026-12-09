@@ -15,11 +15,33 @@ symbols:
   USDJPY: {kind: fx, pip: 0.01, point: 0.001, contract_size: 100000, aliases: [UJ, GOPHER]}
   EURJPY: {kind: fx, pip: 0.01, point: 0.001, contract_size: 100000, aliases: [EJ]}
   GBPJPY: {kind: fx, pip: 0.01, point: 0.001, contract_size: 100000, aliases: [GJ, GEPPY]}
+  AUDJPY: {kind: fx, pip: 0.01, point: 0.001, contract_size: 100000, aliases: [AJ]}
+  CADJPY: {kind: fx, pip: 0.01, point: 0.001, contract_size: 100000, aliases: []}
+  CHFJPY: {kind: fx, pip: 0.01, point: 0.001, contract_size: 100000, aliases: []}
+  NZDJPY: {kind: fx, pip: 0.01, point: 0.001, contract_size: 100000, aliases: []}
+  EURAUD: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
+  EURCAD: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
+  EURCHF: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
+  EURNZD: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
+  GBPAUD: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
+  GBPCAD: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
+  GBPCHF: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
+  GBPNZD: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
+  AUDCAD: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
+  AUDNZD: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
+  AUDCHF: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
+  CADCHF: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
+  NZDCAD: {kind: fx, pip: 0.0001, point: 0.00001, contract_size: 100000, aliases: []}
   XAUUSD: {kind: metal, pip: 0.1, point: 0.01, contract_size: 100, aliases: [GOLD, XAU]}
   XAGUSD: {kind: metal, pip: 0.01, point: 0.001, contract_size: 5000, aliases: [SILVER, XAG]}
   US30:   {kind: index, pip: 1.0, point: 0.1, contract_size: 1, aliases: [DOW, DJ30, DJI, WALLSTREET]}
   NAS100: {kind: index, pip: 1.0, point: 0.1, contract_size: 1, aliases: [NASDAQ, US100, USTEC, NAS]}
   SPX500: {kind: index, pip: 1.0, point: 0.1, contract_size: 1, aliases: [US500, SP500, SPX]}
+  GER40:  {kind: index, pip: 1.0, point: 0.1, contract_size: 1, aliases: [DAX, DAX40, DE40, GER30, DE30]}
+  UK100:  {kind: index, pip: 1.0, point: 0.1, contract_size: 1, aliases: [FTSE, FTSE100]}
+  JP225:  {kind: index, pip: 1.0, point: 0.1, contract_size: 1, aliases: [JPN225, NIKKEI, NI225]}
+  USOIL:  {kind: commodity, pip: 0.01, point: 0.001, contract_size: 1000, aliases: [WTI, XTIUSD, CRUDE, CRUDE OIL, OIL, USOUSD]}
+  UKOIL:  {kind: commodity, pip: 0.01, point: 0.001, contract_size: 1000, aliases: [BRENT, XBRUSD]}
   BTCUSD: {kind: crypto, pip: 1.0, point: 0.01, contract_size: 1, aliases: [BTC, BITCOIN, BTCUSDT]}
   ETHUSD: {kind: crypto, pip: 0.1, point: 0.01, contract_size: 1, aliases: [ETH, ETHEREUM, ETHUSDT]}
   # Deriv synthetic indices (Deriv API symbols). On Deriv MT5 the broker names differ

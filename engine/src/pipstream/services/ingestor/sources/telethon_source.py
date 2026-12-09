@@ -43,10 +43,19 @@ class TelethonSource:
             if not event.is_channel and not event.is_group:
                 return
             reply_to = m.reply_to.reply_to_msg_id if m.reply_to else None
+            photo_key, fetch = "", None
+            # a photo, or a picture sent as a file (uncompressed screenshot)
+            is_image = m.photo is not None or (m.document is not None and (m.file and (m.file.mime_type or "")
+                                                                            .startswith("image/")))
+            if is_image and (m.file is None or (m.file.size or 0) <= 8 * 1024 * 1024):
+                photo_key = str(m.photo.id if m.photo is not None else m.document.id)
+
+                async def fetch(msg=m):
+                    return await client.download_media(msg, file=bytes)
             await on_post(self.account_id, RawPost(
                 tg_chat_id=event.chat_id, message_id=m.id, text=m.message or "",
                 reply_to_id=reply_to, is_edit=is_edit, has_media=m.media is not None,
-                posted_at=m.date))
+                posted_at=m.date, photo_key=photo_key, fetch_photo=fetch))
 
         async def _deleted(event):
             if not event.chat_id:  # Telegram only says where for channels and supergroups

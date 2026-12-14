@@ -57,6 +57,13 @@ class EventHandler
 
             return;
         }
+        if ($p['action'] === 'open' && ! empty($p['error'])) {
+            // opened, but MetaTrader refused its stop loss / take profit: the trade is unprotected
+            $u->notify(new TradeAlert('stops_missing', ($side === 'SELL' ? 'Sold ' : 'Bought ').self::n($p['volume']).' '.$sym.' with NO stop loss'.$practice,
+                '@ '.self::n($p['price']).' · '.$p['error'].'. Set the SL in MetaTrader or close the trade. · '.$ch, $p + ['trace_id' => $trace]));
+
+            return;
+        }
         [$kind, $title] = match ($p['action']) {
             'open' => ['trade_opened', ($side === 'SELL' ? 'Sold ' : 'Bought ').self::n($p['volume']).' '.$sym.$practice],
             'modify' => ['trade_modified', "Updated {$sym} #{$p['ticket']}{$practice}"],

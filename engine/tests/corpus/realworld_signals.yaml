@@ -1,0 +1,318 @@
+# Real-world signal formats, redacted. Collected Dec 2026 from public posts: X (Twitter) trade calls,
+# public Telegram channel previews (t.me/s/...), TradingView ideas, forum threads and copier vendors'
+# "supported formats" pages. Channel names, handles, links and promo text are removed; prices are
+# rescaled to Dec 2026 levels (gold ~4300) so a case can be replayed on a demo account.
+#
+# Each case: text (the post), reply (true = posted as a reply to the signal), and expect:
+#   open:     symbol side entry (market|limit|stop|range) price | from/to, sl, tps, sl_pips, tp_pips,
+#             runner, lots, positions, levels_pending
+#   modify:   move_sl_to_entry, be_plus, new_sl, new_tp, new_tp_index
+#   close:    close_fraction, cancel_pending, profit_only, all_signals
+#   rejected: true (must NOT trade); reason optional (prefix match)
+# Only the fields given are checked.
+
+cases:
+# ---------------------------------------------------------------- Telegram: classic gold
+- id: tg-gold-classic-multi-tp
+  src: telegram
+  text: "XAUUSD BUY 4312\nSL 4302\nTP1 4318\nTP2 4325\nTP3 4340"
+  expect: {kind: open, symbol: XAUUSD, side: buy, entry: market, price: 4312, sl: 4302, tps: [4318, 4325, 4340]}
+- id: tg-gold-emoji-heavy
+  src: telegram
+  text: "🔥🔥 GOLD SELL NOW 🔥🔥\n📍Entry: 4331.50\n🛑 SL: 4339.00\n✅ TP1: 4325.00\n✅ TP2: 4318.00\n✅ TP3: 4305.00\n⚠️ Use proper risk management"
+  expect: {kind: open, symbol: XAUUSD, side: sell, entry: market, price: 4331.5, sl: 4339, tps: [4325, 4318, 4305]}
+- id: tg-gold-zone-shorthand
+  src: telegram
+  text: "XAUUSD SELL 4335-38\nSL 4345\nTP 4328/4320/4310"
+  expect: {kind: open, symbol: XAUUSD, side: sell, entry: range, from: 4335, to: 4338, sl: 4345, tps: [4328, 4320, 4310]}
+- id: tg-gold-zone-full
+  src: telegram
+  text: "GOLD BUY ZONE 4298 - 4294\nSL : 4288\nTP : 4305\nTP : 4312\nTP : open"
+  expect: {kind: open, symbol: XAUUSD, side: buy, entry: range, from: 4298, to: 4294, sl: 4288, tps: [4305, 4312], runner: true}
+- id: tg-gold-buy-limit
+  src: telegram
+  text: "BUY LIMIT XAUUSD at 4290\nSL 4282\nTP 4300, 4310, 4325"
+  expect: {kind: open, symbol: XAUUSD, side: buy, entry: limit, price: 4290, sl: 4282, tps: [4300, 4310, 4325]}
+- id: tg-gold-sell-stop
+  src: telegram
+  text: "XAUUSD SELL STOP 4280\nSL 4290\nTP 4270\nTP 4260"
+  expect: {kind: open, symbol: XAUUSD, side: sell, entry: stop, price: 4280, sl: 4290, tps: [4270, 4260]}
+- id: tg-gold-pips-targets
+  src: telegram
+  text: "GOLD BUY 4310\nSL 50 pips\nTP 30 pips\nTP 60 pips\nTP 100 pips"
+  expect: {kind: open, symbol: XAUUSD, side: buy, entry: market, price: 4310, sl: 4305, tps: [4313, 4316, 4320]}
+- id: tg-gold-buy-now-head
+  src: telegram
+  text: "XAUUSD BUY NOW 🟢"
+  expect: {kind: open, symbol: XAUUSD, side: buy, levels_pending: true}
+- id: tg-gold-sell-now-head-price
+  src: telegram
+  text: "SELL GOLD NOW @4333"
+  expect: {kind: open, symbol: XAUUSD, side: sell, levels_pending: true}
+- id: tg-gold-full-after-head
+  src: telegram
+  text: "SIGNAL ALERT\n\nSELL XAUUSD 4333\n\nTP1: 4328\nTP2: 4323\nTP3: Open\n\nSL: 4343"
+  expect: {kind: open, symbol: XAUUSD, side: sell, entry: market, price: 4333, sl: 4343, tps: [4328, 4323], runner: true}
+- id: tg-gold-lots-in-post
+  src: telegram
+  text: "XAUUSD BUY 4312 SL 4304 TP 4320 USE 0.05 LOT"
+  expect: {kind: open, symbol: XAUUSD, side: buy, sl: 4304, tps: [4320], lots: 0.05}
+- id: tg-gold-n-positions
+  src: telegram
+  text: "Sell gold now 4331 3 positions\nSL 4340\nTP 4320"
+  expect: {kind: open, symbol: XAUUSD, side: sell, sl: 4340, tps: [4320], positions: 3}
+- id: tg-gold-thousands-comma
+  src: telegram
+  text: "XAU/USD BUY @ 4,312.40 | SL 4,303.00 | TP 4,325.00"
+  expect: {kind: open, symbol: XAUUSD, side: buy, entry: market, price: 4312.4, sl: 4303, tps: [4325]}
+- id: tg-gold-price-before-side
+  src: telegram
+  text: "XAUUSD 4312 BUY\nSL 4304\nTP 4320"
+  expect: {kind: open, symbol: XAUUSD, side: buy, entry: market, price: 4312, sl: 4304, tps: [4320]}
+- id: tg-gold-hashtag-direction-lines
+  src: telegram
+  text: "#XAUUSD\nDirection: SELL 📉\nEntry: 4331.00\nSL - 4340.00\nTP 1 ➜ 4322.00\nTP 2 ➜ 4312.00\nTP 3 ➜ 4298.00"
+  expect: {kind: open, symbol: XAUUSD, side: sell, entry: market, price: 4331, sl: 4340, tps: [4322, 4312, 4298]}
+- id: tg-gold-stop-loss-words
+  src: telegram
+  text: "Gold Buy Now 4311\nStop Loss 4301\nTake Profit 4321"
+  expect: {kind: open, symbol: XAUUSD, side: buy, price: 4311, sl: 4301, tps: [4321]}
+- id: tg-gold-typo-sel
+  src: telegram
+  text: "SEL GOLD 4333 SL 4341 TP 4325"
+  expect: {kind: open, symbol: XAUUSD, side: sell, price: 4333, sl: 4341, tps: [4325]}
+- id: tg-gold-at-cmp
+  src: telegram
+  text: "GOLD SELL CMP 4332\nSL 4340\nTARGETS 4325 - 4318 - 4300"
+  expect: {kind: open, symbol: XAUUSD, side: sell, entry: market, price: 4332, sl: 4340, tps: [4325, 4318, 4300]}
+- id: tg-gold-update-sl-word
+  src: copier-docs
+  reply: true
+  text: "Update Stoploss 4930"
+  expect: {kind: modify, new_sl: 4930}
+- id: tg-gold-update-tp-word
+  src: copier-docs
+  reply: true
+  text: "Update TP2 4985"
+  expect: {kind: modify, new_tp: 4985, new_tp_index: 2}
+- id: tg-gold-sl-arrow
+  src: copier-docs
+  reply: true
+  text: "SL -> 4930"
+  expect: {kind: modify, new_sl: 4930}
+- id: tg-gold-tp-to
+  src: copier-docs
+  reply: true
+  text: "TP3 to 4997"
+  expect: {kind: modify, new_tp: 4997, new_tp_index: 3}
+
+# ---------------------------------------------------------------- Telegram: FX and others
+- id: tg-eurusd-basic
+  src: telegram
+  text: "EURUSD SELL 1.0852\nSL 1.0880\nTP 1.0820"
+  expect: {kind: open, symbol: EURUSD, side: sell, price: 1.0852, sl: 1.088, tps: [1.082]}
+- id: tg-gbpjpy-pips
+  src: telegram
+  text: "GBPJPY BUY 198.40 SL 40 pips TP 80 pips"
+  expect: {kind: open, symbol: GBPJPY, side: buy, price: 198.4, sl: 198.0, tps: [199.2]}
+- id: tg-eurusd-slash
+  src: telegram
+  text: "EUR/USD 🔴 SELL LIMIT 1.0890\nSL: 1.0920\nTP1: 1.0860\nTP2: 1.0830"
+  expect: {kind: open, symbol: EURUSD, side: sell, entry: limit, price: 1.089, sl: 1.092, tps: [1.086, 1.083]}
+- id: tg-us30-dow
+  src: telegram
+  text: "US30 SELL 44850\nSL 44950\nTP 44700 / 44550"
+  expect: {kind: open, symbol: US30, side: sell, price: 44850, sl: 44950, tps: [44700, 44550]}
+- id: tg-nas-range
+  src: copier-docs
+  text: "BUY NAS100 21020–21040\nSL 20950\nTP 21120"
+  expect: {kind: open, symbol: NAS100, side: buy, entry: range, from: 21020, to: 21040, sl: 20950, tps: [21120]}
+- id: tg-btc-long
+  src: telegram
+  text: "BTCUSD LONG 96,250\nSL 95,400\nTP 97,500 / 99,000"
+  expect: {kind: open, symbol: BTCUSD, side: buy, price: 96250, sl: 95400, tps: [97500, 99000]}
+- id: tg-oil
+  src: telegram
+  text: "USOIL SELL 69.20 SL 69.80 TP 68.50"
+  expect: {kind: open, symbol: USOIL, side: sell, price: 69.2, sl: 69.8, tps: [68.5]}
+- id: tg-broker-suffix
+  src: telegram
+  text: "XAUUSDm BUY 4312 SL 4304 TP 4320"
+  expect: {kind: open, symbol: XAUUSD, side: buy, sl: 4304, tps: [4320]}
+- id: tg-broker-suffix-dot
+  src: telegram
+  text: "EURUSD.r SELL 1.0852 SL 1.0880 TP 1.0820"
+  expect: {kind: open, symbol: EURUSD, side: sell, sl: 1.088, tps: [1.082]}
+- id: tg-no-sl-tp-only
+  src: telegram
+  text: "GBPUSD BUY 1.2710 TP 1.2760"
+  # by design: no stop loss = not copied (the customer would carry unlimited risk)
+  expect: {rejected: true, reason: low_confidence}
+
+# ---------------------------------------------------------------- X (Twitter) style
+- id: x-cashtag-short
+  src: x
+  text: "$XAUUSD short 4331 / SL 4339 / TP 4318 🎯 #forex #gold"
+  expect: {kind: open, symbol: XAUUSD, side: sell, price: 4331, sl: 4339, tps: [4318]}
+- id: x-one-liner-long
+  src: x
+  text: "Longing #EURUSD here 1.0845, stop 1.0820, target 1.0900. NFA"
+  expect: {kind: open, symbol: EURUSD, side: buy, sl: 1.082, tps: [1.09]}
+- id: x-gold-buy-thread
+  src: x
+  text: "GOLD 🚀\nBuy 4310-4306\nSL 4299\nTP 4320 / 4330\nRT if you're in 👇"
+  expect: {kind: open, symbol: XAUUSD, side: buy, entry: range, from: 4310, to: 4306, sl: 4299, tps: [4320, 4330]}
+- id: x-result-brag
+  src: x
+  text: "GOLD TP1 HIT ✅ +60 pips 💰 who caught it? 🔥"
+  expect: {rejected: true}
+- id: x-analysis-only
+  src: x
+  text: "Gold looks bullish above 4300, watching for a buy on the retest. Not a signal."
+  expect: {rejected: true}
+- id: x-chart-idea
+  src: tradingview
+  text: "XAU/USD 15M chart pattern. Buy trade setup\nEntry Point: 4312\nStop Loss: 4302\nTarget 1: 4325\nTarget 2: 4340"
+  expect: {kind: open, symbol: XAUUSD, side: buy, price: 4312, sl: 4302, tps: [4325, 4340]}
+- id: tv-short-position-ep
+  src: tradingview
+  text: "Trading Signal\nShort Position (EP) : 1.0852\nStop Loss (SL) : 1.0880\nTake Profit (TP) : 1.0820, 1.0790\nEURUSD"
+  expect: {kind: open, symbol: EURUSD, side: sell, sl: 1.088, tps: [1.082, 1.079]}
+
+# ---------------------------------------------------------------- follow-ups (replies)
+- id: fu-be-reply
+  src: telegram
+  reply: true
+  text: "Move SL to entry ✅"
+  expect: {kind: modify, move_sl_to_entry: true}
+- id: fu-sl-to-be-short
+  src: telegram
+  reply: true
+  text: "SL TO BE"
+  expect: {kind: modify, move_sl_to_entry: true}
+- id: fu-be-plus
+  src: telegram
+  reply: true
+  text: "TP1 hit ✅ set BE+ now"
+  expect: {kind: modify, move_sl_to_entry: true, be_plus: true}
+- id: fu-close-half-be
+  src: telegram
+  reply: true
+  text: "Close half and move SL to breakeven"
+  expect: {kind: close, close_fraction: 0.5, move_sl_to_entry: true}
+- id: fu-take-50
+  src: telegram
+  reply: true
+  text: "Take 50% profit now 💰"
+  expect: {kind: close, close_fraction: 0.5}
+- id: fu-close-partial
+  src: copier-docs
+  reply: true
+  text: "CLOSE PARTIAL"
+  expect: {kind: close, close_fraction: 0.5}
+- id: fu-close-all
+  src: telegram
+  reply: true
+  text: "Close all now ❌"
+  expect: {kind: close, close_fraction: 1.0}
+- id: fu-close-now-gold
+  src: telegram
+  reply: false
+  text: "Close gold now"
+  expect: {kind: close, close_fraction: 1.0}
+- id: fu-new-sl
+  src: telegram
+  reply: true
+  text: "Move SL to 4318"
+  expect: {kind: modify, new_sl: 4318}
+- id: fu-change-tp3
+  src: telegram
+  reply: true
+  text: "Change TP3 to 4345"
+  expect: {kind: modify, new_tp: 4345, new_tp_index: 3}
+- id: fu-cancel-pending
+  src: copier-docs
+  reply: true
+  text: "cancel all pending"
+  expect: {kind: close, cancel_pending: true}
+- id: fu-cancel-order
+  src: copier-docs
+  reply: true
+  text: "Cancel order"
+  expect: {kind: close, cancel_pending: true}
+- id: fu-risk-free
+  src: telegram
+  reply: true
+  text: "Make it risk free guys 🔒"
+  expect: {kind: modify, move_sl_to_entry: true}
+- id: fu-close-profit-only
+  src: telegram
+  reply: false
+  text: "Close all profit positions now"
+  # by design: a bare close that is not a reply and names no market is only followed when the
+  # channel's wording says so (Admin > Parser lab > "follow management posts that are not replies")
+  expect: {rejected: true, reason: low_confidence}
+- id: fu-close-profit-only-gold
+  src: telegram
+  reply: false
+  text: "Close all gold profit positions now"
+  expect: {kind: close, symbol: XAUUSD, profit_only: true, all_signals: true}
+- id: tg-us30-cash-suffix
+  src: telegram
+  text: "US30.cash BUY 44800 SL 44700 TP 44950"
+  expect: {kind: open, symbol: US30, side: buy, sl: 44700, tps: [44950]}
+- id: tg-gold-ecn-suffix
+  src: telegram
+  text: "SELL XAUUSD-ECN @ 4331 SL 4339 TP 4320"
+  expect: {kind: open, symbol: XAUUSD, side: sell, price: 4331, sl: 4339, tps: [4320]}
+- id: fu-tp1-result-not-change
+  src: telegram
+  reply: true
+  text: "TP1 4318 ✅"
+  expect: {rejected: true}
+- id: fu-sl-hit-info
+  src: telegram
+  reply: true
+  text: "SL hit ❌ it happens, next one"
+  expect: {rejected: true}
+- id: fu-tp2-hit-info
+  src: telegram
+  reply: true
+  text: "TP2 SMASHED ✅✅ +120 pips"
+  expect: {rejected: true}
+- id: fu-running
+  src: telegram
+  reply: true
+  text: "Running +45 pips 🔥 hold"
+  expect: {rejected: true}
+- id: fu-hold
+  src: telegram
+  reply: true
+  text: "Hold the rest, let it run to TP3"
+  expect: {rejected: true}
+
+# ---------------------------------------------------------------- noise / must not trade
+- id: noise-promo
+  src: telegram
+  text: "🚀 VIP slots open! 90% accuracy, DM @admin to join. Last 5 spots"
+  expect: {rejected: true}
+- id: noise-good-morning
+  src: telegram
+  text: "Good morning traders ☕ NFP today, be careful"
+  expect: {rejected: true}
+- id: noise-weekly-results
+  src: telegram
+  text: "Weekly results: +840 pips 💰 18 wins 3 losses"
+  expect: {rejected: true}
+- id: noise-conflicting
+  src: telegram
+  text: "GOLD: buy above 4320 or sell below 4290"
+  expect: {rejected: true}
+- id: bad-sl-wrong-side
+  src: telegram
+  text: "XAUUSD BUY 4312 SL 4320 TP 4330"
+  expect: {rejected: true}
+- id: bad-tp-wrong-side
+  src: telegram
+  text: "EURUSD SELL 1.0850 SL 1.0880 TP 1.0900"
+  expect: {rejected: true}

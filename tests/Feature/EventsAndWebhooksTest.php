@@ -41,6 +41,20 @@ class EventsAndWebhooksTest extends TestCase
         $this->assertCount(1, $dlq);   // the undecodable one was dead-lettered, not retried forever
     }
 
+    public function test_trade_opened_without_its_stops_is_flagged(): void
+    {
+        $u = $this->customer();
+        (new EventHandler)(['topic' => 'trade.executed', 'trace_id' => 't', 'payload' => ['intent_id' => 'int_2', 'user_id' => $u->id,
+            'broker_account_id' => 'ba_x', 'connector' => 'ea_bridge', 'mode' => 'live', 'action' => 'open', 'status' => 'executed',
+            'signal_id' => 's', 'channel_id' => 'ch_x', 'source_message_id' => 1, 'symbol' => 'XAUUSD', 'side' => 'sell',
+            'ticket' => '4401', 'volume' => 0.02, 'price' => 4331.2, 'sl' => null, 'tp' => null,
+            'error' => 'opened, but SL/TP not set: invalid stops (SL/TP too close or wrong side)']]);
+        $n = $u->notifications()->first();
+        $this->assertSame('stops_missing', $n->data['kind']);
+        $this->assertSame('Sold 0.02 XAUUSD with NO stop loss', $n->data['title']);
+        $this->assertStringContainsString('Set the SL in MetaTrader or close the trade', $n->data['body']);
+    }
+
     public function test_risk_skip_is_explained(): void
     {
         $u = $this->customer();

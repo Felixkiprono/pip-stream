@@ -153,6 +153,8 @@ class ExecutionRouter:
                     conn = await self.pool.get(intent.broker_account_id, intent.mode)
                     if intent.action == "open":
                         res = await conn.open(intent)
+                        if res.ok and res.ticket and (res.raw or {}).get("warning") and (intent.sl or intent.tp):
+                            res = await self._restop(conn, intent, res)
                     elif intent.action == "modify":
                         res = await conn.modify(intent.ticket, intent.sl, intent.tp)
                     else:
@@ -181,6 +183,19 @@ class ExecutionRouter:
         if await self._retry_later(ev, intent, attempt, sent):
             return
         await self._finish(ev, intent, error=err, attempts=attempt + 1)
+
+    async def _restop(self, conn, intent: TradeIntent, res):
+        """The trade opened but its SL/TP were refused (MT4 sends the order first, then the stops):
+        try the stops once more. Still refused: the trade is reported open WITHOUT stops, so the
+        customer is told and nothing claims a stop loss that the broker does not have."""
+        try:
+            again = await conn.modify(res.ticket, intent.sl, intent.tp)
+        except ConnectorError as e:
+            again = None
+            self.c.log.warning("SL/TP retry failed", extra=ctx(intent_id=intent.intent_id, error=str(e)))
+        if again is not None and again.ok:
+            return res.model_copy(update={"raw": {k: v for k, v in (res.raw or {}).items() if k != "warning"}})
+        return res
 
     async def _retry_later(self, ev: Event, intent: TradeIntent, attempt: int, sent: bool) -> bool:
         """Schedule another try of a failed modify/close. Never for opens. After an unanswered
@@ -211,6 +226,8 @@ class ExecutionRouter:
     async def _finish(self, ev: Event, intent: TradeIntent, *, result=None, error: str | None = None,
                       attempts: int = 1) -> None:
         ok = result is not None and result.ok and error is None
+        # opened, but the broker has no SL/TP on it: say so, and record the stops it really has (none)
+        warning = (result.raw or {}).get("warning") if ok and intent.action == "open" else None
         latency = None
         if intent.posted_at:
             latency = int((datetime.now(timezone.utc) - intent.posted_at).total_seconds() * 1000)
@@ -221,10 +238,11 @@ class ExecutionRouter:
             channel_id=intent.channel_id, source_message_id=intent.source_message_id, symbol=intent.symbol,
             side=intent.side, ticket=(result.ticket if result else None) or intent.ticket,
             volume=result.volume if result and result.volume else intent.volume,
-            price=result.price if result else None, sl=intent.sl, tp=intent.tp, tp_index=intent.tp_index,
+            price=result.price if result else None, sl=None if warning else intent.sl,
+            tp=None if warning else intent.tp, tp_index=intent.tp_index,
             closed_volume=intent.volume if intent.action == "close" else None,
             profit=result.profit if result else None,
-            error=error or (result.error if result and not result.ok else None), latency_ms=latency)
+            error=error or (result.error if result and not result.ok else None) or warning, latency_ms=latency)
         await self.c.db.execute(
             "insert into orders (id, intent_id, user_id, broker_account_id, action, status, ticket, symbol, side, "
             "volume, price, error, latency_ms, trace_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) "

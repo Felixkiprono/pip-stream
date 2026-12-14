@@ -290,3 +290,93 @@ async def test_router_retries_followups_but_never_opens_when_terminal_was_offlin
         await close_context(c)
         await web.aclose()
         await pool.close()
+
+
+async def test_open_reports_caveat_when_broker_refused_the_stops():
+    """MT4 opens first and adds SL/TP after; a refused SL comes back ok with an error text."""
+    r = FakeRedis()
+    online(r)
+    c, _ = make(r)
+    ea = asyncio.create_task(FakeEA(r, answer=lambda cmd: {
+        "ok": True, "ticket": "5001", "price": 2349.4, "volume": 0.1, "retcode": 130,
+        "error": "opened, but SL/TP not set: invalid stops (SL/TP too close or wrong side)"}).run())
+    res = await c.open(intent())
+    ea.cancel()
+    assert res.ok and res.ticket == "5001" and res.error is None
+    assert "SL/TP not set" in res.raw["warning"]
+
+
+@pytest.mark.parametrize("second_try_ok", [True, False])
+async def test_router_never_claims_a_stop_loss_the_broker_refused(acl_redis, test_db, keys, second_try_ok):
+    """Stops refused on open: the router tries them once more; still refused, the trade is reported
+    open with no SL/TP and the reason, so the customer is told it is unprotected."""
+    import time as _time
+
+    from redis.asyncio import Redis
+
+    from pipstream.common.db import create_pool, migrate
+    from pipstream.common.events import Event, Topic
+    from pipstream.common.service import build_context, close_context
+    from pipstream.common.settings import Settings
+    from pipstream.common.signing import IntentSigner
+    from pipstream.services.execution_router.service import ExecutionRouter
+
+    acct = f"bst{int(second_try_ok)}"
+    pool = await create_pool(test_db)
+    await migrate(pool)
+    await pool.execute("insert into connectors (name, kind) values ('ea_bridge', 'cfd') on conflict do nothing")
+    await pool.execute("insert into users (id, email, name) values ('u1', 'a@b.c', 'A') on conflict do nothing")
+    await pool.execute("insert into broker_accounts (id, user_id, connector, label) values ($1, 'u1', 'ea_bridge', 'MT4') "
+                       "on conflict do nothing", acct)
+    web = Redis.from_url(acl_redis["url"]("laravel"), decode_responses=True)
+    seen = []
+
+    async def ea():
+        done = set()
+        while True:
+            await web.set(f"ps:eares:{acct}:seen", str(_time.time()))
+            for _id, f in reversed(await web.xrevrange(f"ps:acct:{acct}:ea:cmd", "+", "-", count=20)):
+                c = json.loads(f["c"])
+                if c["id"] in done:
+                    continue
+                done.add(c["id"])
+                seen.append(c)
+                if c["action"] == "open":
+                    res = {"ok": True, "ticket": "4401", "price": 2349.4, "volume": 0.1, "retcode": 130,
+                           "error": "opened, but SL/TP not set: invalid stops (SL/TP too close or wrong side)"}
+                else:
+                    res = {"ok": second_try_ok, "ticket": c.get("ticket"), "retcode": 0 if second_try_ok else 130,
+                           "error": "" if second_try_ok else "invalid stops (SL/TP too close or wrong side)"}
+                await web.set(f"ps:eares:{acct}:r:{c['id']}", json.dumps(res))
+            await asyncio.sleep(0.02)
+
+    s = Settings(redis_url=acl_redis["url"]("executor"), database_url=test_db, **keys)
+    c = await build_context("executor", s)
+    task = asyncio.create_task(ea())
+    signer = IntentSigner(keys["intent_signing_key"])
+    got = []
+    real_publish = c.bus.publish
+
+    async def spy(topic, payload, **kw):
+        got.append((topic, payload))
+        return await real_publish(topic, payload, **kw)
+
+    c.bus.publish = spy
+    try:
+        router = ExecutionRouter(c)
+        i = intent(user_id="u1", broker_account_id=acct, idempotency_key=f"o-stops-{second_try_ok}")
+        i = signer.sign(i.model_copy(update={"expires_at": signer.expiry()}))
+        await router.handle(Event(topic=Topic.TRADE_INTENT, trace_id="tr", producer="risk", payload=i.model_dump(mode="json")))
+        assert [x["action"] for x in seen] == ["open", "modify"]
+        assert seen[1]["ticket"] == "4401" and seen[1]["sl"] == 2340.0 and seen[1]["tp"] == 2360.0
+        topic, tr = [g for g in got if g[0] in (Topic.TRADE_EXECUTED, Topic.TRADE_FAILED)][-1]
+        assert topic == Topic.TRADE_EXECUTED and tr.ticket == "4401"
+        if second_try_ok:
+            assert (tr.sl, tr.tp, tr.error) == (2340.0, 2360.0, None)
+        else:
+            assert tr.sl is None and tr.tp is None and "SL/TP not set" in tr.error
+    finally:
+        task.cancel()
+        await close_context(c)
+        await web.aclose()
+        await pool.close()

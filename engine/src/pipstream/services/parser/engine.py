@@ -121,6 +121,7 @@ def normalise(text: str) -> str:
     t = re.sub(r"(?<=\d),(?=\d{3}\b)", "", t)          # 2,348.50 -> 2348.50
     t = _EMOJI_OR_SYMBOLS.sub(" ", t)
     t = re.sub(r"\b([A-Z]{3})\s*/\s*([A-Z]{3})\b", r"\1\2", t)  # XAU/USD -> XAUUSD
+    t = re.sub(r"\((?:SL|S/L|TP|T/P|EP|ENTRY)\)", " ", t)  # "Stop Loss (SL) : 1.0880" -> "Stop Loss : 1.0880"
     t = re.sub(r"[ \t]+", " ", t)
     return t.strip()
 
@@ -142,10 +143,14 @@ _FOLLOW_BE = re.compile(r"\b(?:MOVE|SET|PUT|SHIFT)?\s*(?:SL|S/L|STOP\s*LOSS|STOP
                         r"|\bBE\s*\+|\bRISK\s*FREE\b")
 # "BE+": entry plus a small buffer in profit (the account's be_plus_pips)
 _BE_PLUS = re.compile(r"\b(?:BE|B/E|BREAK\s*EVEN|BREAKEVEN|ENTRY)\s*\+")
-_FOLLOW_NEW_SL = re.compile(rf"\b(?:(?:MOVE|SET|NEW|ADJUST|CHANGE|TRAIL)\s*(?:SL|S/L|STOP\s*LOSS)\s*(?:TO|AT|@|:)?"
+_FOLLOW_NEW_SL = re.compile(rf"\b(?:(?:MOVE|SET|NEW|ADJUST|CHANGE|TRAIL|UPDATE)\s*(?:SL|S/L|STOP\s*LOSS)\s*(?:TO|AT|@|:)?"
                             rf"|(?:SL|S/L|STOP\s*LOSS)\s+(?:NOW\s+)?(?:TO|@))\s*({NUM})")
 # "Change TP3 to 2680": the 3 is the target's index, not the price
-_FOLLOW_NEW_TP = re.compile(rf"\b(?:NEW|MOVE|SET|ADJUST|CHANGE)\s*(?:TP|T/P|TAKE\s*PROFIT)\s*([1-6](?![\d.]))?\s*(?:TO|AT|@|:)?\s*({NUM})")
+_FOLLOW_NEW_TP = re.compile(rf"\b(?:NEW|MOVE|SET|ADJUST|CHANGE|UPDATE)\s*(?:TP|T/P|TAKE\s*PROFIT)\s*([1-6](?![\d.]))?\s*(?:TO|AT|@|:)?\s*({NUM})")
+# a whole post that is just a new level: "SL -> 4930" (the arrow is stripped to "-"), "TP3 to 4997".
+# A TP needs "to" or a dash, so a "TP1 4318 ✅" result post is not read as a change.
+_BARE_NEW_SL = re.compile(rf"^(?:SL|S/L|STOP\s*LOSS)\s*(?:-|TO|:|=|@)?\s*(?:TO\s*)?({NUM})$")
+_BARE_NEW_TP = re.compile(rf"^(?:TP|T/P)\s*([1-6])?\s*(?:-|TO)\s*({NUM})$")
 _FOLLOW_PARTIAL = re.compile(rf"\b(?:CLOSE|TAKE|SECURE|LOCK(?:\s*IN)?|BOOK|BANK)\s*(?:(HALF|PARTIALS?)|({NUM})\s*%)")
 # an instruction to close, not the word in passing ("the trades close at TP2"): close/exit followed
 # by what to close or "now", or a line that starts with it
@@ -157,7 +162,7 @@ _FOLLOW_CANCEL = re.compile(r"\b(?:CANCEL+|DELETE|REMOVE)\s+(?:THE\s+|ALL\s+|OUR
                             r"|\b(?:ORDERS?|SIGNAL|SETUP|LIMITS?|PENDING)\s+(?:IS\s+|HAS\s+BEEN\s+)?CANCEL+ED\b"
                             r"|\bPENDING\b.*\bCANCEL")
 # common typos of the direction words ("SEL GOLD NOW", "SLL GOLD"); never "SL" (stop loss)
-_SIDE_TYPOS = {"buy": ["BUUY", "BUYY", "BYU"], "sell": ["SEL", "SLL", "SELLL", "SEEL"]}
+_SIDE_TYPOS = {"buy": ["BUUY", "BUYY", "BYU", "LONGING"], "sell": ["SEL", "SLL", "SELLL", "SEEL", "SHORTING"]}
 # "USE 0.05", "LOT 0.02", "LOTS: 0.1": the lot size the channel asks for
 _LOT_USE = re.compile(rf"\b(?:USE|LOTS?|LOT\s*SIZE|VOLUME)\s*[:=]?\s*({NUM})\s*(?:LOTS?\b)?")
 # a bare "PROFITS" / "TAKE PROFITS" post: bank the trade
@@ -180,8 +185,12 @@ _TP_OPEN = re.compile(r"\b(?:TP|T/P|TAKE\s*PROFIT|TARGET)\s*\d?\s*[:=@-]?\s*OPEN
 # what may stand next to symbol + direction in a "XAUUSD BUY NOW" post (levels follow later)
 _HEAD_FILLER = re.compile(rf"\b(?:NOW|MARKET|CMP|ASAP|INSTANT|INSTANTLY|IMMEDIATELY|EXECUTION|EXECUTE|ORDER|ENTER|"
                           rf"ENTRY|PRICE|AT|SIGNAL|ALERT|NEW|TRADE)\b|@|{NUM}")
-_ENTRY_KW = re.compile(rf"\b(?:ENTRY|ENTER|OPEN|PRICE|ZONE)\s*(?:PRICE|ZONE|AT)?\s*[:=@]?\s*({NUM})"
+_ENTRY_KW = re.compile(rf"\b(?:ENTRY|ENTER|OPEN|PRICE|ZONE)\s*(?:PRICE|ZONE|AT|POINT|LEVEL)?\s*[:=@]?\s*({NUM})"
                        rf"(?:\s*(?:-|/|~|TO)\s*({NUM}))?")
+
+
+# what brokers add to symbol names: XAUUSDm (Exness), EURUSD.pro, GBPUSD-ECN, US30.cash, XAUUSD#, NAS100+
+_BROKER_SUFFIX = r"(?:M|MICRO|MINI|PRO|ECN|RAW|STD|CASH|[.\-_#+][A-Z]{0,5})?"
 
 
 class SignalParser:
@@ -223,7 +232,7 @@ class SignalParser:
         has_num = bool(re.search(r"\d", norm))
         fw = self._followup_words(norm, profile)
         followup_word = bool(fw["be"] or fw["close"] or fw["partial"] or fw["cancel"] or _FOLLOW_NEW_SL.search(norm)
-                             or _FOLLOW_NEW_TP.search(norm))
+                             or _FOLLOW_NEW_TP.search(norm) or _BARE_NEW_SL.match(norm) or _BARE_NEW_TP.match(norm))
 
         # "XAUUSD BUY NOW": symbol and direction only; SL/TP come in a later post
         if (len(symbols) == 1 and sides and len(set(sides)) == 1 and not followup_word
@@ -287,7 +296,8 @@ class SignalParser:
         found: list[tuple[int, str]] = []
         taken: list[tuple[int, int]] = []
         for alias in sorted(aliases, key=len, reverse=True):
-            pat = r"(?<![A-Z0-9_])" + re.escape(alias).replace(r"\ ", r"\s*") + r"(?![A-Z0-9_])"
+            pat = r"(?<![A-Z0-9_])" + re.escape(alias).replace(r"\ ", r"\s*") + \
+                (_BROKER_SUFFIX if len(alias) >= 4 and " " not in alias else "") + r"(?![A-Z0-9_])"
             for m in re.finditer(pat, norm):
                 if any(m.start() < e and m.end() > s for s, e in taken):
                     continue
@@ -417,11 +427,11 @@ class SignalParser:
             if m.group(2):
                 return EntrySpec(type="range", **{"from": a, "to": _expand_shorthand(a, m.group(2))})
             return EntrySpec(type="market", price=a)
-        words = profile.buy_words if side == "buy" else profile.sell_words
-        alt = "|".join(re.escape(w.upper()) for w in words)
+        words = [*(profile.buy_words if side == "buy" else profile.sell_words), *_SIDE_TYPOS[side]]
+        alt = "|".join(re.escape(w.upper()) for w in sorted(set(words), key=len, reverse=True))
         kinds = r"LIMIT|STOP|NOW|MARKET|CE|CMP"
         # "BUY LIMIT GOLD 2640", "SELL GOLD CMP 2661", "SELL GOLD NOW 2660", "Buy gold around 2650"
-        m = re.search(rf"(?<![A-Z])(?:{alt})(?![A-Z])\s*({kinds})?\s*(?:[A-Z][A-Z0-9_]*\s+)?({kinds})?\s*"
+        m = re.search(rf"(?<![A-Z])(?:{alt})(?![A-Z])\s*({kinds})?\s*(?:[A-Z][A-Z0-9_.\-#+]*\s+)?({kinds})?\s*"
                       rf"(?:@|AT|FROM|:|AROUND|NEAR|ABOUT|ZONE)?\s*[:@]?\s*({NUM})(?:\s*(?:-|/|~|TO)\s*({NUM}))?", norm)
         # avoid picking the SL/TP number when the price is missing ("BUY GOLD SL 2340")
         if m:
@@ -499,7 +509,8 @@ class SignalParser:
                                 confidence=conf, **kw), issues
         if be:
             return ParsedSignal(kind="modify", move_sl_to_entry=True, be_plus=be_plus, confidence=conf, **kw), issues
-        m_sl, m_tp = _FOLLOW_NEW_SL.search(norm), _FOLLOW_NEW_TP.search(norm)
+        m_sl = _FOLLOW_NEW_SL.search(norm) or _BARE_NEW_SL.match(norm)
+        m_tp = _FOLLOW_NEW_TP.search(norm) or _BARE_NEW_TP.match(norm)
         if m_sl or m_tp:
             return ParsedSignal(kind="modify", new_sl=float(m_sl.group(1)) if m_sl else None,
                                 new_tp=float(m_tp.group(2)) if m_tp else None,

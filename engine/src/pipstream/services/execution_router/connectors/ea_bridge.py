@@ -67,10 +67,14 @@ class EABridgeConnector:
             if raw:
                 self._queued.discard(cmd_id)
                 r = json.loads(raw)
+                extra = {k: r[k] for k in ("retcode", "new_ticket") if k in r}
+                if r.get("ok") and r.get("error"):
+                    # done, with a caveat: MT4 opened the trade but the broker refused its SL/TP
+                    extra["warning"] = str(r["error"])
                 return OrderResult(ok=bool(r.get("ok")), ticket=str(r["ticket"]) if r.get("ticket") else None,
                                    price=r.get("price") or None, volume=r.get("volume") or None,
                                    error=None if r.get("ok") else (r.get("error") or "rejected by MetaTrader"),
-                                   raw={k: r[k] for k in ("retcode", "new_ticket") if k in r})
+                                   raw=extra)
             await self._sleep(0.05)
         self._queued.discard(cmd_id)
         raise NoAnswerError("MetaTrader terminal did not answer in time")

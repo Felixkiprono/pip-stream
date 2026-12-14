@@ -17,6 +17,7 @@ const ICON: Record<string, [any, string]> = {
   trade_failed: [CircleAlert, 'text-down bg-down-soft'],
   signal_skipped: [CircleSlash, 'text-warn bg-warn-soft'],
   levels_missing: [CircleAlert, 'text-warn bg-warn-soft'],
+  stops_missing: [CircleAlert, 'text-down bg-down-soft'],
   signal_duplicate: [Copy, 'text-ink-2 bg-surface-2'],
   ea_offline: [Plug, 'text-down bg-down-soft'],
   ea_online: [PlugZap, 'text-up bg-up-soft'],

@@ -151,49 +151,55 @@ export default function Home() {
 
       <Insights channels={h.onboarding.channels} />
 
-      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
-      <Section title="Open trades" action={<Link to="/app/trades" className="text-sm font-semibold text-brand">All trades</Link>}>
-        <Card className="py-1">
-          {h.positions.length ? (
-            <ul className="divide-y divide-line">{h.positions.map((p) => <PositionRow key={p.id} p={p} />)}</ul>
-          ) : (
-            <p className="py-6 text-center text-ink-3">No open trades. They appear here the second a signal is copied.</p>
+      {/* Two balanced columns on wide screens: trades, then plan and next step, beside the signals feed.
+          Phones get one column in reading order: trades, signals, next step, plan. */}
+      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-5 lg:space-y-0">
+        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+          <Section title="Open trades" action={<Link to="/app/trades" className="text-sm font-semibold text-brand">All trades</Link>}>
+            <Card className="py-1">
+              {h.positions.length ? (
+                <ul className="divide-y divide-line">{h.positions.map((p) => <PositionRow key={p.id} p={p} />)}</ul>
+              ) : (
+                <p className="py-6 text-center text-ink-3">No open trades. They appear here the second a signal is copied.</p>
+              )}
+            </Card>
+          </Section>
+        </div>
+        <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <Section title="Latest signals">
+            <Card className="py-1">
+              {h.signals.length ? (
+                <ul className="divide-y divide-line">
+                  {h.signals.map((s) => (
+                    <li key={s.id}>
+                      <Link to={`/app/signals/${s.id}`} className="-mx-2 flex items-center gap-3 rounded-2xl px-2 py-3 hover:bg-surface-2 active:bg-surface-2">
+                      <Avatar title={s.channel ?? '?'} size={36} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-semibold">{s.summary || s.kind}</span>
+                        <span className="block truncate text-sm text-ink-3">{s.channel}</span>
+                      </span>
+                      <span className="shrink-0 text-xs text-ink-3">{ago(s.at)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="py-6 text-center text-ink-3">Waiting for your channels to post.</p>
+              )}
+            </Card>
+          </Section>
+        </div>
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2">
+          {!h.onboarding.real_broker && (
+            <Link to="/app/brokers" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-4">
+              <Badge tone="brand">Practice</Badge>
+              <span className="flex-1 text-[15px]">Trades go to practice money. Next, try a MetaTrader <b>demo</b> account. Going live is up to you, whenever you're comfortable.</span>
+              <ChevronRight className="size-5 text-ink-3" />
+            </Link>
           )}
-        </Card>
-      </Section>
-
-      <Section title="Latest signals">
-        <Card className="py-1">
-          {h.signals.length ? (
-            <ul className="divide-y divide-line">
-              {h.signals.map((s) => (
-                <li key={s.id}>
-                  <Link to={`/app/signals/${s.id}`} className="-mx-2 flex items-center gap-3 rounded-2xl px-2 py-3 hover:bg-surface-2 active:bg-surface-2">
-                  <Avatar title={s.channel ?? '?'} size={36} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold">{s.summary || s.kind}</span>
-                    <span className="block truncate text-sm text-ink-3">{s.channel}</span>
-                  </span>
-                  <span className="shrink-0 text-xs text-ink-3">{ago(s.at)}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="py-6 text-center text-ink-3">Waiting for your channels to post.</p>
-          )}
-        </Card>
-      </Section>
+          <PlanCard plan={user?.plan} />
+        </div>
       </div>
-
-      {!h.onboarding.real_broker && (
-        <Link to="/app/brokers" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-4">
-          <Badge tone="brand">Practice</Badge>
-          <span className="flex-1 text-[15px]">Trades go to practice money. Next, try a MetaTrader <b>demo</b> account. Going live is up to you, whenever you're comfortable.</span>
-          <ChevronRight className="size-5 text-ink-3" />
-        </Link>
-      )}
-      <div className="lg:max-w-md"><PlanCard plan={user?.plan} /></div>
       <InstallCard />
     </div>
   )

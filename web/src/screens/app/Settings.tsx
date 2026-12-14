@@ -8,7 +8,7 @@ import { PlanCard, ThemeSwitch } from '../../components/Plan'
 import { InstallCard } from '../../components/Install'
 import { Button, Card, ErrorNote, Field, Toggle } from '../../components/ui'
 import { api, ApiError, post, put, settle } from '../../lib/api'
-import { isAdmin, useSession } from '../../lib/session'
+import { isAdmin, signOut, useSession } from '../../lib/session'
 import type { TgStatus } from '../../lib/types'
 
 type S = {
@@ -262,11 +262,7 @@ export default function Settings() {
           <li>
             <button
               className="flex w-full items-center gap-3 py-3 font-semibold text-down"
-              onClick={async () => {
-                await post('auth/logout')
-                qc.clear()
-                nav('/', { replace: true })
-              }}
+              onClick={() => signOut(qc, nav)}
             >
               <span className="grid size-10 place-items-center rounded-2xl bg-down-soft">
                 <LogOut className="size-5" />

@@ -67,7 +67,7 @@ class GoogleSignInTest extends TestCase
         $this->assertAuthenticated();
     }
 
-    public function test_existing_account_is_not_opened_by_email_alone(): void
+    public function test_company_address_never_verified_needs_the_password_once(): void
     {
         $u = $this->customer(['email' => 'amina@example.com']);
         $this->viaGoogle(['sub' => 'g-3', 'email' => 'amina@example.com'])->assertRedirect('/login?google=password');
@@ -83,13 +83,29 @@ class GoogleSignInTest extends TestCase
         $this->assertAuthenticatedAs($u);
     }
 
-    public function test_gmail_proven_by_google_links_a_verified_account(): void
+    public function test_verified_company_address_links_straight_away(): void
+    {
+        $u = $this->customer(['email' => 'amina@example.com']);
+        $u->forceFill(['email_verified_at' => now()])->save();
+        $this->viaGoogle(['sub' => 'g-9', 'email' => 'amina@example.com'])->assertRedirect('/app');
+        $this->assertAuthenticatedAs($u);
+    }
+
+    public function test_gmail_opens_the_existing_account_and_signs_out_unproven_sessions(): void
     {
         $u = $this->customer(['email' => 'amina@gmail.com']);
-        $this->viaGoogle(['sub' => 'g-4', 'email' => 'amina@gmail.com'])->assertRedirect('/login?google=password');
-        $u->forceFill(['email_verified_at' => now()])->save();
+        // someone already signed in with the password on another device
+        $this->postJson('/api/v1/auth/login', ['email' => 'amina@gmail.com', 'password' => 'secret-pass-1'])->assertOk();
+        $other = DB::table('login_sessions')->where('user_id', $u->id)->value('id');
+        $this->postJson('/api/v1/auth/logout');
+        DB::table('login_sessions')->where('id', $other)->update(['ended_at' => null, 'end_reason' => null]);
+
         $this->viaGoogle(['sub' => 'g-4', 'email' => 'amina@gmail.com'])->assertRedirect('/app');
         $this->assertAuthenticatedAs($u);
+        $this->assertNotNull($u->fresh()->email_verified_at);
+        $this->assertSame('g-4', $u->socialAccounts()->value('provider_id'));
+        $this->assertNotNull(DB::table('login_sessions')->where('id', $other)->value('ended_at'));
+        $this->assertNull(DB::table('login_sessions')->where('user_id', $u->id)->where('how', 'google')->value('ended_at'));
     }
 
     public function test_two_step_sign_in_still_asks_for_the_code(): void

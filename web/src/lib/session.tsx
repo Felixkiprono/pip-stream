@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { createContext, useContext, type ReactNode } from 'react'
-import { api } from './api'
+import { api, post } from './api'
 import type { User } from './types'
 
 const Ctx = createContext<{ user: User | null; loading: boolean; refresh: () => Promise<unknown> }>({
@@ -32,3 +32,18 @@ export function nextStep(u: User): string {
   if (!s.style) return '/start/style'
   return '/app'
 }
+
+/**
+ * Sign out without waiting: the app forgets the account and shows the home page at once, and
+ * the server ends the session in the background (the next sign-in waits for it, so the two
+ * can't cross).
+ */
+let signingOut: Promise<unknown> = Promise.resolve()
+export function signOut(qc: QueryClient, nav: (to: string, o?: { replace?: boolean }) => void) {
+  qc.cancelQueries()
+  qc.setQueryData(['me'], { user: null })
+  nav('/', { replace: true })
+  signingOut = post('auth/logout').catch(() => {}).finally(() => qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' }))
+  return signingOut
+}
+export const afterSignOut = () => signingOut

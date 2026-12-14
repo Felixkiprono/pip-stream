@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { OtpInput } from '../../components/OtpInput'
 import { Button, ErrorNote, Field, Spinner, Step } from '../../components/ui'
 import { api, ApiError, post } from '../../lib/api'
-import { isAdmin, nextStep, useSession } from '../../lib/session'
+import { afterSignOut, isAdmin, nextStep, useSession } from '../../lib/session'
 import type { User } from '../../lib/types'
 
 export default function Auth({ mode }: { mode: 'signup' | 'login' }) {
@@ -31,7 +31,8 @@ export default function Auth({ mode }: { mode: 'signup' | 'login' }) {
   if (twoStep) return <CodeStep info={twoStep} onBack={() => setTwoStep(null)} />
   if (signup && back === 'terms') return <GoogleFinish onBack={() => setParams({}, { replace: true })} />
 
-  function google() {
+  async function google() {
+    await afterSignOut()
     // without the tick, a new account is asked to accept the terms after Google
     window.location.href = signup && f.accept_terms ? '/auth/google?terms=1' : '/auth/google'
   }
@@ -41,6 +42,7 @@ export default function Auth({ mode }: { mode: 'signup' | 'login' }) {
     setBusy(true)
     setErr(null)
     try {
+      await afterSignOut() // a sign-out still finishing must not end this new session
       const res = await post<{ user: User | null; two_factor?: { email: string; minutes: number } }>(signup ? 'auth/register' : 'auth/login', signup ? f : { email: f.email, password: f.password })
       if (!res.user && res.two_factor) return setTwoStep(res.two_factor)
       const user = res.user!

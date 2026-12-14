@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Notifications\SecurityNotice;
 use App\Pipstream\Accounts;
 use App\Pipstream\Legal;
+use App\Pipstream\Security\LoginSessions;
 use App\Pipstream\Visitors;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -15,10 +16,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Which PipStream account a Google identity opens. Never by email alone: an account that already
- * has that address is linked only after its password (and code) was entered once, or from
- * Settings → Security. The one exception is a Gmail address on an account whose owner already
- * proved that address to us (provesOwner). New accounts need the same explicit consent as the
+ * Which PipStream account a Google identity opens. An account with the same address is linked
+ * straight away when Google is the authority for it (Gmail) or both Google and we have verified
+ * it (provesOwner); otherwise its password is needed once. New accounts need the same explicit consent as the
  * signup form. Adapted from NanoDeploi's SocialSignIn.
  */
 class GoogleSignIn
@@ -46,9 +46,15 @@ class GoogleSignIn
         }
         if ($owner = User::whereRaw('lower(email) = ?', [$identity->email])->first()) {
             if ($this->provesOwner($owner, $identity)) {
-                $this->connect($owner, $identity, 'gmail_match');
+                $unproven = $owner->email_verified_at === null;
+                $this->connect($owner, $identity, 'email_match');
+                if ($unproven) {
+                    // Nobody had proved this inbox before: if someone else registered the address
+                    // first, their browsers are signed out now that the real owner has shown up.
+                    LoginSessions::revokeAll($owner, 'google_linked');
+                }
 
-                return $owner;
+                return $owner->fresh();
             }
             $r->session()->put(self::PENDING_LINK, ['user' => $owner->id, 'identity' => $identity->toArray(), 'at' => now()->getTimestamp()]);
             throw new SignInRefused('password');
@@ -85,13 +91,15 @@ class GoogleSignIn
     }
 
     /**
-     * Google runs Gmail, so for a Gmail address its word is proof. Only for accounts whose owner
-     * already proved that address to us (a reset link or a code): otherwise someone else may have
-     * registered it and know the password.
+     * When Google's word is enough to open an existing account with the same address:
+     * - a Gmail address: Google runs Gmail, so it is the authority on who owns it;
+     * - any other address Google has verified, when the account owner also proved it to us
+     *   (a reset link or a code), so both sides have checked the same inbox.
+     * Otherwise (e.g. a company address never verified with us) the password is needed once.
      */
     private function provesOwner(User $owner, Identity $identity): bool
     {
-        return preg_match('/@(gmail|googlemail)\.com$/D', $identity->email) === 1 && $owner->email_verified_at !== null;
+        return preg_match('/@(gmail|googlemail)\.com$/D', $identity->email) === 1 || $owner->email_verified_at !== null;
     }
 
     /** Called after every full sign-in with a password: links what was waiting for it. */

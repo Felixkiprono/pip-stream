@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { post } from '../lib/api'
 import { useLiveUpdates } from '../lib/live'
-import { isAdmin, useSession } from '../lib/session'
+import { isAdmin, signOut, useSession } from '../lib/session'
 import { BetaPill, CrownMark, PlanBadge, ThemeSwitch } from './Plan'
 import { Logo } from './ui'
 
@@ -34,11 +34,7 @@ export function SignOutButton({ className }: { className?: string }) {
   return (
     <button
       className={clsx('flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold text-down hover:bg-down-soft', className)}
-      onClick={async () => {
-        await post('auth/logout').catch(() => {})
-        qc.clear()
-        nav('/', { replace: true })
-      }}
+      onClick={() => signOut(qc, nav)}
     >
       <LogOut className="size-5" /> Sign out
     </button>

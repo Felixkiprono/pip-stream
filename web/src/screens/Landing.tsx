@@ -15,17 +15,6 @@ import { api, post } from '../lib/api'
 import { SiteFooter } from './Legal'
 import { isAdmin, nextStep, useSession } from '../lib/session'
 
-/** "7 of 10 founding spots left": the first members are free for life. Hidden once they're gone. */
-function FoundingSpots() {
-  const q = useQuery({ queryKey: ['founding'], queryFn: () => api<{ slots: number; left: number }>('founding'), staleTime: 60_000 })
-  if (!q.data || q.data.left <= 0) return null
-  return (
-    <Link to="/signup" className="mt-4 inline-flex items-center gap-2 rounded-full bg-warn-soft px-3 py-1.5 text-sm font-semibold text-warn">
-      <Sparkles className="size-4" /> {q.data.left} of {q.data.slots} founding spots left: free for life, every feature
-    </Link>
-  )
-}
-
 /** Count this landing page view once per page load (IP and place are worked out on the server). */
 function useVisit(enabled: boolean) {
   useEffect(() => {
@@ -154,7 +143,6 @@ function Hero() {
             </a>
           </div>
           <p className="mt-4 text-sm text-ink-3">Practise on simulated money · no card · works on any phone · in beta</p>
-          <FoundingSpots />
         </div>
         <LiveDemo />
       </div>
@@ -634,7 +622,6 @@ function Pricing() {
       {!q.data || !paid.length ? <div className="h-64" /> : (
         <>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <FoundingSpots />
             <CurrencyPicker pricing={q.data} value={q.data.display_currency} onChange={setCur} />
           </div>
           <div className={paid.length > 1 ? 'grid gap-4 md:grid-cols-2' : 'mx-auto max-w-xl'}>

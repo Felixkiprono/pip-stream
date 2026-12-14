@@ -142,6 +142,35 @@ class BrokersAndRulesTest extends TestCase
         $this->getJson('/api/v1/trades')->assertJsonPath('failed.0.error', 'market closed');
     }
 
+    public function test_trades_filter_by_status_account_and_signal_with_counts_and_day_totals(): void
+    {
+        $u = $this->customer();
+        $b = $this->actingAs($u)->postJson('/api/v1/brokers', ['connector' => 'ea_bridge', 'platform' => 'mt4'])->json('broker.id');
+        $practice = BrokerAccount::where('user_id', $u->id)->where('connector', 'paper')->value('id');
+        $rows = [['a', $practice, 'sA', 'closed', 10.5, '2026-12-10 09:00:00+00'], ['b', $practice, 'sA', 'closed', -2.25, '2026-12-10 23:30:00+00'],
+            ['c', $b, 'sB', 'closed', 4, '2026-12-11 08:00:00+00'], ['d', $practice, 'sC', 'open', 1.5, null]];
+        foreach ($rows as [$id, $acct, $sig, $status, $profit, $closed]) {
+            DB::table('positions')->insert(['id' => $id, 'user_id' => $u->id, 'broker_account_id' => $acct, 'channel_id' => 'c', 'source_message_id' => 1,
+                'signal_id' => $sig, 'ticket' => "t{$id}", 'symbol' => 'XAUUSD', 'side' => 'buy', 'volume' => 0.01, 'status' => $status,
+                'profit' => $profit, 'opened_at' => '2026-12-10 08:00:00+00', 'closed_at' => $closed]);
+        }
+        $other = $this->customer();
+        DB::table('positions')->insert(['id' => 'x', 'user_id' => $other->id, 'broker_account_id' => BrokerAccount::where('user_id', $other->id)->value('id'),
+            'channel_id' => 'c', 'source_message_id' => 1, 'signal_id' => 'sA', 'ticket' => 'tx', 'symbol' => 'XAUUSD', 'status' => 'closed', 'profit' => 99, 'closed_at' => now()]);
+
+        $all = $this->getJson('/api/v1/trades')->assertOk();
+        $all->assertJsonPath('counts.open', 1)->assertJsonPath('counts.closed', 3)->assertJsonCount(4, 'trades')->assertJsonCount(2, 'accounts');
+        $closed = $this->getJson('/api/v1/trades?status=closed&tz=UTC')->assertOk();
+        $this->assertSame(['c', 'b', 'a'], array_column($closed->json('trades'), 'id'));     // newest close first
+        $this->assertEqualsCanonicalizing([['day' => '2026-12-10', 'trades' => 2, 'profit' => 8.25], ['day' => '2026-12-11', 'trades' => 1, 'profit' => 4.0]], $closed->json('days'));
+        // the same trades grouped by the customer's own day: 23:30 UTC is the 11th in Nairobi
+        $this->assertEqualsCanonicalizing([['day' => '2026-12-10', 'trades' => 1, 'profit' => 10.5], ['day' => '2026-12-11', 'trades' => 2, 'profit' => 1.75]],
+            $this->getJson('/api/v1/trades?status=closed&tz=Africa/Nairobi')->json('days'));
+        $this->getJson("/api/v1/trades?account={$b}")->assertJsonCount(1, 'trades')->assertJsonPath('counts.closed', 1)->assertJsonPath('counts.open', 0);
+        $this->getJson('/api/v1/trades?signal=sA')->assertJsonCount(2, 'trades')->assertJsonPath('trades.0.signal_id', 'sA')->assertJsonPath('counts.closed', 2);
+        $this->getJson('/api/v1/trades?status=pending')->assertUnprocessable();
+    }
+
     public function test_practice_trades_can_be_closed_by_hand_but_real_ones_cannot(): void
     {
         $u = $this->customer();

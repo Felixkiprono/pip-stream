@@ -1,11 +1,14 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronRight, TriangleAlert, X } from 'lucide-react'
+import { Fragment, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { Page } from '../../components/AppShell'
 import { Badge, Button, Card, ErrorNote, Spinner } from '../../components/ui'
 import { api, post } from '../../lib/api'
-import type { FailedOrder, Position } from '../../lib/types'
+import { money, toDate } from '../../lib/format'
+import type { FailedOrder, Position, TradeList } from '../../lib/types'
+import { dayLabel } from './History'
 import { PositionRow, stamp } from './Home'
 
 const TABS = { open: 'Open', closed: 'Closed', failed: "Didn't copy" } as const
@@ -58,8 +61,24 @@ function CloseButton({ p, onDone }: { p: Position; onDone: (err?: string) => voi
   )
 }
 
+const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+/** The trade's day in the browser's time zone (YYYY-MM-DD), matching the server's day totals. */
+const dayKey = (iso: string) => toDate(iso).toLocaleDateString('en-CA')
+
+/** Consecutive legs of one signal, kept together under the signal they came from. */
+function groups(rows: Position[]): Position[][] {
+  const out: Position[][] = []
+  for (const p of rows) {
+    const last = out[out.length - 1]
+    if (last && p.signal_id && last[0].signal_id === p.signal_id) last.push(p)
+    else out.push([p])
+  }
+  return out
+}
+
 export default function Trades() {
   const qc = useQueryClient()
+  const [params, setParams] = useSearchParams()
   const [err, setErr] = useState('')
   const [closingAll, setClosingAll] = useState(false)
   const done = (e?: string) => {
@@ -67,21 +86,57 @@ export default function Trades() {
     qc.invalidateQueries({ queryKey: ['trades'] })
     qc.invalidateQueries({ queryKey: ['home'] })
   }
-  const [tab, setTab] = useState<keyof typeof TABS>('open')
-  const q = useQuery({
-    queryKey: ['trades'],
-    queryFn: () => api<{ trades: Position[]; failed: FailedOrder[] }>('trades'),
+  const tab = (params.get('tab') as keyof typeof TABS) in TABS ? (params.get('tab') as keyof typeof TABS) : 'open'
+  const account = params.get('account') ?? ''
+  const signal = params.get('signal') ?? ''
+  const setParam = (k: string, v: string) => {
+    const n = new URLSearchParams(params)
+    if (v) n.set(k, v)
+    else n.delete(k)
+    setParams(n, { replace: true })
+  }
+  const qs = new URLSearchParams(Object.entries({ status: tab === 'failed' ? '' : tab, account, signal, tz }).filter(([, v]) => v)).toString()
+  const q = useInfiniteQuery({
+    queryKey: ['trades', qs],
+    queryFn: ({ pageParam }) => api<TradeList>(`trades?${qs}&page=${pageParam}`),
+    initialPageParam: 1,
+    getNextPageParam: (last) => last.next ?? undefined,
     refetchInterval: 15_000,
+    placeholderData: (p) => p,
   })
-  const rows = (q.data?.trades ?? []).filter((t) => t.status === tab)
-  const failed = q.data?.failed ?? []
-  const practiceOpen = (q.data?.trades ?? []).filter((t) => t.status === 'open' && t.account?.practice).length
+  const pages = q.data?.pages ?? []
+  const first = pages[0]
+  const rows = tab === 'failed' ? [] : pages.flatMap((p) => p.trades).filter((t) => t.status === tab)
+  const days = new Map(pages.flatMap((p) => p.days).map((d) => [d.day, d]))
+  const failed = first?.failed ?? []
+  const practiceOpen = rows.filter((t) => t.status === 'open' && t.account?.practice).length
+  const at = (p: Position) => (tab === 'closed' && p.closed_at ? p.closed_at : p.opened_at)
+  const close = (p: Position) => (p.status === 'open' && p.account?.practice ? <CloseButton p={p} onDone={done} /> : undefined)
+
   return (
     <Page title="Trades">
+      {first && first.accounts.length > 1 && (
+        <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Account">
+          {[{ id: '', label: 'All accounts', practice: false }, ...first.accounts].map((a) => (
+            <button key={a.id} role="tab" aria-selected={account === a.id} onClick={() => setParam('account', a.id)}
+              className={clsx('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold', account === a.id ? 'bg-ink text-bg' : 'bg-surface-2 text-ink-2')}>
+              {a.label ?? 'Broker'}
+              {a.id && <span className={clsx('text-[11px] font-bold uppercase', account === a.id ? 'opacity-70' : a.practice ? 'text-ink-3' : 'text-brand')}>{a.practice ? 'Practice' : 'Broker'}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {signal && (
+        <div className="flex items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2 text-sm">
+          <span className="min-w-0 flex-1 text-ink-2">Trades from one signal.</span>
+          <Link to={`/app/activity/${signal}`} className="inline-flex items-center gap-0.5 font-semibold text-brand">Inspect <ChevronRight className="size-4" /></Link>
+          <button aria-label="Show all trades" className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface" onClick={() => setParam('signal', '')}><X className="size-4" /></button>
+        </div>
+      )}
       <div className="grid grid-cols-3 rounded-2xl bg-surface-2 p-1">
         {(Object.keys(TABS) as (keyof typeof TABS)[]).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={clsx('h-10 rounded-xl text-[15px] font-semibold', tab === t ? 'bg-surface shadow-card' : 'text-ink-3')}>
-            {TABS[t]}
+          <button key={t} onClick={() => setParam('tab', t === 'open' ? '' : t)} className={clsx('h-10 rounded-xl text-[15px] font-semibold', tab === t ? 'bg-surface shadow-card' : 'text-ink-3')}>
+            {TABS[t]}{first && <span className="ml-1.5 text-sm font-medium text-ink-3 tabular">{first.counts[t]}</span>}
           </button>
         ))}
       </div>
@@ -108,22 +163,52 @@ export default function Trades() {
       )}
       {q.isLoading ? (
         <Spinner />
-      ) : (
+      ) : tab === 'failed' ? (
         <Card className="py-1">
-          {tab === 'failed' ? (
-            failed.length ? (
-              <ul className="divide-y divide-line">{failed.map((o) => <FailedRow key={o.id} o={o} />)}</ul>
-            ) : (
-              <p className="py-8 text-center text-ink-3">Every trade copied so far.</p>
-            )
-          ) : rows.length ? (
-            <ul className="divide-y divide-line">{rows.map((p) => (
-                <PositionRow key={p.id} p={p} action={p.status === 'open' && p.account?.practice ? <CloseButton p={p} onDone={done} /> : undefined} />
-              ))}</ul>
+          {failed.length ? (
+            <ul className="divide-y divide-line">{failed.map((o) => <FailedRow key={o.id} o={o} />)}</ul>
           ) : (
-            <p className="py-8 text-center text-ink-3">No {tab} trades yet.</p>
+            <p className="py-8 text-center text-ink-3">Every trade copied so far.</p>
           )}
         </Card>
+      ) : rows.length ? (
+        <Card className="py-1">
+          <ul className="divide-y divide-line">
+            {groups(rows).map((g, i, all) => {
+              const day = dayKey(at(g[0]))
+              const t = days.get(day)
+              const pnl = g.reduce((n, p) => n + (p.profit ?? 0), 0)
+              return (
+                <Fragment key={g[0].id}>
+                  {(i === 0 || dayKey(at(all[i - 1][0])) !== day) && (
+                    <li className="-mx-4 flex items-baseline gap-2 bg-surface-2/60 px-4 py-1.5 text-xs font-semibold text-ink-3">
+                      <span className="tracking-wide uppercase">{dayLabel(at(g[0]))}</span>
+                      {t && <span className="tabular">{t.trades} {t.trades === 1 ? 'trade' : 'trades'}</span>}
+                      {t && <span className={clsx('ml-auto tabular', t.profit >= 0 ? 'text-up' : 'text-down')}>{tab === 'open' ? 'floating ' : ''}{money(t.profit, '')}</span>}
+                    </li>
+                  )}
+                  {g.length === 1 ? (
+                    <PositionRow p={g[0]} action={close(g[0])} />
+                  ) : (
+                    <li className="py-1">
+                      <Link to={`/app/activity/${g[0].signal_id}`} className="flex items-center gap-2 pt-2 text-xs font-semibold text-ink-3 hover:text-ink">
+                        <span className="min-w-0 flex-1 truncate">One signal · {g.length} legs{g[0].channel ? ` · ${g[0].channel}` : ''}</span>
+                        <span className={clsx('tabular', pnl >= 0 ? 'text-up' : 'text-down')}>{money(pnl, '')}</span>
+                        <ChevronRight className="size-4" />
+                      </Link>
+                      <ul className="ml-3 border-l border-line pl-2">{g.map((p) => <PositionRow key={p.id} p={p} action={close(p)} />)}</ul>
+                    </li>
+                  )}
+                </Fragment>
+              )
+            })}
+          </ul>
+          {q.hasNextPage && (
+            <Button variant="soft" block busy={q.isFetchingNextPage} className="my-2" onClick={() => q.fetchNextPage()}>Show older trades</Button>
+          )}
+        </Card>
+      ) : (
+        <Card className="py-1"><p className="py-8 text-center text-ink-3">No {tab} trades{account || signal ? ' here' : ' yet'}.</p></Card>
       )}
     </Page>
   )

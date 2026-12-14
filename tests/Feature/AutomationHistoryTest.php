@@ -99,6 +99,14 @@ class AutomationHistoryTest extends TestCase
         $this->getJson('/api/v1/history?status=ignored')->assertJsonPath('rows.0.id', $chat);
         $this->getJson('/api/v1/history?status=failed')->assertJsonCount(1, 'rows');
 
+        // outcome tabs: counts under the same filters, never counting other customers' signals
+        $counts = $this->getJson('/api/v1/history')->json('counts');
+        $this->assertSame(['all' => 4, 'executed' => 1, 'failed' => 1, 'skipped' => 0, 'submitted' => 1, 'no_action' => 1], $counts);
+        $this->assertSame(0, $this->getJson('/api/v1/history?symbol=EURUSD')->json('counts.all'));
+        // a filled signal links to the trade it opened
+        $this->assertSame(['open' => 1, 'closed' => 0, 'open_profit' => null], $rows[$filled]['positions']);
+        $this->assertSame(['open' => 0, 'closed' => 0, 'open_profit' => null], $rows[$nothing]['positions']);
+
         // detail and replay of another customer's signal: not found, not "forbidden" (no hint it exists)
         $this->getJson("/api/v1/history/{$hidden}")->assertNotFound();
         $this->getJson("/api/v1/history/{$hidden}/replay")->assertNotFound();

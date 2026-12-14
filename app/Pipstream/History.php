@@ -109,8 +109,9 @@ class History
         $skips = DB::table('notifications')->where('notifiable_id', $userId)->whereRaw("data->>'kind' = 'signal_skipped'")
             ->whereRaw("data->>'signal_id' = any(?)", ['{'.implode(',', $ids).'}'])->get(['data'])
             ->map(fn ($n) => json_decode($n->data, true))->groupBy('signal_id');
-        $profit = DB::table('positions')->where('user_id', $userId)->whereIn('signal_id', $ids)->whereNotNull('closed_at')
-            ->selectRaw('signal_id, sum(profit) p, count(*) n')->groupBy('signal_id')->get()->keyBy('signal_id');
+        $profit = DB::table('positions')->where('user_id', $userId)->whereIn('signal_id', $ids)
+            ->selectRaw("signal_id, sum(profit) filter (where closed_at is not null) p, count(*) filter (where closed_at is not null) n, count(*) filter (where status = 'open') o, sum(profit) filter (where status = 'open') op")
+            ->groupBy('signal_id')->get()->keyBy('signal_id');
         $intentSignal = $intents->pluck('signal_id', 'id');
         $bySignal = $orders->groupBy(fn ($o) => $intentSignal[$o->intent_id]);
 
@@ -144,7 +145,10 @@ class History
                 'legs' => $mine->count(), 'filled' => $ok, 'failed' => $bad,
                 'latency_ms' => $os->where('status', 'executed')->min('latency_ms'),
                 'tickets' => $os->pluck('ticket')->filter()->values(),
-                'accounts' => $acc, 'closed_profit' => isset($profit[$s->id]) ? round((float) $profit[$s->id]->p, 2) : null,
+                'accounts' => $acc, 'closed_profit' => ($profit[$s->id]->n ?? 0) > 0 ? round((float) $profit[$s->id]->p, 2) : null,
+                // the trades this signal opened on your accounts (links the Activity row to Trades)
+                'positions' => ['open' => (int) ($profit[$s->id]->o ?? 0), 'closed' => (int) ($profit[$s->id]->n ?? 0),
+                    'open_profit' => isset($profit[$s->id]->op) ? round((float) $profit[$s->id]->op, 2) : null],
                 'trace_id' => $s->trace_id,
             ];
         })->values()->all();

@@ -84,9 +84,15 @@ export type Position = {
   id: string; ticket: string; symbol: string; side: 'buy' | 'sell'; volume: number; open_price: number
   sl: number | null; tp: number | null; tp_index: number | null; channel: string | null; opened_at: string; profit: number | null
   status?: 'open' | 'closed'; close_price?: number | null; closed_at?: string | null
-  account?: TradeAccount; latency_ms?: number | null; filled_at?: string | null
+  account?: TradeAccount; latency_ms?: number | null; filled_at?: string | null; signal_id?: string
 }
-export type TradeAccount = { label: string | null; practice: boolean }
+export type TradeAccount = { id?: string; label: string | null; practice: boolean }
+export type TradeList = {
+  trades: Position[]; failed: FailedOrder[]; next: number | null
+  counts: { open: number; closed: number; failed: number }
+  days: { day: string; trades: number; profit: number }[]
+  accounts: (TradeAccount & { id: string })[]
+}
 export type FailedOrder = {
   id: string; action: string; status: 'failed' | 'rejected'; symbol: string | null; side: string | null; volume: number | null
   error: string | null; latency_ms: number | null; created_at: string; account: TradeAccount

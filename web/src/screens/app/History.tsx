@@ -1,21 +1,22 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ChevronLeft, ChevronRight, Download, Info, MessageSquarePlus, Play, SkipForward } from 'lucide-react'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Page, Section } from '../../components/AppShell'
 import { openFeedback } from '../../components/Feedback'
 import { Badge, Card, Spinner } from '../../components/ui'
 import { api } from '../../lib/api'
-import { price } from '../../lib/format'
+import { money, price, toDate } from '../../lib/format'
 import { stamp } from './Home'
 
 type Row = {
   id: string; at: string; channel: string | null; channel_id: string; message_id: number; edit: number; kind: string | null; symbol: string | null; side: string | null
   entry: unknown; sl: number | null; tps: number[]; parser: string; parser_reason: string | null; outcome: string; reason: string | null
   legs: number; filled: number; failed: number; latency_ms: number | null; tickets: string[]; accounts: { label: string; kind: string }[]; trace_id: string | null
+  closed_profit: number | null; positions?: { open: number; closed: number; open_profit: number | null }
 }
-type List = { rows: Row[]; page: number; more: boolean; channels: { id: string; title: string }[]; accounts: { id: string; label: string; kind: string }[]; definitions: Record<string, string> }
+type List = { rows: Row[]; page: number; more: boolean; counts?: Record<string, number>; channels: { id: string; title: string }[]; accounts: { id: string; label: string; kind: string }[]; definitions: Record<string, string> }
 
 export const OUTCOMES: Record<string, [string, 'up' | 'down' | 'warn' | 'neutral' | 'brand']> = {
   executed: ['Filled', 'up'],
@@ -29,6 +30,33 @@ export const OUTCOMES: Record<string, [string, 'up' | 'down' | 'warn' | 'neutral
 }
 
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+/** Outcome tabs: the outcomes a customer acts on, each with its count under the other filters. */
+const TABS: [string, string][] = [['', 'All'], ['executed', 'Filled'], ['failed', 'Refused'], ['skipped', 'Skipped'], ['submitted', 'Waiting'], ['no_action', 'No action']]
+
+/** "Today", "Yesterday" or "Fri 11 Dec", in the browser's time zone. */
+export function dayLabel(iso: string): string {
+  const d = toDate(iso)
+  const t = new Date()
+  const y = new Date(t)
+  y.setDate(t.getDate() - 1)
+  if (d.toDateString() === t.toDateString()) return 'Today'
+  if (d.toDateString() === y.toDateString()) return 'Yesterday'
+  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === t.getFullYear() ? undefined : 'numeric' })
+}
+
+/** The trades a signal opened, linking to them on the Trades page. */
+function TradesLink({ r }: { r: Row }) {
+  const p = r.positions
+  if (!p || p.open + p.closed === 0) return null
+  const pnl = p.closed ? r.closed_profit : p.open_profit
+  return (
+    <Link to={`/app/trades?signal=${r.id}&tab=${p.open ? 'open' : 'closed'}`} className="mt-0.5 block text-xs font-semibold text-brand tabular">
+      {[p.open && `${p.open} open`, p.closed && `${p.closed} closed`].filter(Boolean).join(' · ')}
+      {pnl != null && <span className={pnl >= 0 ? 'text-up' : 'text-down'}> {money(pnl, '')}</span>}
+    </Link>
+  )
+}
 
 /** Automation history: every signal from the channels you follow and what PipStream did with it. */
 export default function History() {
@@ -48,8 +76,16 @@ export default function History() {
       </span>
     }>
       <p className="text-[15px] text-ink-2">Every signal from the channels you follow, and exactly what PipStream did with it. Open one to see each step with its time.</p>
-      <Card className="grid grid-cols-2 gap-2 p-3 md:grid-cols-6">
-        <Select label="Outcome" value={f.status} onChange={(v) => set('status', v)} options={[['', 'All signals'], ...Object.entries(OUTCOMES).map(([k, [l]]) => [k, l] as [string, string])]} />
+      <div role="tablist" aria-label="Outcome" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+        {TABS.map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={f.status === k} onClick={() => set('status', k)}
+            className={clsx('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold', f.status === k ? 'bg-ink text-bg' : 'bg-surface-2 text-ink-2')}>
+            {l}{d?.counts && <span className={clsx('tabular', f.status === k ? 'opacity-70' : 'text-ink-3')}>{d.counts[k || 'all'] ?? 0}</span>}
+          </button>
+        ))}
+        {f.status === 'ignored' && <span className="inline-flex h-9 shrink-0 items-center rounded-xl bg-ink px-3 text-sm font-semibold text-bg">Not a signal</span>}
+      </div>
+      <Card className="grid grid-cols-2 gap-2 p-3 md:grid-cols-5">
         <Select label="Channel" value={f.channel} onChange={(v) => set('channel', v)} options={[['', 'All channels'], ...(d?.channels ?? []).map((c) => [c.id, c.title] as [string, string])]} />
         <Select label="Account" value={f.account} onChange={(v) => set('account', v)} options={[['', 'All accounts'], ...(d?.accounts ?? []).map((a) => [a.id, `${a.label} (${a.kind})`] as [string, string])]} />
         <label className="text-xs text-ink-3">Symbol<input className="mt-1 h-10 w-full rounded-xl border border-line bg-surface px-2 text-sm text-ink uppercase" value={f.symbol} onChange={(e) => set('symbol', e.target.value)} placeholder="XAUUSD" /></label>
@@ -68,20 +104,26 @@ export default function History() {
                 <tr><th className="p-3 font-semibold">Received</th><th className="p-3 font-semibold">Channel</th><th className="p-3 font-semibold">Signal</th><th className="p-3 font-semibold">Account</th><th className="p-3 font-semibold">Outcome</th><th className="p-3" /></tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {d.rows.map((r) => {
+                {d.rows.map((r, i) => {
                   const [label, tone] = OUTCOMES[r.outcome] ?? [r.outcome, 'neutral']
+                  const day = dayLabel(r.at)
                   return (
-                    <tr key={r.id} className="hover:bg-surface-2">
-                      <td className="p-3 whitespace-nowrap text-ink-3 tabular">{stamp(r.at)}</td>
+                    <Fragment key={r.id}>
+                    {(i === 0 || dayLabel(d.rows[i - 1].at) !== day) && (
+                      <tr className="bg-surface-2/60"><th colSpan={6} scope="rowgroup" className="px-3 py-1.5 text-left text-xs font-semibold tracking-wide text-ink-3 uppercase">{day}</th></tr>
+                    )}
+                    <tr className="hover:bg-surface-2">
+                      <td className="p-3 whitespace-nowrap text-ink-3 tabular">{toDate(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
                       <td className="max-w-[140px] truncate p-3">{r.channel}</td>
                       <td className="p-3">
                         <span className="font-semibold">{r.symbol ?? '—'} <span className={r.side === 'buy' ? 'text-up' : 'text-down'}>{r.side?.toUpperCase()}</span></span>
                         <span className="block text-xs text-ink-3 tabular">{r.kind}{r.sl != null ? ` · SL ${price(r.sl)}` : ''}{r.tps?.length ? ` · TP ${r.tps.map(price).join('/')}` : ''}{r.edit ? ' · edit' : ''}</span>
                       </td>
                       <td className="p-3 text-xs">{r.accounts.map((a) => <span key={a.label} className="mr-1 inline-block"><Badge tone={a.kind === 'practice' ? 'neutral' : 'brand'}>{a.label}</Badge></span>)}</td>
-                      <td className="p-3"><Badge tone={tone}>{label}</Badge>{r.reason && <span className="mt-0.5 block max-w-[220px] truncate text-xs text-ink-3" title={r.reason}>{r.reason}</span>}</td>
+                      <td className="p-3"><Badge tone={tone}>{label}</Badge>{r.reason && <span className="mt-0.5 block max-w-[220px] truncate text-xs text-ink-3" title={r.reason}>{r.reason}</span>}<TradesLink r={r} /></td>
                       <td className="p-3 text-right"><Link to={`/app/activity/${r.id}`} className="inline-flex items-center gap-1 font-semibold text-brand">Inspect <ChevronRight className="size-4" /></Link></td>
                     </tr>
+                    </Fragment>
                   )
                 })}
               </tbody>

@@ -40,6 +40,9 @@ class HistoryController extends Controller
 
         return [
             'rows' => History::rows($u->id, $signals->take($per)),
+            // signals per outcome under the same filters, for the outcome tabs
+            'counts' => collect(['all' => null, 'executed' => 'executed', 'failed' => 'failed', 'skipped' => 'skipped', 'submitted' => 'submitted', 'no_action' => 'no_action'])
+                ->map(fn ($st) => History::filtered($u->id, ['status' => $st] + $f)->count()),
             'page' => $page, 'more' => $signals->count() > $per,
             'channels' => DB::table('subscriptions')->join('channels', 'channels.id', '=', 'subscriptions.channel_id')
                 ->where('subscriptions.user_id', $u->id)->orderBy('channels.title')->get(['channels.id', 'channels.title']),

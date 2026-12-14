@@ -6,6 +6,7 @@ use App\Models\Position;
 use App\Pipstream\Accounts;
 use App\Pipstream\KillSwitch;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class HomeController extends Controller
@@ -149,33 +150,59 @@ class HomeController extends Controller
         ];
     }
 
+    /**
+     * The customer's trades (positions), newest first. Optional filters: status (open|closed),
+     * account, signal. Counts and day totals cover every matching trade, not just this page.
+     * Closed trades are ordered and grouped by close time (the day the P&L landed).
+     */
     public function trades(Request $r)
     {
         $u = $r->user();
+        $f = $r->validate(['status' => ['nullable', 'in:open,closed'], 'account' => ['nullable', 'string', 'max:40'],
+            'signal' => ['nullable', 'string', 'max:40'], 'tz' => ['nullable', 'timezone:all']]);
         $chanTitles = DB::table('channels')->pluck('title', 'id');
-        $accounts = DB::table('broker_accounts')->where('user_id', $u->id)->get(['id', 'label', 'connector'])->keyBy('id');
-        $pos = Position::where('user_id', $u->id)->orderByDesc('opened_at')->paginate(30);
+        $accounts = DB::table('broker_accounts')->where('user_id', $u->id)->orderBy('created_at')->get(['id', 'label', 'connector'])->keyBy('id');
+        $base = fn () => Position::where('user_id', $u->id)
+            ->when($f['account'] ?? null, fn ($q, $a) => $q->where('broker_account_id', $a))
+            ->when($f['signal'] ?? null, fn ($q, $s) => $q->where('signal_id', $s));
+        $status = $f['status'] ?? null;
+        $at = $status === 'closed' ? 'closed_at' : 'opened_at';
+        $pos = $base()->when($status, fn ($q) => $q->where('status', $status))->orderByDesc($at)->orderByDesc('id')->paginate(30);
         $items = collect($pos->items());
         // what the terminal answered when it opened each trade: fill time and speed
         $opens = DB::table('orders')->where('user_id', $u->id)->where('action', 'open')->where('status', 'executed')
             ->whereIn('ticket', $items->pluck('ticket'))->get(['broker_account_id', 'ticket', 'latency_ms', 'created_at'])
             ->keyBy(fn ($o) => $o->broker_account_id.'|'.$o->ticket);
-        $account = fn ($id) => ['label' => $accounts[$id]->label ?? null, 'practice' => ($accounts[$id]->connector ?? '') === 'paper'];
+        $account = fn ($id) => ['id' => $id, 'label' => $accounts[$id]->label ?? null, 'practice' => ($accounts[$id]->connector ?? '') === 'paper'];
+        // day totals in the customer's time zone, over all matching trades on the days shown
+        $tz = $f['tz'] ?? 'UTC';
+        $day = fn ($t) => $t ? Carbon::parse($t)->setTimezone($tz)->toDateString() : null;
+        $days = $items->map(fn ($p) => $day($p->{$at}))->filter()->unique()->values();
+        $totals = $days->isEmpty() ? collect() : $base()->when($status, fn ($q) => $q->where('status', $status))
+            ->whereRaw("({$at} at time zone ?)::date = any(?::date[])", [$tz, '{'.$days->implode(',').'}'])
+            ->selectRaw("({$at} at time zone ?)::date as d, count(*) as n, coalesce(sum(profit), 0) as p", [$tz])
+            ->groupBy('d')->get()->map(fn ($x) => ['day' => (string) $x->d, 'trades' => (int) $x->n, 'profit' => round((float) $x->p, 2)])->values();
+        $failed = fn () => DB::table('orders')->where('user_id', $u->id)->whereIn('status', ['failed', 'rejected'])
+            ->when($f['account'] ?? null, fn ($q, $a) => $q->where('broker_account_id', $a))
+            ->when($f['signal'] ?? null, fn ($q, $s) => $q->whereIn('intent_id', DB::table('trade_intents')->where('user_id', $u->id)->where('signal_id', $s)->select('id')));
 
         return ['trades' => $items->map(function ($p) use ($chanTitles, $opens, $account) {
             $o = $opens[$p->broker_account_id.'|'.$p->ticket] ?? null;
 
             return [
                 'id' => $p->id, 'ticket' => $p->ticket, 'symbol' => $p->symbol, 'side' => $p->side, 'volume' => $p->volume,
-                'open_price' => $p->open_price, 'close_price' => $p->close_price, 'sl' => $p->sl, 'tp' => $p->tp,
-                'status' => $p->status, 'profit' => $p->profit, 'channel' => $chanTitles[$p->channel_id] ?? null,
+                'open_price' => $p->open_price, 'close_price' => $p->close_price, 'sl' => $p->sl, 'tp' => $p->tp, 'tp_index' => $p->tp_index,
+                'status' => $p->status, 'profit' => $p->profit, 'channel' => $chanTitles[$p->channel_id] ?? null, 'signal_id' => $p->signal_id,
                 'opened_at' => $p->opened_at, 'closed_at' => $p->closed_at, 'account' => $account($p->broker_account_id),
                 'latency_ms' => $o->latency_ms ?? null, 'filled_at' => $o->created_at ?? null];
         }),
             // orders the broker or terminal refused, with its answer
-            'failed' => DB::table('orders')->where('user_id', $u->id)->whereIn('status', ['failed', 'rejected'])
-                ->orderByDesc('created_at')->limit(30)->get(['id', 'action', 'status', 'symbol', 'side', 'volume', 'error', 'latency_ms', 'created_at', 'broker_account_id'])
+            'failed' => $failed()->orderByDesc('created_at')->limit(30)->get(['id', 'action', 'status', 'symbol', 'side', 'volume', 'error', 'latency_ms', 'created_at', 'broker_account_id'])
                 ->map(fn ($o) => (array) $o + ['account' => $account($o->broker_account_id)]),
+            'counts' => ['open' => $base()->where('status', 'open')->count(), 'closed' => $base()->where('status', 'closed')->count(),
+                'failed' => $failed()->count()],
+            'days' => $totals,
+            'accounts' => $accounts->values()->map(fn ($a) => $account($a->id)),
             'next' => $pos->hasMorePages() ? $pos->currentPage() + 1 : null];
     }
 

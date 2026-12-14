@@ -19,7 +19,8 @@ const NAV = [
   { to: '/admin/review', label: 'Review', icon: Inbox },
   { to: '/admin/users', label: 'Customers', icon: Users },
   { to: '/admin/support', label: 'Support', icon: MessageCircle },
-  { to: '/admin/audit', label: 'Audit log', icon: ScrollText },
+  { to: '/admin/feedback', label: 'Feedback', icon: MessageCircle },
+  { to: '/admin/audit', label: 'Audit log', icon: ScrollText, superadmin: true },
   { to: '/admin/system', label: 'System', icon: Server },
   { to: '/admin/insights', label: 'Insights', icon: BarChart3, superadmin: true },
   { to: '/admin/revenue', label: 'Revenue', icon: Wallet, superadmin: true },
@@ -663,7 +664,10 @@ type UserDetail = {
   brokers: { id: string; connector: string; label: string | null; enabled: boolean; since: string }[]
   trades: { id: string; symbol: string; side: string | null; volume: number | null; open_price: number | null; close_price: number | null; status: string; profit: number | null; channel: string | null; opened_at: string }[]
   stats: { open: number; orders_30d: number; failed_30d: number; profit_30d: number }
-  audit: { id: number; action: string; actor: string; entity: string | null; created_at?: string; at?: string }[]
+  audit: { uid: string; action: string; actor: string; actor_type?: string; outcome?: string; reason?: string | null; entity: string | null; at?: string }[]
+  security?: { two_factor: boolean; two_factor_since: string | null
+    sessions: { id: string; ip: string | null; browser: string | null; os: string | null; place: string | null; last_seen_at: string | null; created_at: string }[]
+    history: { outcome: string; at: string; ip: string | null; browser: string | null; os: string | null; place: string | null }[] }
 }
 
 function Row({ k, children }: { k: string; children: ReactNode }) {
@@ -816,43 +820,49 @@ export function AdminUser() {
         </Card>
       ) : <p className="text-sm text-ink-3">No trades yet.</p>}
 
+      {d.security && (
+        <>
+          <h2 className="mt-6 mb-2 flex items-center gap-2 text-lg font-bold">Sign-in security {d.security.two_factor ? <Badge tone="up">2-step on</Badge> : <Badge>2-step off</Badge>}</h2>
+          <Card className="space-y-3 text-sm">
+            <p className="text-ink-3">Viewing this customer is recorded in the audit log. Locations are approximate, from the IP address.</p>
+            <div>
+              <p className="mb-1 font-semibold">Signed in now ({d.security.sessions.length})</p>
+              <ul className="divide-y divide-line">
+                {d.security.sessions.map((s) => <li key={s.id} className="py-1.5">{s.browser} · {s.os} · {s.place ?? 'unknown place'} · IP {s.ip} · active {ago(s.last_seen_at ?? s.created_at)}</li>)}
+              </ul>
+            </div>
+            <div>
+              <p className="mb-1 font-semibold">Recent sign-ins</p>
+              <ul className="divide-y divide-line">
+                {d.security.history.map((h, i) => <li key={i} className="flex gap-2 py-1.5"><Badge tone={h.outcome === 'success' ? 'up' : h.outcome === 'challenged' ? 'neutral' : 'down'}>{h.outcome}</Badge><span className="min-w-0 flex-1 truncate">{h.browser} · {h.os} · {h.place ?? '—'} · {h.ip}</span><span className="text-ink-3">{ago(h.at)}</span></li>)}
+              </ul>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="ghost" onClick={() => { const reason = window.prompt('Reason for signing this customer out everywhere (kept in the audit log):'); if (reason) act.mutate({ path: 'sign-out', body: { reason } }) }}>Sign out everywhere</Button>
+              {user?.role === 'superadmin' && d.security.two_factor && (
+                <Button variant="ghost" onClick={() => { const reason = window.prompt('Turn off 2-step sign-in only after verifying identity. Reason / ticket:'); if (reason) act.mutate({ path: 'two-factor-reset', body: { reason } }) }}>Reset 2-step sign-in</Button>
+              )}
+            </div>
+          </Card>
+        </>
+      )}
+
       <h2 className="mt-6 mb-2 text-lg font-bold">Activity</h2>
       {d.audit.length ? (
         <Card className="p-0">
           <ul className="divide-y divide-line text-sm">
             {d.audit.map((e) => (
-              <li key={e.id} className="flex flex-wrap gap-x-3 px-4 py-2.5">
+              <li key={e.uid} className="flex flex-wrap gap-x-3 px-4 py-2.5">
                 <span className="font-semibold">{e.action}</span>
-                <span className="text-ink-3">{e.actor === u.id ? 'by customer' : `by ${e.actor}`}</span>
-                <span className="ml-auto text-ink-3">{ago(e.at ?? e.created_at ?? '')}</span>
+                {e.outcome && e.outcome !== 'success' && <Badge tone="down">{e.outcome}</Badge>}
+                <span className="text-ink-3">{e.actor === u.id ? 'by customer' : `by ${e.actor_type ?? ''} ${e.actor}`}</span>
+                {e.reason && <span className="text-ink-2">“{e.reason}”</span>}
+                <span className="ml-auto text-ink-3">{ago(e.at ?? '')}</span>
               </li>
             ))}
           </ul>
         </Card>
       ) : <p className="text-sm text-ink-3">Nothing logged.</p>}
-    </>
-  )
-}
-
-export function AdminAudit() {
-  const q = useQuery({ queryKey: ['admin', 'audit'], queryFn: () => api<{ entries: any[] }>('admin/audit') })
-  if (!q.data) return <Spinner />
-  return (
-    <>
-      <H>Audit log</H>
-      <p className="mb-4 text-ink-2">Every sensitive action, append-only. The database refuses edits and deletes on this table.</p>
-      <Card className="p-0">
-        <ul className="divide-y divide-line text-sm">
-          {q.data.entries.map((e) => (
-            <li key={e.id} className="flex flex-wrap gap-x-3 px-4 py-3">
-              <span className="w-24 shrink-0 text-ink-3">{ago(e.at ?? e.created_at)}</span>
-              <span className="font-semibold">{e.action}</span>
-              <span className="text-ink-2">{e.entity} {e.entity_id}</span>
-              <span className="ml-auto text-ink-3">{e.actor}</span>
-            </li>
-          ))}
-        </ul>
-      </Card>
     </>
   )
 }

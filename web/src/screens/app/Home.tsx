@@ -4,9 +4,11 @@ import { ArrowDownRight, ArrowUpRight, ChevronRight, FlaskConical, Pause, Play, 
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Section } from '../../components/AppShell'
+import { HealthPanel } from '../../components/HealthPanel'
 import { InstallCard } from '../../components/Install'
 import { BetaPill, CrownMark, PlanCard, ThemeButton } from '../../components/Plan'
 import { Insights } from './Insights'
+import { openFeedback } from '../../components/Feedback'
 import { Avatar, Badge, Card, Logo, Spinner } from '../../components/ui'
 import { api, post } from '../../lib/api'
 import { ago, money, price, toDate } from '../../lib/format'
@@ -129,6 +131,9 @@ export default function Home() {
 
       <GuideCard fresh={!h.onboarding.complete || !h.onboarding.real_broker} />
 
+      <HealthPanel />
+
+      <h2 className="px-1 pt-1 text-sm font-semibold tracking-wide text-ink-3 uppercase">Trading results</h2>
       <div className="grid grid-cols-3 gap-2.5">
         {[
           ['Opened today', String(h.today.opened)],
@@ -182,7 +187,7 @@ export default function Home() {
       {!h.onboarding.real_broker && (
         <Link to="/app/brokers" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-4">
           <Badge tone="brand">Practice</Badge>
-          <span className="flex-1 text-[15px]">Trades go to practice money. Connect your broker when ready.</span>
+          <span className="flex-1 text-[15px]">Trades go to practice money. Next, try a MetaTrader <b>demo</b> account. Going live is up to you, whenever you're comfortable.</span>
           <ChevronRight className="size-5 text-ink-3" />
         </Link>
       )}
@@ -206,7 +211,7 @@ function BetaNote() {
     <div className="flex items-start gap-3 rounded-3xl border border-warn/30 bg-warn-soft p-4 text-sm">
       <FlaskConical className="mt-0.5 size-5 shrink-0 text-warn" />
       <span className="flex-1 text-ink-2">
-        <b className="text-warn">PipStream is in beta.</b> Signals are copied to your Practice account by default, and things may change as we improve. Tell us what you think.
+        <b className="text-warn">PipStream is in beta.</b> Signals are copied to your Practice account by default, and things may change as we improve. <button className="font-semibold text-brand underline" onClick={() => openFeedback()}>Tell us what you think.</button>
       </span>
       <button
         aria-label="Hide beta notice"

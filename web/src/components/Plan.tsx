@@ -20,19 +20,18 @@ export function CrownMark({ plan, className }: { plan?: PlanInfo | null; classNa
   return <Crown className={clsx('size-4 fill-current text-warn', className)} aria-label={`${plan.name} member`} />
 }
 
-/** "Founding member #3": one of the first customers, free for life with every feature. */
+/** "Founding Member", and "Founding Member #3" once every founding place is taken. */
 export function FoundingBadge({ number, className }: { number?: number | null; className?: string }) {
-  if (!number) return null
   return (
-    <span className={clsx('inline-flex items-center gap-1 rounded-full bg-coin px-2.5 py-0.5 text-xs font-bold', className)} title="One of PipStream's first members: free for life, every feature unlocked">
-      <Award className="size-3.5" /> Founding member #{number}
+    <span className={clsx('inline-flex items-center gap-1 rounded-full bg-coin px-2.5 py-0.5 text-xs font-bold', className)} title="One of PipStream's first members: Pro features at no cost while PipStream runs the service">
+      <Award className="size-3.5" /> Founding Member{number ? ` #${number}` : ''}
     </span>
   )
 }
 
 export function PlanBadge({ plan }: { plan?: PlanInfo | null }) {
   if (!plan) return null
-  if (plan.founding) return <FoundingBadge number={plan.founding} />
+  if (plan.founding_member) return <FoundingBadge number={plan.founding} />
   const premium = plan.tier === 'premium'
   return (
     <span className={clsx('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold', premium ? 'bg-warn-soft text-warn' : 'bg-surface-2 text-ink-2')}>
@@ -69,12 +68,12 @@ export function PlanCard({ plan }: { plan?: PlanInfo | null }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2 font-bold">
-            {plan.founding ? 'Founding member' : plan.lifetime ? 'Lifetime member' : premium ? `${plan.name} member` : 'Free plan'}
+            {plan.founding_member ? 'Founding Member' : plan.lifetime ? 'Lifetime member' : premium ? `${plan.name} member` : 'Free plan'}
             <PlanBadge plan={plan} />
           </span>
           <span className="block text-sm text-ink-2">
-            {plan.founding
-              ? `You were #${plan.founding} to join: free for life, with every feature unlocked.`
+            {plan.founding_member
+              ? `Your founding membership is active: Pro features at no cost for as long as PipStream runs the service. Nothing to pay, no expiry date.`
               : plan.lifetime
               ? 'Free for life, with every Pro feature.'
               : premium

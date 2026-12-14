@@ -67,9 +67,9 @@ export function ResetPassword() {
     setBusy(true)
     setErr(null)
     try {
-      const { user } = await post<{ user: User | null }>('auth/reset-password', { token, email, password })
+      const { user, two_factor } = await post<{ user: User | null; two_factor?: boolean }>('auth/reset-password', { token, email, password })
       await refresh()
-      nav(user ? (isAdmin(user) ? '/admin' : nextStep(user)) : '/login', { replace: true })
+      nav(user ? (isAdmin(user) ? '/admin' : nextStep(user)) : '/login', { replace: true, state: two_factor ? { notice: 'Password changed. Sign in with it and the code we email you.' } : undefined })
     } catch (e) {
       setErr(e as ApiError)
     } finally {
@@ -82,7 +82,7 @@ export function ResetPassword() {
       <Step
         back="/login"
         title="Choose a new password"
-        subtitle="Pick something you don't use anywhere else. You'll be signed in right after."
+        subtitle="Pick something you don't use anywhere else. Every device signed in with the old password is signed out."
         action={
           <Button type="submit" block busy={busy} disabled={!token}>
             Save new password

@@ -626,7 +626,7 @@ function Footer() {
       <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-8 text-sm text-ink-3 md:flex-row md:items-center md:justify-between">
         <span className="flex items-center gap-2"><Logo size={20} /> © {new Date().getFullYear()} · pips.stream</span>
         <nav className="flex flex-wrap gap-x-5 gap-y-2 font-semibold text-ink-2" aria-label="Legal">
-          {legalLinks.map(([d, label]) => <Link key={d} to={`/${d}`} className="hover:text-ink">{label}</Link>)}
+          {legalLinks.map(([to, label]) => <Link key={to} to={to} className="hover:text-ink">{label}</Link>)}
         </nav>
       </div>
       <p className="mx-auto max-w-6xl px-5 pb-8 text-sm text-ink-3">

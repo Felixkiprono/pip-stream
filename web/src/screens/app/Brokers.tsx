@@ -4,7 +4,8 @@ import { AlertTriangle, CheckCircle2, Cpu, FlaskConical, KeyRound, Loader2, Plus
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useSession } from '../../lib/session'
-import { Page } from '../../components/AppShell'
+import { Page, Section } from '../../components/AppShell'
+import { openFeedback } from '../../components/Feedback'
 import { BrokerTest } from '../../components/BrokerTest'
 import { RouteChannels } from '../../components/RouteChannels'
 import { EaPair } from '../../components/EaPair'
@@ -238,6 +239,7 @@ export default function Brokers() {
           </div>
         )
       )}
+      <Integrations />
     </Page>
   )
 }
@@ -353,5 +355,34 @@ function StatusLine({ s }: { s: BrokerStatus }) {
     <span className="mt-1 flex items-center gap-1.5 text-sm text-ink-2">
       <Loader2 className="size-4 animate-spin text-brand" /> {s.detail || 'Connecting'}
     </span>
+  )
+}
+
+const ROADMAP: { name: string; status: 'Available' | 'In development' | 'Planned' | 'Under consideration'; note: string }[] = [
+  { name: 'PipStream Practice account', status: 'Available', note: 'Simulated money inside PipStream. No broker needed.' },
+  { name: 'MetaTrader 4 and 5 (PipStream EA)', status: 'Available', note: 'Needs MetaTrader open on a Windows/Mac computer or VPS with the EA attached and AutoTrading on. Demo or live; live needs your confirmation per account.' },
+  { name: 'MetaTrader 4 and 5 (cloud, MetaApi)', status: 'Available', note: 'Runs through MetaApi, a third-party service; your login is sealed so only the trading engine can use it.' },
+  { name: 'Deriv options', status: 'Available', note: 'Rise/Fall and similar contracts with a Deriv API token.' },
+  { name: 'Hosted MetaTrader terminals run by PipStream', status: 'Under consideration', note: 'Being assessed for security and running cost. No date.' },
+  { name: 'cTrader, DXtrade, Match-Trader, TradingView alerts', status: 'Under consideration', note: 'Depends on each platform\'s API, permissions and terms. Tell us which you need.' },
+]
+const TONE = { Available: 'up', 'In development': 'brand', Planned: 'warn', 'Under consideration': 'neutral' } as const
+
+/** What PipStream connects to today, and what is only being looked at. Nothing unbuilt is offered as available. */
+function Integrations() {
+  return (
+    <Section title="Integrations" action={<button className="text-sm font-semibold text-brand" onClick={() => openFeedback({ category: 'broker', kind: 'idea', prompt: 'Which broker or platform should PipStream support next, and why?' })}>Ask for one</button>}>
+      <Card className="py-1">
+        <ul className="divide-y divide-line">
+          {ROADMAP.map((r) => (
+            <li key={r.name} className="flex items-start gap-3 py-3 text-sm">
+              <span className="min-w-0 flex-1"><span className="block font-semibold">{r.name}</span><span className="block text-ink-3">{r.note}</span></span>
+              <Badge tone={TONE[r.status]}>{r.status}</Badge>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <p className="mt-2 px-1 text-xs text-ink-3">PipStream doesn't connect to broker mobile apps. Your MT4/MT5 mobile app will still show the trades PipStream places through MetaTrader on a computer or VPS.</p>
+    </Section>
   )
 }

@@ -58,13 +58,13 @@ begin
 end $$;
 alter table audit_log enable trigger audit_log_no_update;
 
-create unique index audit_log_seq on audit_log(seq);
-create unique index audit_log_uid on audit_log(uid);
-create index audit_log_at on audit_log(at);
-create index audit_log_actor on audit_log(actor, at);
-create index audit_log_subject on audit_log(subject_user_id, at);
-create index audit_log_entity on audit_log(entity, entity_id);
-create index audit_log_request on audit_log(request_id);
+create unique index if not exists audit_log_seq on audit_log(seq);
+create unique index if not exists audit_log_uid on audit_log(uid);
+create index if not exists audit_log_at on audit_log(at);
+create index if not exists audit_log_actor on audit_log(actor, at);
+create index if not exists audit_log_subject on audit_log(subject_user_id, at);
+create index if not exists audit_log_entity on audit_log(entity, entity_id);
+create index if not exists audit_log_request on audit_log(request_id);
 
 create or replace function audit_log_chain() returns trigger language plpgsql as $$
 declare last audit_log;
@@ -93,6 +93,7 @@ SQL);
     {
         DB::unprepared(<<<'SQL'
 drop trigger if exists audit_log_chain on audit_log;
+drop index if exists audit_log_at; drop index if exists audit_log_actor; drop index if exists audit_log_entity;
 drop function if exists audit_log_chain();
 create or replace function audit_log_immutable() returns trigger language plpgsql as $$
 begin raise exception 'audit_log is append-only'; end $$;

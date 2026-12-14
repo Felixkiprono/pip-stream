@@ -27,6 +27,8 @@ import HomeScreen from './screens/app/Home'
 import SettingsScreen from './screens/app/Settings'
 import TradesScreen from './screens/app/Trades'
 import DetailScreen from './screens/app/Detail'
+import HistoryScreen, { HistoryDetail } from './screens/app/History'
+import SecurityScreen from './screens/app/Security'
 
 // The admin console is only for staff: keep it out of the customer download.
 const Admin = {
@@ -36,7 +38,8 @@ const Admin = {
   Parser: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminParser }))),
   Review: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminReview }))),
   Users: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminUsers }))),
-  Audit: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminAudit }))),
+  Audit: lazy(() => import('./screens/admin/Audit')),
+  Feedback: lazy(() => import('./screens/admin/Feedback')),
   User: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminUser }))),
   System: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminSystem }))),
   Email: lazy(() => import('./screens/admin/Email')),
@@ -72,6 +75,10 @@ export default function App() {
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/risk" element={<Legal doc="risk" />} />
+        <Route path="/founding-terms" element={<Legal doc="founding" />} />
+        <Route path="/acceptable-use" element={<Legal doc="aup" />} />
+        <Route path="/cookies" element={<Legal doc="cookies" />} />
+        <Route path="/how-it-works" element={<Legal doc="how" />} />
         <Route path="/guide" element={<GuidePage />} />
         <Route path="/welcome" element={<Welcome />} />
         <Route path="/signup" element={<Auth mode="signup" />} />
@@ -103,6 +110,9 @@ export default function App() {
           <Route path="billing" element={<BillingScreen />} />
           <Route path="brokers" element={<BrokersScreen />} />
           <Route path="guide" element={<AppGuide />} />
+          <Route path="activity" element={<HistoryScreen />} />
+          <Route path="activity/:id" element={<HistoryDetail />} />
+          <Route path="security" element={<SecurityScreen />} />
         </Route>
 
         <Route path="/admin" element={<RequireUser admin><Admin.Layout /></RequireUser>}>
@@ -113,6 +123,7 @@ export default function App() {
           <Route path="users" element={<Admin.Users />} />
           <Route path="users/:id" element={<Admin.User />} />
           <Route path="audit" element={<Admin.Audit />} />
+          <Route path="feedback" element={<Admin.Feedback />} />
           <Route path="system" element={<Admin.System />} />
           <Route path="email" element={<Admin.Email />} />
           <Route path="bot" element={<Admin.Bot />} />

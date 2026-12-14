@@ -1,6 +1,8 @@
 import clsx from 'clsx'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, CirclePlay, CreditCard, Globe, Home, Landmark, List, LogOut, Radio, Settings, Shield } from 'lucide-react'
+import { Bell, CirclePlay, CreditCard, Globe, History, Home, Landmark, List, LogOut, Radio, Settings, Shield, ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
+import { FeedbackButton, FeedbackHost } from './Feedback'
 import type { ReactNode } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { post } from '../lib/api'
@@ -18,7 +20,9 @@ const TABS = [
 ]
 // Reached from Settings on phones; listed in the sidebar on bigger screens.
 const MORE = [
+  { to: '/app/activity', label: 'Activity log', icon: History },
   { to: '/app/brokers', label: 'Brokers', icon: Landmark },
+  { to: '/app/security', label: 'Security', icon: ShieldCheck },
   { to: '/app/billing', label: 'Plan & billing', icon: CreditCard },
   { to: '/app/guide', label: 'Setup guide', icon: CirclePlay },
 ]
@@ -77,6 +81,7 @@ export function AppShell({ badge }: { badge?: number }) {
           {TABS.map((t) => side(t.to, t.label, t.icon, t.end, t.label === 'Alerts' ? badge : undefined))}
           <span className="mt-4 mb-1 px-3 text-xs font-semibold tracking-wide text-ink-3 uppercase">Account</span>
           {MORE.map((t) => side(t.to, t.label, t.icon))}
+          <FeedbackButton />
           <Link to="/" state={{ site: true }} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold text-ink-2 hover:bg-surface-2">
             <Globe className="size-5" /> PipStream website
           </Link>
@@ -95,8 +100,10 @@ export function AppShell({ badge }: { badge?: number }) {
       </aside>
 
       <div className="mx-auto w-full max-w-md min-w-0 pb-24 md:max-w-3xl md:px-4 md:pt-4 md:pb-10 lg:max-w-5xl lg:px-8">
+        <LegalUpdate />
         <Outlet />
       </div>
+      <FeedbackHost />
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/90 backdrop-blur-lg safe-bottom md:hidden">
         <ul className="mx-auto flex max-w-md">
@@ -115,6 +122,34 @@ export function AppShell({ badge }: { badge?: number }) {
           ))}
         </ul>
       </nav>
+    </div>
+  )
+}
+
+const DOC_NAMES: Record<string, [string, string]> = { terms: ['Terms of Service', '/terms'], privacy: ['Privacy Policy', '/privacy'], risk: ['Risk Disclosure', '/risk'] }
+
+/**
+ * Updated legal documents: asks for an explicit tick, never pre-ticked. It does not block the
+ * app, so pausing copying or closing trades is never held behind a consent screen.
+ */
+function LegalUpdate() {
+  const { user, refresh } = useSession()
+  const [ok, setOk] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const docs = user?.legal_outstanding ?? []
+  if (!docs.length) return null
+  return (
+    <div className="mx-4 mt-3 rounded-2xl border border-brand/30 bg-brand-soft p-4 text-sm text-ink-2 md:mx-0" role="region" aria-label="Updated documents">
+      <p className="font-semibold text-ink">We updated our {docs.map((d) => DOC_NAMES[d]?.[0] ?? d).join(', ')}</p>
+      <p className="mt-1">Please read what changed: {docs.map((d, i) => <span key={d}>{i ? ', ' : ''}<Link className="font-semibold text-brand underline" to={DOC_NAMES[d]?.[1] ?? '/terms'} target="_blank" rel="noopener">{DOC_NAMES[d]?.[0] ?? d}</Link></span>)}. Copying keeps working while you read.</p>
+      <label className="mt-2 flex items-start gap-2">
+        <input type="checkbox" className="mt-0.5 size-5 accent-[var(--brand)]" checked={ok} onChange={(e) => setOk(e.target.checked)} />
+        <span>I have read and accept the updated documents.</span>
+      </label>
+      <button disabled={!ok || busy} className="mt-2 inline-flex h-10 items-center rounded-2xl bg-brand px-4 font-semibold text-brand-ink disabled:opacity-50"
+        onClick={async () => { setBusy(true); try { await post('legal/accept', { documents: docs, accept: true }); await refresh() } finally { setBusy(false) } }}>
+        Accept
+      </button>
     </div>
   )
 }

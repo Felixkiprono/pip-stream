@@ -7,11 +7,12 @@ export type Onboarding = {
 export type PlanInfo = {
   id: string | null; name: string; status: string | null; tier: 'free' | 'premium'; lifetime: boolean
   founding?: number | null
+  founding_member?: boolean
   until: string | null; days_left: number | null
   limits: { brokers: number; live: boolean }
   usage: { brokers: number; channels: number }
 }
-export type User = { id: string; name: string | null; email: string; role: 'superadmin' | 'admin' | 'customer'; founding?: number | null; onboarding: Onboarding; plan?: PlanInfo; beta?: boolean }
+export type User = { id: string; name: string | null; email: string; role: 'superadmin' | 'admin' | 'customer'; founding?: number | null; onboarding: Onboarding; plan?: PlanInfo; beta?: boolean; legal_outstanding?: string[]; two_factor?: boolean }
 export type Stats = {
   days: number
   series: { day: string; signals: number; ignored: number; opened: number; pnl: number }[]

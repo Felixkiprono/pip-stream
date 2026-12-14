@@ -112,7 +112,7 @@ export default function Broker() {
     <Step
       step={5}
       title="Where should trades go?"
-      subtitle="Start on practice money and switch to your real broker whenever you're ready."
+      subtitle="Start on practice money, then a MetaTrader demo account. Use a live account only when you are comfortable: that is your decision, never a requirement."
       action={
         pick === 'paper' || saved ? (
           <Button block onClick={() => nav('/start/style')}>

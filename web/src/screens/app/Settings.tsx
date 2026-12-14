@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, CirclePlay, CreditCard, Globe, KeyRound, LogOut, Mail, Send, Shield, Wallet } from 'lucide-react'
+import { ChevronRight, CirclePlay, CreditCard, Globe, History, KeyRound, LogOut, Mail, Send, Shield, ShieldCheck, Wallet } from 'lucide-react'
+import { FeedbackButton, MyFeedback } from '../../components/Feedback'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Page, Section } from '../../components/AppShell'
@@ -121,8 +122,20 @@ export default function Settings() {
         </span>
       </Card>
 
-      <Section title="Sign-in">
-        <PasswordCard />
+      <Section title="Sign-in and security">
+        <div className="space-y-2">
+          <PasswordCard />
+          <Card className="py-0">
+            <ul className="divide-y divide-line">
+              <Row icon={<ShieldCheck className="size-5" />} title="Security" sub={user?.two_factor ? 'Two-step sign-in is on · devices · sign-in history' : 'Turn on two-step sign-in · devices · sign-in history'} to="/app/security" />
+              <Row icon={<History className="size-5" />} title="Activity log" sub="Every signal and what PipStream did with it · export" to="/app/activity" />
+            </ul>
+          </Card>
+        </div>
+      </Section>
+
+      <Section title="Your feedback" action={<FeedbackButton className="!px-0 !py-0 text-sm text-brand" label="Send feedback" />}>
+        <MyFeedback />
       </Section>
 
       <Section title="Your plan">
@@ -190,6 +203,7 @@ export default function Settings() {
             <Row icon={<CreditCard className="size-5" />} title="Plan and billing" to="/app/billing" />
             <Row icon={<CirclePlay className="size-5" />} title="Setup guide" sub="1-minute video, steps and test signals" to="/app/guide" />
             <Row icon={<Globe className="size-5" />} title="PipStream website" sub="Back to the home page" to="/" site />
+            <Row icon={<Shield className="size-5" />} title="How PipStream works" sub="What is automated, what stays with you, what we store" to="/how-it-works" site />
           </ul>
         </Card>
       </Section>

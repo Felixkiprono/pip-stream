@@ -171,6 +171,33 @@ class BrokersAndRulesTest extends TestCase
         $this->getJson('/api/v1/trades?status=pending')->assertUnprocessable();
     }
 
+    public function test_position_log_groups_trades_by_signal(): void
+    {
+        $u = $this->customer();
+        $b = $this->actingAs($u)->postJson('/api/v1/brokers', ['connector' => 'ea_bridge', 'platform' => 'mt4'])->json('broker.id');
+        $practice = BrokerAccount::where('user_id', $u->id)->where('connector', 'paper')->value('id');
+        $rows = [['a', $practice, 'sA', 1, 'closed', 5, '-3 hours'], ['b', $practice, 'sA', 2, 'open', 2.5, '-3 hours'],
+            ['c', $practice, 'sB', 1, 'closed', -1, '-2 hours'], ['d', $b, 'sC', null, 'closed', 4, '-1 hour']];
+        foreach ($rows as [$id, $acct, $sig, $tp, $status, $profit, $at]) {
+            DB::table('positions')->insert(['id' => $id, 'user_id' => $u->id, 'broker_account_id' => $acct, 'channel_id' => 'c', 'source_message_id' => 1,
+                'signal_id' => $sig, 'tp_index' => $tp, 'ticket' => "t{$id}", 'symbol' => 'XAUUSD', 'side' => 'buy', 'volume' => 0.01, 'status' => $status,
+                'profit' => $profit, 'opened_at' => now()->modify($at)]);
+        }
+        $other = $this->customer();
+        DB::table('positions')->insert(['id' => 'x', 'user_id' => $other->id, 'broker_account_id' => BrokerAccount::where('user_id', $other->id)->value('id'),
+            'channel_id' => 'c', 'source_message_id' => 1, 'signal_id' => 'sA', 'ticket' => 'tx', 'symbol' => 'XAUUSD', 'status' => 'open', 'profit' => 99]);
+
+        $all = $this->getJson('/api/v1/positions')->assertOk();
+        $all->assertJsonPath('counts', ['all' => 3, 'open' => 1, 'closed' => 2]);
+        $this->assertSame(['sC', 'sB', 'sA'], array_column($all->json('groups'), 'signal_id'));    // newest signal first
+        $a = $all->json('groups.2');
+        $this->assertSame([2, 1, 7.5], [$a['positions'], $a['open'], $a['profit']]);
+        $this->assertSame(['a', 'b'], array_column($a['legs'], 'id'));                             // only my legs, TP order
+        $this->getJson('/api/v1/positions?status=open')->assertJsonCount(1, 'groups')->assertJsonPath('groups.0.signal_id', 'sA');
+        $this->getJson('/api/v1/positions?status=closed')->assertJsonCount(2, 'groups');
+        $this->getJson("/api/v1/positions?account={$b}")->assertJsonCount(1, 'groups')->assertJsonPath('counts.all', 1);
+    }
+
     public function test_practice_trades_can_be_closed_by_hand_but_real_ones_cannot(): void
     {
         $u = $this->customer();

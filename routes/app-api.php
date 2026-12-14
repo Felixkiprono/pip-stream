@@ -57,6 +57,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('pulse', [HomeController::class, 'pulse']);
     Route::get('stats', [HomeController::class, 'stats']);
     Route::get('trades', [HomeController::class, 'trades']);
+    Route::get('positions', [HomeController::class, 'positions']);
     Route::get('alerts', [HomeController::class, 'alerts']);
     Route::post('alerts/read', [HomeController::class, 'markRead']);
     Route::get('alerts/{id}', [DetailController::class, 'alert']);

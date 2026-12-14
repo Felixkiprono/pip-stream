@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, CirclePlay, CreditCard, FlaskConical, Globe, History, Home, Info, Landmark, List, LogOut, Radio, Settings, Shield, ShieldCheck } from 'lucide-react'
+import { Bell, CirclePlay, CreditCard, FlaskConical, Globe, History, Home, Info, Landmark, Layers, List, LogOut, Radio, RadioTower, ScrollText, Settings, Shield, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { FeedbackButton, FeedbackHost } from './Feedback'
 import type { ReactNode } from 'react'
@@ -17,6 +17,12 @@ const TABS = [
   { to: '/app/channels', label: 'Channels', icon: Radio },
   { to: '/app/alerts', label: 'Alerts', icon: Bell },
   { to: '/app/settings', label: 'Settings', icon: Settings },
+]
+// The three logs; on phones they are reached from Settings.
+export const LOGS = [
+  { to: '/app/signal-log', label: 'Signal log', icon: RadioTower },
+  { to: '/app/trade-log', label: 'Trade log', icon: ScrollText },
+  { to: '/app/position-log', label: 'Position log', icon: Layers },
 ]
 // Reached from Settings on phones; listed in the sidebar on bigger screens.
 const MORE = [
@@ -76,6 +82,8 @@ export function AppShell({ badge }: { badge?: number }) {
         </div>
         <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4">
           {TABS.map((t) => side(t.to, t.label, t.icon, t.end, t.label === 'Alerts' ? badge : undefined))}
+          <span className="mt-4 mb-1 px-3 text-xs font-semibold tracking-wide text-ink-3 uppercase">Logs</span>
+          {LOGS.map((t) => side(t.to, t.label, t.icon))}
           <span className="mt-4 mb-1 px-3 text-xs font-semibold tracking-wide text-ink-3 uppercase">Account</span>
           {MORE.map((t) => side(t.to, t.label, t.icon))}
           <FeedbackButton />

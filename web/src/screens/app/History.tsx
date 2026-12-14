@@ -9,14 +9,15 @@ import { Badge, Card, Spinner } from '../../components/ui'
 import { api } from '../../lib/api'
 import { money, price, toDate } from '../../lib/format'
 import { stamp } from './Home'
+import { Chips } from './Logs'
 
-type Row = {
+export type Row = {
   id: string; at: string; channel: string | null; channel_id: string; message_id: number; edit: number; kind: string | null; symbol: string | null; side: string | null
   entry: unknown; sl: number | null; tps: number[]; parser: string; parser_reason: string | null; outcome: string; reason: string | null
   legs: number; filled: number; failed: number; latency_ms: number | null; tickets: string[]; accounts: { label: string; kind: string }[]; trace_id: string | null
   closed_profit: number | null; positions?: { open: number; closed: number; open_profit: number | null }
 }
-type List = { rows: Row[]; page: number; more: boolean; counts?: Record<string, number>; channels: { id: string; title: string }[]; accounts: { id: string; label: string; kind: string }[]; definitions: Record<string, string> }
+export type List = { rows: Row[]; page: number; more: boolean; counts?: Record<string, number>; channels: { id: string; title: string }[]; accounts: { id: string; label: string; kind: string }[]; definitions: Record<string, string> }
 
 export const OUTCOMES: Record<string, [string, 'up' | 'down' | 'warn' | 'neutral' | 'brand']> = {
   executed: ['Filled', 'up'],
@@ -32,7 +33,7 @@ export const OUTCOMES: Record<string, [string, 'up' | 'down' | 'warn' | 'neutral
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /** Outcome tabs: the outcomes a customer acts on, each with its count under the other filters. */
-const TABS: [string, string][] = [['', 'All'], ['executed', 'Filled'], ['failed', 'Refused'], ['skipped', 'Skipped'], ['submitted', 'Waiting'], ['no_action', 'No action']]
+export const OUTCOME_TABS: [string, string][] = [['', 'All'], ['executed', 'Filled'], ['failed', 'Refused'], ['skipped', 'Skipped'], ['submitted', 'Waiting'], ['no_action', 'No action']]
 
 /** "Today", "Yesterday" or "Fri 11 Dec", in the browser's time zone. */
 export function dayLabel(iso: string): string {
@@ -76,15 +77,7 @@ export default function History() {
       </span>
     }>
       <p className="text-[15px] text-ink-2">Every signal from the channels you follow, and exactly what PipStream did with it. Open one to see each step with its time.</p>
-      <div role="tablist" aria-label="Outcome" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
-        {TABS.map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={f.status === k} onClick={() => set('status', k)}
-            className={clsx('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold', f.status === k ? 'bg-ink text-bg' : 'bg-surface-2 text-ink-2')}>
-            {l}{d?.counts && <span className={clsx('tabular', f.status === k ? 'opacity-70' : 'text-ink-3')}>{d.counts[k || 'all'] ?? 0}</span>}
-          </button>
-        ))}
-        {f.status === 'ignored' && <span className="inline-flex h-9 shrink-0 items-center rounded-xl bg-ink px-3 text-sm font-semibold text-bg">Not a signal</span>}
-      </div>
+      <Chips label="Outcome" value={f.status} onChange={(v) => set('status', v)} items={[...OUTCOME_TABS.map(([k, l]) => [k, l, d?.counts?.[k || 'all']] as [string, string, number?]), ...(f.status === 'ignored' ? [['ignored', 'Not a signal'] as [string, string]] : [])]} />
       <Card className="grid grid-cols-2 gap-2 p-3 md:grid-cols-5">
         <Select label="Channel" value={f.channel} onChange={(v) => set('channel', v)} options={[['', 'All channels'], ...(d?.channels ?? []).map((c) => [c.id, c.title] as [string, string])]} />
         <Select label="Account" value={f.account} onChange={(v) => set('account', v)} options={[['', 'All accounts'], ...(d?.accounts ?? []).map((a) => [a.id, `${a.label} (${a.kind})`] as [string, string])]} />

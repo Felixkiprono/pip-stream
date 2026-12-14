@@ -9,6 +9,7 @@ import { api, post } from '../../lib/api'
 import { money, toDate } from '../../lib/format'
 import type { FailedOrder, Position, TradeList } from '../../lib/types'
 import { dayLabel } from './History'
+import { AccountChips } from './Logs'
 import { PositionRow, stamp } from './Home'
 
 const TABS = { open: 'Open', closed: 'Closed', failed: "Didn't copy" } as const
@@ -115,17 +116,7 @@ export default function Trades() {
 
   return (
     <Page title="Trades">
-      {first && first.accounts.length > 1 && (
-        <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Account">
-          {[{ id: '', label: 'All accounts', practice: false }, ...first.accounts].map((a) => (
-            <button key={a.id} role="tab" aria-selected={account === a.id} onClick={() => setParam('account', a.id)}
-              className={clsx('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold', account === a.id ? 'bg-ink text-bg' : 'bg-surface-2 text-ink-2')}>
-              {a.label ?? 'Broker'}
-              {a.id && <span className={clsx('text-[11px] font-bold uppercase', account === a.id ? 'opacity-70' : a.practice ? 'text-ink-3' : 'text-brand')}>{a.practice ? 'Practice' : 'Broker'}</span>}
-            </button>
-          ))}
-        </div>
-      )}
+      <AccountChips accounts={first?.accounts} value={account} onChange={(v) => setParam('account', v)} />
       {signal && (
         <div className="flex items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2 text-sm">
           <span className="min-w-0 flex-1 text-ink-2">Trades from one signal.</span>

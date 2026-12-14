@@ -13,6 +13,7 @@ use App\Http\Controllers\DetailController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\GoogleSignInController;
 use App\Http\Controllers\HistoryController;
+use App\Http\Controllers\HostingController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\SandboxController;
 use App\Http\Controllers\SecurityController;
@@ -108,6 +109,11 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('brokers/{broker}/live-confirm', [BrokerController::class, 'confirmLive']);
     Route::delete('brokers/{broker}', [BrokerController::class, 'destroy']);
 
+    // ------------------------------------------------------------ hosted MetaTrader waitlist (nothing is hosted yet)
+    Route::get('hosting', [HostingController::class, 'show']);
+    Route::post('hosting', [HostingController::class, 'store'])->middleware('throttle:writes');
+    Route::post('hosting/withdraw', [HostingController::class, 'withdraw'])->middleware('throttle:writes');
+
     // ------------------------------------------------------------ billing + settings
     Route::get('billing', [BillingController::class, 'show']);
     Route::post('billing/checkout', [BillingController::class, 'checkout']);
@@ -163,6 +169,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('audit/verify', [AuditController::class, 'verify'])->middleware('throttle:admin-test');
             Route::get('audit/{uid}', [AuditController::class, 'show']);
             Route::post('users/{user}/two-factor-reset', [AdminController::class, 'userResetTwoFactor'])->middleware('throttle:writes');
+            Route::get('hosting', [HostingController::class, 'index']);
+            Route::put('hosting/{id}', [HostingController::class, 'update']);
             Route::get('insights', [InsightsController::class, 'insights']);
             Route::get('revenue', [InsightsController::class, 'revenue']);
             Route::get('brokers', [InsightsController::class, 'brokers']);

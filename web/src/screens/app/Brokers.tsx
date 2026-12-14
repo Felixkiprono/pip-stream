@@ -229,8 +229,8 @@ export default function Brokers() {
               <Plus className="size-5 text-brand" />
             </button>
             <div className="grid grid-cols-2 gap-2">
-              <Button variant="soft" onClick={() => setAdding('metaapi')}>
-                <Plus className="size-4" /> MetaTrader, hosted <Badge tone="brand">Pro</Badge>
+              <Button variant="soft" onClick={() => navigate('/app/hosting')}>
+                <Plus className="size-4" /> MetaTrader, hosted <Badge tone="warn">Waiting list</Badge>
               </Button>
               <Button variant="soft" onClick={() => setAdding('deriv_options')}>
                 <Plus className="size-4" /> Deriv

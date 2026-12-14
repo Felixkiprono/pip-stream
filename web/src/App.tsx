@@ -30,6 +30,7 @@ import DetailScreen from './screens/app/Detail'
 import HistoryScreen, { HistoryDetail } from './screens/app/History'
 import SecurityScreen from './screens/app/Security'
 import SandboxScreen from './screens/app/Sandbox'
+import HostingScreen from './screens/app/Hosting'
 
 // The admin console is only for staff: keep it out of the customer download.
 const Admin = {
@@ -41,6 +42,7 @@ const Admin = {
   Users: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminUsers }))),
   Audit: lazy(() => import('./screens/admin/Audit')),
   Feedback: lazy(() => import('./screens/admin/Feedback')),
+  Hosting: lazy(() => import('./screens/admin/Hosting')),
   User: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminUser }))),
   System: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminSystem }))),
   Email: lazy(() => import('./screens/admin/Email')),
@@ -115,6 +117,7 @@ export default function App() {
           <Route path="activity/:id" element={<HistoryDetail />} />
           <Route path="security" element={<SecurityScreen />} />
           <Route path="sandbox" element={<SandboxScreen />} />
+          <Route path="hosting" element={<HostingScreen />} />
         </Route>
 
         <Route path="/admin" element={<RequireUser admin><Admin.Layout /></RequireUser>}>
@@ -126,6 +129,7 @@ export default function App() {
           <Route path="users/:id" element={<Admin.User />} />
           <Route path="audit" element={<Admin.Audit />} />
           <Route path="feedback" element={<Admin.Feedback />} />
+          <Route path="hosting" element={<Admin.Hosting />} />
           <Route path="system" element={<Admin.System />} />
           <Route path="email" element={<Admin.Email />} />
           <Route path="bot" element={<Admin.Bot />} />

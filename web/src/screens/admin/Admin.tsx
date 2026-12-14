@@ -21,6 +21,7 @@ const NAV = [
   { to: '/admin/support', label: 'Support', icon: MessageCircle },
   { to: '/admin/feedback', label: 'Feedback', icon: MessageCircle },
   { to: '/admin/audit', label: 'Audit log', icon: ScrollText, superadmin: true },
+  { to: '/admin/hosting', label: 'Hosting requests', icon: Server, superadmin: true },
   { to: '/admin/system', label: 'System', icon: Server },
   { to: '/admin/insights', label: 'Insights', icon: BarChart3, superadmin: true },
   { to: '/admin/revenue', label: 'Revenue', icon: Wallet, superadmin: true },

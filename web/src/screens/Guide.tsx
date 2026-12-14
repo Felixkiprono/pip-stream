@@ -198,6 +198,7 @@ export function GuideContent({ cta, inApp }: { cta: { to: string; label: string 
         </S>
         <S n={8} title="Keep MetaTrader 5 running">
           <p>Your computer places the trades, so MetaTrader must stay open and the computer awake and online. To copy around the clock without your computer, use a VPS or MetaTrader's own hosting (right-click your account in the Navigator → <b>Register a Virtual Server</b>).</p>
+          {inApp && <p className="text-sm text-ink-3">We're also planning to host MetaTrader for you on our servers. It isn't available yet, but you can <Link className="font-semibold text-brand underline" to="/app/hosting">join the waiting list</Link>.</p>}
         </S>
         <Tip tone="warn">
           <p className="flex items-center gap-1.5 font-bold text-warn"><RefreshCw className="size-4" /> Connected before today? Update to PipStream EA {EA_VERSION}.</p>

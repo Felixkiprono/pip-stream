@@ -66,6 +66,10 @@ return [
     // of a required one is asked to review the new one in the app (copying keeps working meanwhile).
     'legal_versions' => ['terms' => '2026-12-14', 'privacy' => '2026-12-14', 'risk' => '2026-12-14', 'founding' => '2026-12-14'],
 
+    // Hosted MetaTrader waitlist terms (web/src/screens/app/Hosting.tsx). Change the version whenever
+    // the wording there changes; each request stores the version the customer accepted.
+    'hosting_terms_version' => '2026-12-14',
+
     // Watchdog alerts (a worker, the engine or a customer's MetaTrader stopped; errors spiking):
     // comma-separated emails. Empty: the superadmin email above.
     'alert_emails' => env('PS_ALERT_EMAILS', ''),

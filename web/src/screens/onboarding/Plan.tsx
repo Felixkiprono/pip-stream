@@ -5,7 +5,9 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Badge, Button, ErrorNote, Spinner, Step } from '../../components/ui'
 import { api, post } from '../../lib/api'
+import { useSession } from '../../lib/session'
 import type { Billing } from '../../lib/types'
+import { PriceNote, PriceTag, usd } from '../../components/Pricing'
 
 export function PlanCards({ billing, pick, setPick }: { billing: Billing; pick: string; setPick: (p: string) => void }) {
   const perks: Record<string, string[]> = {
@@ -26,10 +28,7 @@ export function PlanCards({ billing, pick, setPick }: { billing: Billing; pick: 
               {p.name}
               {billing.current?.plan === p.id && <Badge tone="up">Current</Badge>}
             </span>
-            <span className="text-right">
-              <span className="text-xl font-bold tabular">{p.price ? `${p.currency} ${p.price.toLocaleString()}` : 'Free'}</span>
-              {!!p.price && <span className="block text-xs text-ink-3">per month</span>}
-            </span>
+            <span className="text-right text-xl">{p.price ? <PriceTag plan={p} /> : <span className="font-bold">Free</span>}</span>
           </span>
           <ul className="mt-3 space-y-1.5">
             {(perks[p.id] ?? []).map((t) => (
@@ -40,6 +39,7 @@ export function PlanCards({ billing, pick, setPick }: { billing: Billing; pick: 
           </ul>
         </button>
       ))}
+      <PriceNote pricing={billing} />
     </div>
   )
 }
@@ -55,7 +55,10 @@ export default function Plan() {
   const [pick, setPick] = useState('trial')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const paid = q.data?.plans.find((p) => p.id === pick)?.price
+  const { user } = useSession()
+  const free = user?.plan?.lifetime // founding / lifetime members: Pro is already theirs, nothing to buy or request
+  const paid = free ? 0 : q.data?.plans.find((p) => p.id === pick)?.price
+  const early = !!paid && q.data?.early_access
   return (
     <Step
       step={7}
@@ -71,6 +74,11 @@ export default function Plan() {
               setBusy(true)
               setErr('')
               try {
+                if (early) {
+                  // Pro opens to new members in stages: join the list, and practise on the free trial meanwhile
+                  await post('early-access', { plan: pick, currency: q.data?.display_currency })
+                  return nav('/start/done')
+                }
                 await checkout(pick)
               } catch (e) {
                 setErr((e as Error).message)
@@ -78,10 +86,14 @@ export default function Plan() {
               }
             }}
           >
-            {paid ? (
+            {early ? (
+              'Get early access and start practising free'
+            ) : paid ? (
               <>
-                <Smartphone className="size-4" /> Pay with M-Pesa or card
+                <Smartphone className="size-4" /> Pay {usd(paid)} by card or mobile money
               </>
+            ) : free ? (
+              'Continue: Pro is already yours'
             ) : (
               'Start my free trial'
             )}
@@ -91,6 +103,7 @@ export default function Plan() {
               Maybe later
             </Button>
           )}
+          {early && <p className="text-center text-xs text-ink-3">Pro is opening to new members in stages. We'll email you when your place opens. No card needed, nothing is charged now.</p>}
         </div>
       }
     >

@@ -57,11 +57,23 @@ export type Broker = { id: string; connector: 'paper' | 'ea_bridge' | 'metaapi' 
 /** Demo or real money, as MetaTrader reports it; real accounts need a yes before PipStream opens trades. */
 export type BrokerMoney = { kind: 'demo' | 'real' | 'unknown'; confirmed: boolean; needs_confirm: boolean; suffix: string | null }
 export type Style = { id: Rule['style']; label: string; blurb: string }
-export type Plan = { id: string; name: string; price: number; currency: string; live: boolean; brokers: number }
-export type Billing = {
-  current: { plan: string; plan_name: string; status: string; entitled: boolean; until: string | null } | null
+/** `price` is the real price, in `currency` (US dollars). `local` is only an estimate in the currency the customer chose. */
+export type Plan = { id: string; name: string; price: number; currency: string; live: boolean; brokers: number; local?: { currency: string; amount: number } | null }
+export type Pricing = {
   plans: Plan[]
+  display_currency: string
+  country: string | null
+  suggested_currency: string | null
+  currencies: { code: string; name: string }[]
+  rates_as_of: string | null
+  rates_source: string | null
+  early_access: boolean
+}
+export type AccessRequest = { id: string; plan_id: string; email: string; status: string; created_at: string; updated_at: string }
+export type Billing = Pricing & {
+  current: { plan: string; plan_name: string; status: string; entitled: boolean; until: string | null } | null
   can_pay: boolean
+  request: AccessRequest | null
 }
 export type Position = {
   id: string; ticket: string; symbol: string; side: 'buy' | 'sell'; volume: number; open_price: number

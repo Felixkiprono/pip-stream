@@ -5,10 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Plan;
 use App\Pipstream\Accounts;
 use App\Pipstream\Ids;
+use App\Pipstream\Pricing;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 
-/** Plans and Paystack checkout (cards and M-Pesa). Activation happens in the webhook. */
+/** Plans (priced in USD) and Paystack checkout. Activation happens in the webhook. Without Paystack keys, paid plans take early access requests. */
 class BillingController extends Controller
 {
     public function show(Request $r)
@@ -18,11 +19,11 @@ class BillingController extends Controller
         return [
             'current' => $b ? ['plan' => $b->plan_id, 'plan_name' => $b->plan?->name, 'status' => $b->status,
                 'entitled' => $b->isEntitled(), 'until' => $b->current_period_end] : null,
-            'plans' => Plan::where('id', '!=', 'lifetime')->orderBy('price_cents')->get()->map(fn ($p) => ['id' => $p->id, 'name' => $p->name,
-                'price' => $p->price_cents / 100, 'currency' => $p->currency, 'live' => $p->allow_live,
-                'brokers' => $p->max_accounts]),
             'can_pay' => (bool) config('pipstream.paystack_secret'),
-        ];
+            // paid plans aren't open to new members yet: "Get early access" instead of a checkout
+            'early_access' => ! config('pipstream.paystack_secret'),
+            'request' => AccessRequestController::latest($r->user()->id),
+        ] + Pricing::present($r, $r->user()->price_currency);
     }
 
     public function checkout(Request $r)

@@ -1,16 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Award, Check, CircleCheck, Crown, Infinity as InfinityIcon, Minus, ShieldCheck, Smartphone, Sparkles } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Page } from '../../components/AppShell'
 import { Button, ErrorNote, Spinner } from '../../components/ui'
-import { api } from '../../lib/api'
+import { api, post, put } from '../../lib/api'
+import { CurrencyPicker, EarlyAccess, PriceNote, PriceTag, usd } from '../../components/Pricing'
 import { useSession } from '../../lib/session'
 import type { Billing as B, PlanInfo } from '../../lib/types'
 import { checkout } from '../onboarding/Plan'
-
-const fmt = (n: number, cur: string) => `${cur} ${n.toLocaleString()}`
 
 /** The plan you're on, big and clear: what it is, how long, what you use of it. */
 function CurrentPlan({ plan }: { plan: PlanInfo }) {
@@ -76,7 +75,7 @@ function CurrentPlan({ plan }: { plan: PlanInfo }) {
 type Feature = [string, ReactNode, ReactNode]
 
 /** Free vs Pro, feature by feature. Lifetime members see Pro as what they have. */
-function Compare({ billing, plan, onUpgrade, busy }: { billing: B; plan: PlanInfo; onUpgrade: () => void; busy: boolean }) {
+function Compare({ billing, plan, onUpgrade, busy, onRequest, onWithdraw }: { billing: B; plan: PlanInfo; onUpgrade: () => void; busy: boolean; onRequest: () => void; onWithdraw: () => Promise<void> }) {
   const free = billing.plans.find((p) => p.price === 0)
   const pro = billing.plans.find((p) => p.price > 0)
   if (!free || !pro) return null
@@ -101,7 +100,7 @@ function Compare({ billing, plan, onUpgrade, busy }: { billing: B; plan: PlanInf
           return (
             <div key={p.id} className="text-center">
               <span className="flex items-center justify-center gap-1 font-bold">{p.price > 0 && <Crown className="size-4 fill-current text-warn" />}{p.price > 0 && plan.lifetime ? 'Pro / Lifetime' : p.name}</span>
-              <span className="block text-sm text-ink-2 tabular">{p.price ? <>{fmt(p.price, p.currency)}<span className="text-xs text-ink-3"> /mo</span></> : 'Free'}</span>
+              <span className="block text-sm text-ink-2">{p.price ? <PriceTag plan={p} align="center" /> : 'Free'}</span>
               {current && <span className="mt-1 inline-block rounded-full bg-up-soft px-2 py-0.5 text-[10px] font-bold text-up uppercase">{plan.lifetime && p.price ? 'Yours free' : 'Current'}</span>}
             </div>
           )
@@ -119,13 +118,15 @@ function Compare({ billing, plan, onUpgrade, busy }: { billing: B; plan: PlanInf
       {!premium && (
         <div className="border-t border-line p-4 md:p-5">
           {billing.can_pay ? (
-            <Button block busy={busy} onClick={onUpgrade}>
-              <Smartphone className="size-4" /> Upgrade to Pro: {fmt(pro.price, pro.currency)}/month, M-Pesa or card
-            </Button>
+            <>
+              <Button block busy={busy} onClick={onUpgrade}>
+                <Smartphone className="size-4" /> Upgrade to Pro: {usd(pro.price)}/month, card or mobile money
+              </Button>
+              <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-ink-3"><ShieldCheck className="size-3.5" /> Cancel any time. Your practice history stays.</p>
+            </>
           ) : (
-            <p className="text-center text-sm text-ink-3">Payments open soon. Keep practicing for now.</p>
+            <EarlyAccess plan={pro} request={billing.request} currency={billing.display_currency} signedIn onDone={onRequest} onWithdraw={onWithdraw} />
           )}
-          <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-ink-3"><ShieldCheck className="size-3.5" /> Cancel any time. Your practice history stays.</p>
         </div>
       )}
     </section>
@@ -135,6 +136,8 @@ function Compare({ billing, plan, onUpgrade, busy }: { billing: B; plan: PlanInf
 export default function Billing() {
   const [params] = useSearchParams()
   const { user } = useSession()
+  const qc = useQueryClient()
+  const [savingCur, setSavingCur] = useState(false)
   const q = useQuery({ queryKey: ['billing'], queryFn: () => api<B>('billing'), refetchInterval: params.get('paid') ? 3000 : false })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -153,6 +156,19 @@ export default function Billing() {
     }
   }
 
+  async function setCurrency(c: string) {
+    setSavingCur(true)
+    try {
+      await put('settings', { price_currency: c === 'USD' ? null : c })
+      await qc.invalidateQueries({ queryKey: ['billing'] })
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setSavingCur(false)
+    }
+  }
+  const refresh = () => qc.invalidateQueries({ queryKey: ['billing'] })
+
   return (
     <Page title="Plan & billing">
       {params.get('paid') && (
@@ -162,7 +178,14 @@ export default function Billing() {
       )}
       <div className="grid gap-4 lg:grid-cols-[1fr_1.15fr] lg:items-start">
         <CurrentPlan plan={user.plan} />
-        <Compare billing={q.data} plan={user.plan} onUpgrade={upgrade} busy={busy} />
+        <div className="space-y-3">
+          <Compare billing={q.data} plan={user.plan} onUpgrade={upgrade} busy={busy} onRequest={refresh}
+            onWithdraw={async () => { await post('early-access/withdraw'); await refresh() }} />
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <PriceNote pricing={q.data} className="max-w-md text-xs text-ink-3" />
+            <CurrencyPicker pricing={q.data} value={q.data.display_currency} onChange={setCurrency} busy={savingCur} />
+          </div>
+        </div>
       </div>
       <ErrorNote>{err}</ErrorNote>
     </Page>

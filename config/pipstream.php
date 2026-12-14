@@ -47,6 +47,13 @@ return [
     'paystack_secret' => env('PAYSTACK_SECRET_KEY'),
     'paystack_currency' => env('PAYSTACK_CURRENCY', 'KES'),
 
+    // Prices are in US dollars and that is what's billed. A customer may choose to see an estimate in
+    // their own currency, converted with live rates from fx_url (USD base, no key; cached fx_cache_minutes,
+    // the last good rates kept for fx_stale_days if the API is down, then prices show in USD only).
+    'fx_url' => env('PS_FX_URL', 'https://open.er-api.com/v6/latest/USD'),
+    'fx_cache_minutes' => (int) env('PS_FX_CACHE_MINUTES', 360),
+    'fx_stale_days' => (int) env('PS_FX_STALE_DAYS', 7),
+
     // Free for life (Lifetime plan, Pro limits): comma-separated emails, kept in .env
     'lifetime_emails' => array_values(array_filter(array_map(fn ($e) => strtolower(trim($e)),
         explode(',', (string) env('PS_LIFETIME_EMAILS', ''))))),

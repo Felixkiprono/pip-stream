@@ -43,6 +43,7 @@ const Admin = {
   Audit: lazy(() => import('./screens/admin/Audit')),
   Feedback: lazy(() => import('./screens/admin/Feedback')),
   Hosting: lazy(() => import('./screens/admin/Hosting')),
+  EarlyAccess: lazy(() => import('./screens/admin/EarlyAccess')),
   User: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminUser }))),
   System: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminSystem }))),
   Email: lazy(() => import('./screens/admin/Email')),
@@ -130,6 +131,7 @@ export default function App() {
           <Route path="audit" element={<Admin.Audit />} />
           <Route path="feedback" element={<Admin.Feedback />} />
           <Route path="hosting" element={<Admin.Hosting />} />
+          <Route path="early-access" element={<Admin.EarlyAccess />} />
           <Route path="system" element={<Admin.System />} />
           <Route path="email" element={<Admin.Email />} />
           <Route path="bot" element={<Admin.Bot />} />

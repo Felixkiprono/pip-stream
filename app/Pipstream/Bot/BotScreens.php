@@ -412,7 +412,14 @@ class BotScreens
             $lines[] = $p['days_left'] !== null
                 ? ($p['days_left'] > 0 ? "{$p['days_left']} day".($p['days_left'] === 1 ? '' : 's').' left on your free trial.' : 'Your free trial has ended.')
                 : 'Practice trading with no time limit.';
-            $buttons = [['⭐ Upgrade to Pro in the app' => Bot::app('/app/billing')]];
+            if (($pro = \App\Models\Plan::find('pro')) && $pro->price_cents > 0) {
+                // US dollars is the price; an estimate in the currency the customer picked in the app, if any
+                $usd = $pro->price_cents / 100;
+                $local = $u->price_currency ? \App\Pipstream\Pricing::convert($usd, $u->price_currency) : null;
+                $lines[] = 'Pro: US$'.self::n($usd).' a month'.($local ? " (≈ {$u->price_currency} ".number_format($local, $local < 100 ? 1 : 0).')' : '');
+            }
+            // paid plans open to new members in stages until payments are switched on
+            $buttons = [[(config('pipstream.paystack_secret') ? '⭐ Upgrade to Pro in the app' : '⭐ Get early access to Pro') => Bot::app('/app/billing')]];
         }
         $lines[] = '';
         $lines[] = 'Live trading with real money: '.($p['limits']['live'] ? '✅ Included' : 'Pro only');

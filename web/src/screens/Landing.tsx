@@ -9,6 +9,8 @@ import { Link, Navigate, useLocation } from 'react-router'
 import { BetaPill, ThemeButton } from '../components/Plan'
 import { Logo } from '../components/ui'
 import { GuideVideo } from '../components/GuideVideo'
+import { CurrencyPicker, EarlyAccess, PriceNote, PriceTag } from '../components/Pricing'
+import type { Pricing as PricingT } from '../lib/types'
 import { api, post } from '../lib/api'
 import { legalLinks } from './Legal'
 import { isAdmin, nextStep, useSession } from '../lib/session'
@@ -59,6 +61,7 @@ export default function Landing() {
       <TryIt />
       <Safety />
       <Features />
+      <Pricing />
       <FinalCta />
       <Footer />
     </div>
@@ -101,6 +104,7 @@ function Nav() {
           <a href="#how" className="hidden px-3 text-sm font-semibold text-ink-2 hover:text-ink md:block">How it works</a>
           <a href="#guide" className="hidden px-3 text-sm font-semibold text-ink-2 hover:text-ink md:block">Setup video</a>
           <a href="#safety" className="hidden px-3 text-sm font-semibold text-ink-2 hover:text-ink md:block">Safety</a>
+          <a href="#pricing" className="hidden px-3 text-sm font-semibold text-ink-2 hover:text-ink md:block">Pricing</a>
           <ThemeButton />
           <NavAccount />
         </nav>
@@ -604,6 +608,63 @@ function Features() {
 }
 
 /* ------------------------------------------------------------------ pricing, faq, footer */
+
+/** The visitor's "show prices in" choice; USD (the price) unless they pick another currency. */
+function useDisplayCurrency(): [string, (c: string) => void] {
+  const [c, setC] = useState(() => { try { return localStorage.getItem('ps_price_currency') || 'USD' } catch { return 'USD' } })
+  return [c, (v: string) => { setC(v); try { v === 'USD' ? localStorage.removeItem('ps_price_currency') : localStorage.setItem('ps_price_currency', v) } catch { /* private mode */ } }]
+}
+
+function Pricing() {
+  const { user } = useSession()
+  const [cur, setCur] = useDisplayCurrency()
+  const q = useQuery({ queryKey: ['pricing', cur], queryFn: () => api<PricingT>(`pricing${cur === 'USD' ? '' : `?currency=${cur}`}`), staleTime: 300_000, placeholderData: (prev) => prev })
+  const trial = q.data?.plans.find((p) => p.price === 0)
+  const pro = q.data?.plans.find((p) => p.price > 0)
+  const perks: Record<string, string[]> = {
+    trial: ['Copy every channel to practice money', 'Live dashboard, trade alerts in Telegram', 'Per-signal history: what was read and why', '14 days, no card'],
+    pro: ['Everything in the free trial', 'Copy into your real MT5 or Deriv account', `Up to ${pro?.brokers ?? 3} broker accounts`, 'Per-channel risk and daily loss limits'],
+  }
+  return (
+    <Section id="pricing" eyebrow="Pricing" title="Practise free. Go Pro when you're ready." sub="Start on practice money with every channel. Pro adds copying into your real broker account.">
+      {!q.data || !trial || !pro ? <div className="h-64" /> : (
+        <>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <FoundingSpots />
+            <CurrencyPicker pricing={q.data} value={q.data.display_currency} onChange={setCur} />
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="flex flex-col rounded-[28px] border border-line bg-surface p-6">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="text-xl font-bold">{trial.name}</h3>
+                <PriceTag plan={trial} big />
+              </div>
+              <ul className="mt-5 flex-1 space-y-2">
+                {perks.trial.map((t) => <li key={t} className="flex gap-2 text-[15px] text-ink-2"><Check className="mt-0.5 size-4 shrink-0 text-up" /> {t}</li>)}
+              </ul>
+              <Cta className="mt-6 w-full">Start free</Cta>
+            </div>
+            <div className="flex flex-col rounded-[28px] border-2 border-brand bg-surface p-6">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="text-xl font-bold">{pro.name}</h3>
+                <PriceTag plan={pro} big />
+              </div>
+              <ul className="mt-5 flex-1 space-y-2">
+                {perks.pro.map((t) => <li key={t} className="flex gap-2 text-[15px] text-ink-2"><Check className="mt-0.5 size-4 shrink-0 text-up" /> {t}</li>)}
+              </ul>
+              <div className="mt-6">
+                {q.data.early_access
+                  ? <EarlyAccess plan={pro} signedIn={!!user} currency={q.data.display_currency} />
+                  : <Cta className="w-full">Start free, upgrade any time</Cta>}
+              </div>
+            </div>
+          </div>
+          <PriceNote pricing={q.data} className="mt-4 text-sm text-ink-3" />
+        </>
+      )}
+    </Section>
+  )
+}
 
 function FinalCta() {
   return (

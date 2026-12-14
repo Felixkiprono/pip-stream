@@ -47,7 +47,7 @@ class AdminInsightsTest extends TestCase
         ]);
         DB::table('positions')->insert(['id' => 'p1', 'user_id' => $u->id, 'broker_account_id' => $b, 'channel_id' => $ch->id,
             'source_message_id' => 1, 'signal_id' => 'sig1', 'ticket' => '77', 'symbol' => 'XAUUSD', 'side' => 'buy', 'volume' => 0.01]);
-        DB::table('invoices')->insert(['id' => 'inv1', 'user_id' => $u->id, 'amount_cents' => 250000, 'currency' => 'KES', 'provider' => 'paystack', 'status' => 'paid']);
+        DB::table('invoices')->insert(['id' => 'inv1', 'user_id' => $u->id, 'amount_cents' => 1900, 'currency' => 'USD', 'provider' => 'paystack', 'status' => 'paid']);
 
         // requests update last seen
         $this->assertNotNull($u->fresh()->last_seen_at);
@@ -62,7 +62,7 @@ class AdminInsightsTest extends TestCase
         $r->assertJsonPath('window.fills', 1)->assertJsonPath('window.failed', 1)
             ->assertJsonPath('failures.0.reason', 'market closed')
             ->assertJsonPath('top_customers.0.email', 'trader@example.com')
-            ->assertJsonPath('revenue.all_time.0.cents', 250000)
+            ->assertJsonPath('revenue.all_time.0.cents', 1900)
             ->assertJsonPath('people.seen_1d', 1)
             ->assertJsonPath('top_channels.0.followers', 1);
         $this->assertCount(7, $r->json('series'));
@@ -97,7 +97,7 @@ class AdminInsightsTest extends TestCase
     {
         $sa = $this->superadmin();
         $pay = function (User $u, int $daysAgo, string $ref) {
-            DB::table('invoices')->insert(['id' => 'inv_'.$ref, 'user_id' => $u->id, 'amount_cents' => 250000, 'currency' => 'KES',
+            DB::table('invoices')->insert(['id' => 'inv_'.$ref, 'user_id' => $u->id, 'amount_cents' => 1900, 'currency' => 'USD',
                 'provider' => 'paystack', 'provider_ref' => $ref, 'status' => 'paid', 'created_at' => now()->subDays($daysAgo)]);
         };
         $plan = fn (User $u, string $plan, ?int $endsInDays) => DB::table('billing_subscriptions')->where('user_id', $u->id)
@@ -122,11 +122,11 @@ class AdminInsightsTest extends TestCase
             'HTTP_X_PAYSTACK_SIGNATURE' => hash_hmac('sha512', $body, 'sk_test_secret')], $body)->assertOk();
 
         $r = $this->actingAs($sa)->getJson('/api/v1/admin/revenue?days=30')->assertOk();
-        $r->assertJsonPath('currency', 'KES')
+        $r->assertJsonPath('currency', 'USD')
             ->assertJsonPath('now.paying', 2)
-            ->assertJsonPath('now.mrr', 500000)
-            ->assertJsonPath('now.arpu', 250000)
-            ->assertJsonPath('window.cents', 500000)        // the 10- and 26-day-old payments
+            ->assertJsonPath('now.mrr', 3800)
+            ->assertJsonPath('now.arpu', 1900)
+            ->assertJsonPath('window.cents', 3800)        // the 10- and 26-day-old payments
             ->assertJsonPath('window.new_payers', 1)        // fresh
             ->assertJsonPath('window.renewals', 1)          // loyal's second payment
             ->assertJsonPath('window.paying_at_start', 2)   // loyal and gone were covered 29 days ago
@@ -138,8 +138,8 @@ class AdminInsightsTest extends TestCase
             ->assertJsonPath('failed.0.email', 'gone@example.com')
             ->assertJsonPath('lifetime', 1);
         $this->assertCount(30, $r->json('series'));
-        $this->assertSame(500000, $r->json('series.29.mrr'));   // paid in the last 30 days
+        $this->assertSame(3800, $r->json('series.29.mrr'));   // paid in the last 30 days
         $this->assertSame(2, $r->json('series.29.payers'));
-        $this->assertSame(500000, $r->json('series.0.mrr'));    // 29 days ago: loyal's 40-day and gone's 50-day payments
+        $this->assertSame(3800, $r->json('series.0.mrr'));    // 29 days ago: loyal's 40-day and gone's 50-day payments
     }
 }

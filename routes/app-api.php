@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccessRequestController;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\AuditController;
 use App\Http\Controllers\Admin\BotController;
@@ -26,6 +27,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('auth/me', [AuthController::class, 'me']);
 Route::get('founding', [AuthController::class, 'founding']);
 Route::post('visit', [VisitController::class, 'store'])->middleware('throttle:visits');
+// prices (USD, with an optional estimate in another currency) and "Get early access" (signed in or not)
+Route::get('pricing', [AccessRequestController::class, 'pricing']);
+Route::post('early-access', [AccessRequestController::class, 'store'])->middleware('throttle:early-access');
 Route::middleware('throttle:auth')->group(function () {
     Route::post('auth/register', [AuthController::class, 'register']);
     Route::post('auth/login', [AuthController::class, 'login']);
@@ -113,6 +117,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('hosting', [HostingController::class, 'show']);
     Route::post('hosting', [HostingController::class, 'store'])->middleware('throttle:writes');
     Route::post('hosting/withdraw', [HostingController::class, 'withdraw'])->middleware('throttle:writes');
+    Route::post('early-access/withdraw', [AccessRequestController::class, 'withdraw'])->middleware('throttle:writes');
 
     // ------------------------------------------------------------ billing + settings
     Route::get('billing', [BillingController::class, 'show']);
@@ -171,6 +176,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('users/{user}/two-factor-reset', [AdminController::class, 'userResetTwoFactor'])->middleware('throttle:writes');
             Route::get('hosting', [HostingController::class, 'index']);
             Route::put('hosting/{id}', [HostingController::class, 'update']);
+            Route::get('early-access', [AccessRequestController::class, 'index']);
+            Route::put('early-access/{id}', [AccessRequestController::class, 'update']);
             Route::get('insights', [InsightsController::class, 'insights']);
             Route::get('revenue', [InsightsController::class, 'revenue']);
             Route::get('brokers', [InsightsController::class, 'brokers']);

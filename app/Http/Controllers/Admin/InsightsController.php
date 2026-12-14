@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\BrokerController;
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\BrokerAccount;
+use App\Models\PlatformSetting;
 use App\Pipstream\Visitors;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -327,7 +330,8 @@ class InsightsController extends Controller
         $re = Visitors::HOSTING;
         // every filter works on single page views, so the charts and the table always agree
         $base = function ($since = null, $until = null) use ($d, $traffic, $from, $re) {
-            $q = DB::table('landing_visits')->where('landing_visits.created_at', '>=', $since ?? $from);
+            // the team's own visits (staff accounts, excluded IPs) never count
+            $q = Visitors::withoutStaff(DB::table('landing_visits'))->where('landing_visits.created_at', '>=', $since ?? $from);
             if ($until) {
                 $q->where('landing_visits.created_at', '<', $until);
             }
@@ -376,7 +380,7 @@ class InsightsController extends Controller
                 'bounces' => (int) $r->bounces, 'avg_secs' => $r->avg_secs === null ? null : (int) round($r->avg_secs),
                 'per_visitor' => $r->per_visitor === null ? null : round((float) $r->per_visitor, 2), 'hosting' => (int) $r->hosting, 'returning' => (int) $r->returning];
         };
-        $summary = $totals($pv) + ['all_time' => DB::table('landing_visits')->distinct()->count('visitor_id')];
+        $summary = $totals($pv) + ['all_time' => Visitors::withoutStaff(DB::table('landing_visits'))->distinct()->count('visitor_id')];
         $prev = $totals($per($prevFrom, $from));
 
         // top lists over visitors, with how many of each signed up
@@ -448,7 +452,50 @@ class InsightsController extends Controller
             'geo' => ['provider' => config('pipstream.geo_provider') ?: null, 'token' => (bool) config('pipstream.ipinfo_token')],
             'page' => $page, 'per_page' => $perPage, 'total' => $total,
             'rows' => $rows,
+            'exclusions' => $this->exclusionState($req),
         ];
+    }
+
+    /** Admin → Visitors: what is left out of the stats, and whether this browser is. */
+    public function exclusions(Request $req)
+    {
+        return $this->exclusionState($req);
+    }
+
+    /** Replace the excluded IP list (IPs or CIDR ranges). */
+    public function saveExclusions(Request $req)
+    {
+        $d = $req->validate(['ips' => ['present', 'array', 'max:50'], 'ips.*' => ['nullable', 'string', 'max:60']]);
+        $ips = array_values(array_unique(array_filter(array_map('trim', $d['ips']), fn ($v) => $v !== '')));
+        $bad = array_values(array_filter($ips, fn ($v) => ! Visitors::validIpOrRange($v)));
+        if ($bad) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['ips' => 'Not an IP address or range: '.implode(', ', $bad)]);
+        }
+        $before = Visitors::excludedIps();
+        PlatformSetting::write(Visitors::SETTING, $ips ? ['ips' => $ips] : null);
+        AuditLog::record($req->user()->id, 'visitor_exclusions_updated', 'platform_setting', Visitors::SETTING,
+            ['added' => array_values(array_diff($ips, $before)), 'removed' => array_values(array_diff($before, $ips))]);
+
+        return $this->exclusionState($req, $ips);
+    }
+
+    /** "Don't count this browser" on (sets a long-lived cookie) or off. */
+    public function browserExclusion(Request $req)
+    {
+        $on = (bool) $req->validate(['excluded' => ['required', 'boolean']])['excluded'];
+        AuditLog::record($req->user()->id, $on ? 'visitor_browser_excluded' : 'visitor_browser_included', 'platform_setting', Visitors::SETTING);
+
+        return response()->json(['browser' => $on] + array_diff_key($this->exclusionState($req), ['browser' => 1]))
+            ->withCookie($on ? Visitors::noTrackCookie() : Cookie::forget(Visitors::NO_TRACK_COOKIE));
+    }
+
+    private function exclusionState(Request $req, ?array $ips = null): array
+    {
+        $ips ??= Visitors::excludedIps();
+
+        return ['ips' => $ips, 'your_ip' => $req->ip(), 'your_ip_excluded' => Visitors::ipExcluded($req->ip()),
+            'browser' => Visitors::browserExcluded($req),
+            'staff' => DB::table('users')->whereIn('role', ['admin', 'superadmin'])->count()];
     }
 
     /** Postgres doubles can arrive as strings: send numbers. */

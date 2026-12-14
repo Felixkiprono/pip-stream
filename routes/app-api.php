@@ -168,6 +168,9 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('brokers', [InsightsController::class, 'brokers']);
             Route::get('activity', [InsightsController::class, 'activity']);
             Route::get('visitors', [InsightsController::class, 'visitors']);
+            Route::get('visitors/exclusions', [InsightsController::class, 'exclusions']);
+            Route::put('visitors/exclusions', [InsightsController::class, 'saveExclusions'])->middleware('throttle:writes');
+            Route::put('visitors/exclusions/browser', [InsightsController::class, 'browserExclusion'])->middleware('throttle:writes');
             Route::get('mail', [MailController::class, 'show']);
             Route::put('mail', [MailController::class, 'update']);
             Route::post('mail/test', [MailController::class, 'test'])->middleware('throttle:admin-test');

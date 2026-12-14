@@ -1,11 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Award, Banknote, CalendarClock, ChevronLeft, ChevronRight, CircleX, Clock, Eye, Globe, Layers, LogOut, Repeat, Search, Send, Server, TrendingDown, UserMinus, UserPlus, Users, Wallet } from 'lucide-react'
+import { Award, Banknote, CalendarClock, ChevronLeft, ChevronRight, CircleX, Clock, Eye, EyeOff, Globe, Layers, LogOut, Repeat, Search, Send, Server, TrendingDown, UserMinus, UserPlus, Users, Wallet } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BarList, DualArea, Donut } from '../../components/Charts'
 import { Badge, Card, ErrorNote, Spinner } from '../../components/ui'
-import { ApiError, api } from '../../lib/api'
+import { ApiError, api, put } from '../../lib/api'
 import { ago, price, toDate } from '../../lib/format'
 import { H } from './Admin'
 
@@ -519,6 +519,50 @@ type VisitorsResp = {
   geo: { provider: string | null; token: boolean }
   page: number; per_page: number; total: number
   rows: VisitorRow[]
+  exclusions: Exclusions
+}
+type Exclusions = { ips: string[]; your_ip: string; your_ip_excluded: boolean; browser: boolean; staff: number }
+
+/** What is left out of the visitor stats: the team's accounts, browsers marked "don't count", and listed IPs. */
+function ExcludedVisits({ x }: { x: Exclusions }) {
+  const qc = useQueryClient()
+  const [ips, setIps] = useState(x.ips.join('\n'))
+  const [open, setOpen] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { if (!open) setIps(x.ips.join('\n')) }, [x.ips, open])
+  const run = async (f: () => Promise<unknown>) => {
+    setBusy(true); setErr(null)
+    try { await f(); await qc.invalidateQueries({ queryKey: ['admin', 'visitors'] }); return true } catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not save.'); return false } finally { setBusy(false) }
+  }
+  const save = (list: string[]) => run(() => put('admin/visitors/exclusions', { ips: list }))
+  const lines = ips.split(/[\s,]+/).map((v) => v.trim()).filter(Boolean)
+  return (
+    <div className="rounded-2xl border border-line bg-surface-2 px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <EyeOff className="size-4 shrink-0 text-ink-3" />
+        <span className="min-w-0 flex-1 text-ink-2">
+          Your own visits are left out: staff accounts ({x.staff}), browsers marked below{x.ips.length ? <>, and {x.ips.length} IP{x.ips.length === 1 ? '' : 's'}</> : null}.
+          {' '}This browser is <b className={x.browser ? 'text-up' : 'text-warn'}>{x.browser ? 'not counted' : 'counted'}</b>.
+        </span>
+        <button disabled={busy} onClick={() => run(() => put('admin/visitors/exclusions/browser', { excluded: !x.browser }))} className="rounded-lg bg-brand-soft px-3 py-1.5 font-semibold text-brand disabled:opacity-60">
+          {x.browser ? 'Count this browser again' : "Don't count this browser"}
+        </button>
+        <button onClick={() => setOpen(!open)} className="rounded-lg px-3 py-1.5 font-semibold text-ink-2 hover:bg-surface">{open ? 'Close' : 'Excluded IPs'}</button>
+      </div>
+      {open && (
+        <div className="mt-3 space-y-2">
+          <p className="text-xs text-ink-3">One IP or range per line (e.g. 41.90.1.2 or 102.68.0.0/16). Visits from these are not recorded, and past ones are hidden. Your IP now is <span className="font-mono">{x.your_ip}</span>{x.your_ip_excluded ? ' (excluded)' : ''}. Home IPs change, so marking your browsers is the surer way. Sign-in history and the audit log are not affected.</p>
+          <textarea value={ips} onChange={(e) => setIps(e.target.value)} rows={4} className="w-full rounded-xl border border-line bg-surface p-3 font-mono text-xs" placeholder="41.90.1.2" />
+          <div className="flex flex-wrap gap-2">
+            <button disabled={busy} onClick={async () => { if (await save(lines)) setOpen(false) }} className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-brand-ink disabled:opacity-60">Save</button>
+            {!x.your_ip_excluded && <button disabled={busy} onClick={() => { const l = [...lines, x.your_ip]; setIps(l.join('\n')); save(l) }} className="rounded-lg bg-brand-soft px-3 py-1.5 font-semibold text-brand disabled:opacity-60">Add my IP ({x.your_ip})</button>}
+          </div>
+        </div>
+      )}
+      {err && <p className="mt-2 text-xs text-down">{err}</p>}
+    </div>
+  )
 }
 
 const regionNames = (() => { try { return new Intl.DisplayNames(undefined, { type: 'region' }) } catch { return null } })()
@@ -635,6 +679,7 @@ export function AdminVisitors() {
       </div>
       {!d || !s || !p ? <Spinner /> : (
         <>
+          {d.exclusions && <ExcludedVisits x={d.exclusions} />}
           {traffic === 'all' && s.hosting > 0 && (
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface-2 px-4 py-3 text-sm">
               <Server className="size-4 shrink-0 text-warn" />

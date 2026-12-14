@@ -36,6 +36,7 @@ class LoginSessions
         DB::table('login_sessions')->insert(['id' => $id, 'user_id' => $u->id, 'session_key' => hash('sha256', $key), 'how' => $how,
             'created_at' => now(), 'last_seen_at' => now()] + $who);
         $r->session()->put(self::KEY, $key);
+        Visitors::staffSignedIn($r, $u); // a staff browser stops counting as a landing-page visitor
         if (in_array($how, ['password', 'two_factor', 'reset', 'google', 'google_two_factor'], true)) {
             self::attempt($r, $u, 'success', $id, $who);
             self::afterResponse(fn () => self::locate($id, $u));

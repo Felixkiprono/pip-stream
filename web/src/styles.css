@@ -10,10 +10,10 @@
   --ink: #0b1220;
   --ink-2: #485267;
   --ink-3: #697389;
-  --brand: #2563ff;
-  --brand-strong: #1d4ed8;
+  --brand: #0a6ae0;
+  --brand-strong: #0757c2;
   --brand-ink: #ffffff;
-  --brand-soft: #e4ebff;
+  --brand-soft: #e3efff;
   --accent: #0a9b8a;
   --accent-soft: #d9f5f0;
   --up: #0a8a5c;
@@ -27,8 +27,8 @@
   --gold-soft: #fdf1d4;
   --violet: #6d4aff;
   --tg: #2aabee;
-  --stream: linear-gradient(120deg, #1d4ed8 0%, #2563ff 55%, #0a7f86 100%);
-  --stream-bright: linear-gradient(120deg, #2563ff 0%, #0a9b8a 100%);
+  --stream: linear-gradient(120deg, #0757c2 0%, #0a6ae0 55%, #0a7f86 100%);
+  --stream-bright: linear-gradient(120deg, #0a6ae0 0%, #0a9b8a 100%);
   --coin: linear-gradient(135deg, #ffd25a, #f5a300);
   --shadow: 0 1px 2px rgb(11 18 32 / 0.06), 0 8px 24px rgb(11 18 32 / 0.06);
 }
@@ -43,10 +43,10 @@
   --ink: #eef2fa;
   --ink-2: #a9b3c8;
   --ink-3: #7d88a1;
-  --brand: #4479ff;
-  --brand-strong: #2563ff;
+  --brand: #1a7dff;
+  --brand-strong: #0a6ae0;
   --brand-ink: #ffffff;
-  --brand-soft: #16264a;
+  --brand-soft: #0f2747;
   --accent: #14d6a4;
   --accent-soft: #0c2f2c;
   --up: #2fd296;
@@ -59,8 +59,8 @@
   --gold-ink: #ffd25a;
   --gold-soft: #3a2c0c;
   --violet: #9d86ff;
-  --stream: linear-gradient(120deg, #1d4ed8 0%, #2f6bff 55%, #0a7f86 100%);
-  --stream-bright: linear-gradient(120deg, #4479ff 0%, #14d6a4 100%);
+  --stream: linear-gradient(120deg, #0757c2 0%, #0b7bff 55%, #0a7f86 100%);
+  --stream-bright: linear-gradient(120deg, #1a7dff 0%, #14d6a4 100%);
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
 }
 @media (prefers-color-scheme: dark) {
@@ -73,10 +73,10 @@
     --ink: #eef2fa;
     --ink-2: #a9b3c8;
     --ink-3: #7d88a1;
-    --brand: #4479ff;
-    --brand-strong: #2563ff;
+    --brand: #1a7dff;
+    --brand-strong: #0a6ae0;
     --brand-ink: #ffffff;
-    --brand-soft: #16264a;
+    --brand-soft: #0f2747;
     --accent: #14d6a4;
     --accent-soft: #0c2f2c;
     --up: #2fd296;
@@ -89,8 +89,8 @@
     --gold-ink: #ffd25a;
     --gold-soft: #3a2c0c;
     --violet: #9d86ff;
-    --stream: linear-gradient(120deg, #1d4ed8 0%, #2f6bff 55%, #0a7f86 100%);
-    --stream-bright: linear-gradient(120deg, #4479ff 0%, #14d6a4 100%);
+    --stream: linear-gradient(120deg, #0757c2 0%, #0b7bff 55%, #0a7f86 100%);
+    --stream-bright: linear-gradient(120deg, #1a7dff 0%, #14d6a4 100%);
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
   }
 }

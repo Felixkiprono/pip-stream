@@ -2,33 +2,40 @@
 
 ## The mark
 
-A **P** whose stem is a **candlestick** (forex), with a **gold coin** as the pip (crypto), on a tile that flows from deep blue to teal (the "stream").
+An italic **P** built for speed: the bowl is solid ink (white on dark), the stem is a blue **7**-shaped stroke, and two blue **speed lines** trail off to the left (the "stream"). The wordmark is **Pip** in ink and **Stream** in logo blue `#0b7bff`.
 
 | File | Use |
 |---|---|
-| `svg/mark.svg`, `png/mark-*.png` | App icon, avatar, anywhere square |
+| `svg/mark.svg`, `png/mark-*.png` | App icon, avatar, anywhere square (navy tile `#0b1220`) |
+| `svg/mark-light.svg`, `svg/mark-blue.svg` | White tile or blue tile versions of the square mark |
+| `svg/mark-glyph.svg` / `svg/mark-glyph-dark.svg` | Mark without a tile, for light / dark backgrounds |
 | `svg/logo.svg`, `png/logo-64.png`, `png/logo-128.png` | Mark + wordmark on light backgrounds |
 | `svg/logo-dark.svg`, `png/logo-dark-*.png` | Mark + wordmark on dark backgrounds |
 | `svg/logo-stacked*.svg`, `png/logo-stacked*.png` | Splash, social posts, slides |
 | `svg/logo-mono.svg`, `svg/mark-mono.svg` | One colour (`currentColor`), for print or stamps |
-| `svg/mark-night.svg`, `svg/mark-glyph.svg` | Navy tile or no tile, gradient P |
 | `favicon.ico` (16, 32, 48), `svg/favicon.svg` | Browser tab (live copies in `public/`) |
 | `png/apple-touch-icon.png` (180), `png/icon-192.png`, `png/icon-512.png`, `png/maskable-512.png` | Phone home screen and PWA (live copies in `public/icons/`) |
-| `png/bot-avatar-640.png` | Telegram bot profile photo (Telegram crops it to a circle) |
+| `png/google-oauth-120.png` | Google OAuth consent screen app logo (square, 120 x 120, under 1 MB) |
+| `png/email-logo.png` | Header of every email (live copy `public/icons/email-logo.png`, used by `resources/views/vendor/mail/html/header.blade.php`) |
+| `bot-avatar-640.png`, `png/bot-avatar-1280.png` | Telegram bot profile photo (Telegram crops it to a circle) |
 | `png/bot-description-640x360.png` | Telegram "What can this bot do?" picture |
 
-Rules: keep clear space of a quarter of the mark around it, never recolour the coin, and don't put the colour tile on a busy photo. The wordmark is Inter Display Bold, converted to outlines, so no font is needed. `build.py` regenerates every SVG.
+In the app, `Logo` and `Mark` in `web/src/components/ui.tsx` draw the same paths from `web/src/components/logoPaths.ts`; the bowl and "Pip" use the text colour, so the logo switches with light and dark mode on its own.
+
+Rules: keep clear space of a quarter of the mark's height around it, never put the ink-coloured logo on a dark background (use the dark version), and don't recolour the blue. The wordmark is Inter Display Bold, converted to outlines, so no font is needed.
+
+Rebuild everything after a change: `python3 docs/brand/build.py docs/brand/svg web/src/components/logoPaths.ts && python3 docs/brand/render.py docs/brand public` (needs shapely, fonttools, cairosvg, Pillow and Inter), then `npm run build`.
 
 ## Theme: "Midnight market"
 
-Forex blue for trust, a blue-to-teal stream for movement, crypto gold for premium. Tokens live in `web/src/styles.css` and switch with light and dark mode; every text colour meets WCAG AA on its surface.
+Logo blue for trust, a blue-to-teal stream for movement, crypto gold for premium. Tokens live in `web/src/styles.css` and switch with light and dark mode; every text colour meets WCAG AA on its surface.
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
 | `--bg` | `#f5f7fb` | `#060b16` | Page |
 | `--surface` | `#ffffff` | `#0d1526` | Cards |
 | `--ink` / `--ink-2` / `--ink-3` | `#0b1220` / `#485267` / `#697389` | `#eef2fa` / `#a9b3c8` / `#7d88a1` | Text, strong to quiet |
-| `--brand` | `#2563ff` | `#4479ff` | Buttons, links, focus |
+| `--brand` | `#0a6ae0` | `#1a7dff` | Buttons, links, focus |
 | `--accent` | `#0a9b8a` | `#14d6a4` | The stream's teal end |
 | `--up` / `--down` | `#0a8a5c` / `#d63a45` | `#2fd296` / `#ff6b74` | Profit and loss, buy and sell |
 | `--gold` / `--gold-ink` | `#f5a300` / `#8a5a00` | `#ffc940` / `#ffd25a` | Premium, lifetime, founding members |

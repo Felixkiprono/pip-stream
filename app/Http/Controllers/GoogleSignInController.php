@@ -125,7 +125,7 @@ class GoogleSignInController extends Controller
     /** POST /api/v1/auth/google/complete — the terms ticked: create the account and sign in. */
     public function complete(Request $r, Accounts $accounts)
     {
-        $r->validate(['accept_terms' => ['accepted']], ['accept_terms.accepted' => 'Please accept the Terms, Software Licence, Privacy Policy and Risk Disclosure to continue.']);
+        $r->validate(['accept_terms' => ['accepted']], ['accept_terms.accepted' => 'Please accept the Terms, Privacy Policy and Risk Disclosure to continue.']);
         try {
             $user = $this->signIn->completeNew($r);
         } catch (SignInRefused $e) {

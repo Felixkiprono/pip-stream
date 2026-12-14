@@ -68,11 +68,11 @@ return [
 
     // Terms of Service, Privacy Policy and Risk Disclosure: the version a customer accepts at sign-up
     // (stored on users.terms_version). Change it together with the "Last updated" date in web/src/screens/Legal.tsx.
-    'terms_version' => '2026-12-14.2',
+    'terms_version' => '2026-12-14.3',
     // Each document's current version (App\Pipstream\Legal). A customer who accepted an older version
     // of a required one is asked to review the new one in the app (copying keeps working meanwhile).
-    'legal_versions' => ['terms' => '2026-12-14.2', 'privacy' => '2026-12-14.2', 'risk' => '2026-12-14.2', 'licence' => '2026-12-14',
-        'founding' => '2026-12-14', 'cookies' => '2026-12-14', 'what' => '2026-12-14'],
+    'legal_versions' => ['terms' => '2026-12-14.3', 'privacy' => '2026-12-14.3', 'risk' => '2026-12-14.3',
+        'founding' => '2026-12-14', 'cookies' => '2026-12-14'],
 
     // Hosted MetaTrader waitlist terms (web/src/screens/app/Hosting.tsx). Change the version whenever
     // the wording there changes; each request stores the version the customer accepted.

@@ -218,16 +218,16 @@ class BillingScaffoldTest extends TestCase
         $this->assertNotNull($rows[1]->created_at);
     }
 
-    public function test_signup_records_the_software_licence_separately_from_cookies(): void
+    public function test_signup_records_terms_separately_from_cookies(): void
     {
         $this->postJson('/api/v1/auth/register', ['name' => 'A', 'email' => 'lic@example.com', 'password' => 'long-enough-1', 'accept_terms' => true])->assertOk();
         $uid = DB::table('users')->where('email', 'lic@example.com')->value('id');
-        $this->assertDatabaseHas('legal_acceptances', ['user_id' => $uid, 'document' => 'licence', 'version' => config('pipstream.legal_versions.licence')]);
+        $this->assertDatabaseHas('legal_acceptances', ['user_id' => $uid, 'document' => 'terms', 'version' => config('pipstream.legal_versions.terms')]);
         $this->assertSame(0, DB::table('cookie_consents')->count());
 
-        // an existing customer who accepted before the licence existed is asked to accept it
-        DB::table('legal_acceptances')->where('user_id', $uid)->where('document', 'licence')->delete();
-        $this->getJson('/api/v1/auth/me')->assertJsonPath('user.legal_outstanding', ['licence']);
-        $this->postJson('/api/v1/legal/accept', ['documents' => ['licence'], 'accept' => true])->assertOk()->assertJsonPath('user.legal_outstanding', []);
+        // an existing customer who accepted older Terms is asked once to accept the current ones
+        DB::table('legal_acceptances')->where('user_id', $uid)->where('document', 'terms')->delete();
+        $this->getJson('/api/v1/auth/me')->assertJsonPath('user.legal_outstanding', ['terms']);
+        $this->postJson('/api/v1/legal/accept', ['documents' => ['terms'], 'accept' => true])->assertOk()->assertJsonPath('user.legal_outstanding', []);
     }
 }

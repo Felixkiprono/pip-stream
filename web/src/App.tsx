@@ -80,12 +80,12 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/privacy" element={<Legal doc="privacy" />} />
-        <Route path="/risk" element={<Legal doc="risk" />} />
+        <Route path="/risk" element={<Navigate to="/risk-disclosure" replace />} />
         <Route path="/risk-disclosure" element={<Legal doc="risk" />} />
-        <Route path="/what-we-do" element={<Legal doc="what" />} />
-        <Route path="/software-licence" element={<Legal doc="licence" />} />
+        <Route path="/what-we-do" element={<Navigate to="/how-it-works" replace />} />
+        <Route path="/software-licence" element={<Navigate to="/terms#licence" replace />} />
         <Route path="/founding-terms" element={<Legal doc="founding" />} />
-        <Route path="/acceptable-use" element={<Legal doc="aup" />} />
+        <Route path="/acceptable-use" element={<Navigate to="/terms#acceptable-use" replace />} />
         <Route path="/cookies" element={<Legal doc="cookies" />} />
         <Route path="/how-it-works" element={<Legal doc="how" />} />
         <Route path="/guide" element={<GuidePage />} />

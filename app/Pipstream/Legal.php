@@ -15,7 +15,7 @@ class Legal
 {
     /** Documents every customer accepts (Terms, Software Licence, Privacy Policy, Risk Disclosure). The Founding Member terms are informational: founding
      *  membership is never conditional on accepting anything new. */
-    public const REQUIRED = ['terms', 'licence', 'privacy', 'risk'];
+    public const REQUIRED = ['terms', 'privacy', 'risk'];
 
     public static function versions(): array
     {

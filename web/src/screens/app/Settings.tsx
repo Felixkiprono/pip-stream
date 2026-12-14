@@ -231,7 +231,6 @@ export default function Settings() {
             <Row icon={<FlaskConical className="size-5" />} title="Sandbox" sub="Try signals and practice with your own channel, no real money" to="/app/sandbox" />
             <Row icon={<CirclePlay className="size-5" />} title="Setup guide" sub="1-minute video, steps and test signals" to="/app/guide" />
             <Row icon={<Globe className="size-5" />} title="PipStream website" sub="Back to the home page" to="/" site />
-            <Row icon={<Shield className="size-5" />} title="What PipStream does and doesn't do" sub="What the software does, what it never does, what stays with you" to="/what-we-do" site />
             <Row icon={<Shield className="size-5" />} title="How PipStream works" sub="What is automated, what stays with you, what we store" to="/how-it-works" site />
           </ul>
         </Card>

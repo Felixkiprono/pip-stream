@@ -129,6 +129,23 @@ class Accounts
         self::safely(fn () => $this->bus->publish('billing.changed', ['user_id' => $user->id, 'plan_id' => 'lifetime', 'status' => 'active']));
     }
 
+    /**
+     * Founding membership as the customer sees it. While the cohort is still filling, members see
+     * a plain "Founding Member" badge; once every slot is taken, each sees their number (#1..#N).
+     * The number is assigned once, server-side, in sign-up order (claimFoundingSpot) and never reused.
+     */
+    public function founding(User $user): ?array
+    {
+        if (! $user->founding_number) {
+            return null;
+        }
+        $slots = (int) config('pipstream.founding_slots');
+        $closed = User::whereNotNull('founding_number')->count() >= $slots;
+
+        return ['member' => true, 'number' => $closed ? (int) $user->founding_number : null, 'cohort_closed' => $closed, 'slots' => $slots,
+            'terms_version' => config('pipstream.legal_versions.founding')];
+    }
+
     /** What the app shows about the customer's plan: tier, limits and usage. */
     public function plan(User $user): array
     {
@@ -140,7 +157,8 @@ class Accounts
             'id' => $p?->id, 'name' => $p?->name ?? 'No plan', 'status' => $b?->status,
             'tier' => $premium ? 'premium' : 'free',
             'lifetime' => $p?->id === 'lifetime',
-            'founding' => $user->founding_number ? (int) $user->founding_number : null,
+            'founding' => $this->founding($user)['number'] ?? null,
+            'founding_member' => (bool) $user->founding_number,
             'until' => $b?->current_period_end,
             'days_left' => $b?->current_period_end ? max(0, (int) ceil(now()->diffInDays($b->current_period_end, false))) : null,
             'limits' => [

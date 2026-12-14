@@ -264,6 +264,68 @@ class HomeController extends Controller
         return ['ok' => true];
     }
 
+    /**
+     * Operational health for the dashboard, kept apart from trading results: is copying on,
+     * are sources connected and posting, are posts being read, are orders going out and being
+     * answered, which accounts are affected. Last 24 hours, the customer's own records only.
+     * Profit is deliberately not here: a healthy copier can follow a losing strategy.
+     */
+    public function health(Request $r, KillSwitch $kill, BrokerController $brokers)
+    {
+        $u = $r->user();
+        $since = now()->subDay();
+        $subs = DB::table('subscriptions')->join('channels', 'channels.id', '=', 'subscriptions.channel_id')
+            ->leftJoin('copy_rules', fn ($j) => $j->on('copy_rules.channel_id', '=', 'channels.id')->on('copy_rules.user_id', '=', 'subscriptions.user_id'))
+            ->where('subscriptions.user_id', $u->id)->get(['channels.id', 'channels.title', 'channels.active', 'copy_rules.enabled', 'copy_rules.mode']);
+        $ids = $subs->pluck('id');
+        $sig = DB::table('signals')->whereIn('channel_id', $ids)->where('created_at', '>=', $since)
+            ->selectRaw("channel_id, count(*) n, count(*) filter (where status='parsed') parsed, max(created_at) last")->groupBy('channel_id')->get()->keyBy('channel_id');
+        $last = DB::table('signals')->whereIn('channel_id', $ids)->selectRaw('channel_id, max(created_at) at')->groupBy('channel_id')->pluck('at', 'channel_id');
+        $intents = DB::table('trade_intents')->where('user_id', $u->id)->where('created_at', '>=', $since)->get(['id', 'broker_account_id', 'expires_at']);
+        $orders = DB::table('orders')->where('user_id', $u->id)->where('created_at', '>=', $since)->get(['intent_id', 'status', 'latency_ms', 'broker_account_id']);
+        $answered = $orders->pluck('intent_id')->flip();
+        $noAnswer = $intents->filter(fn ($i) => ! isset($answered[$i->id]) && $i->expires_at < now()->subSeconds(10));
+        $skipped = DB::table('notifications')->where('notifiable_id', $u->id)->where('created_at', '>=', $since)
+            ->whereRaw("data->>'kind' = 'signal_skipped'")->count();
+        $lat = $orders->where('status', 'executed')->pluck('latency_ms')->filter(fn ($v) => $v !== null)->sort()->values();
+        $tg = $u->telegramAccounts()->where('status', 'active')->whereNotNull('session_ciphertext')->exists();
+        $global = $kill->isOn();
+        $incident = DB::table('system_alerts')->whereNull('resolved_at')->whereNull('user_id')->where('severity', 'error')->exists();
+
+        $accounts = $u->brokerAccounts()->where('enabled', true)->orderBy('created_at')->get()->map(function ($b) use ($brokers, $orders, $noAnswer) {
+            $p = $brokers->present($b);
+            $kind = $b->connector === 'paper' ? 'practice' : (($p['money']['kind'] ?? null) === 'real' ? 'live' : (($p['money']['kind'] ?? null) === 'demo' ? 'demo' : 'unknown'));
+
+            return ['id' => $b->id, 'label' => $b->label, 'platform' => $p['platform'] ?? ($b->connector === 'paper' ? 'PipStream Practice' : $b->connector),
+                'kind' => $kind, 'connected' => (bool) $p['connected'], 'detail' => $p['status']['detail'] ?? null,
+                'filled_24h' => $orders->where('broker_account_id', $b->id)->where('status', 'executed')->count(),
+                'failed_24h' => $orders->where('broker_account_id', $b->id)->whereIn('status', ['failed', 'rejected'])->count(),
+                'no_answer_24h' => $noAnswer->where('broker_account_id', $b->id)->count()];
+        });
+
+        $state = match (true) {
+            $global => 'paused_by_pipstream',
+            (bool) $u->kill_switch => 'paused',
+            ! $tg || $subs->isEmpty() => 'not_connected',
+            $accounts->contains(fn ($a) => ! $a['connected'] && $a['kind'] !== 'practice') => 'degraded',
+            default => 'running',
+        };
+
+        return [
+            'state' => $state, 'incident' => $incident, 'telegram' => $tg,
+            'sources' => $subs->map(fn ($c) => ['id' => $c->id, 'title' => $c->title, 'copying' => (bool) $c->enabled && $c->mode !== 'shadow',
+                'mode' => $c->mode, 'received_24h' => (int) ($sig[$c->id]->n ?? 0), 'parsed_24h' => (int) ($sig[$c->id]->parsed ?? 0),
+                'last_post_at' => $last[$c->id] ?? null])->values(),
+            'pipeline' => ['received' => (int) $sig->sum('n'), 'parsed' => (int) $sig->sum('parsed'), 'skipped' => $skipped,
+                'requests' => $intents->count(), 'filled' => $orders->where('status', 'executed')->count(),
+                'failed' => $orders->whereIn('status', ['failed', 'rejected'])->count(), 'no_answer' => $noAnswer->count(),
+                'median_ms' => $lat->isEmpty() ? null : (int) $lat[intdiv($lat->count(), 2)],
+                'p95_ms' => $lat->count() >= 20 ? (int) $lat[(int) floor(0.95 * ($lat->count() - 1))] : null],
+            'accounts' => $accounts->values(),
+            'window_hours' => 24,
+        ];
+    }
+
     public function pause(Request $r, KillSwitch $kill)
     {
         $on = $r->validate(['on' => ['required', 'boolean']])['on'];

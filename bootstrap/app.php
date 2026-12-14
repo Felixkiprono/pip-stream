@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\EnsureActive;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureSuperadmin;
+use App\Http\Middleware\TrackLoginSession;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -26,6 +28,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Traefik (NanoDeploi) -> nginx -> php-fpm: trust the proxy chain for scheme and host
         $middleware->trustProxies(at: '*');
+        $middleware->prepend(AssignRequestId::class);
+        // signed-in browsers: ended elsewhere (Settings → Security, "It wasn't me") means signed out here
+        $middleware->web(append: TrackLoginSession::class);
         $middleware->preventRequestForgery(except: ['webhooks/*', 'ea/*']);
         $middleware->alias(['admin' => EnsureAdmin::class, 'superadmin' => EnsureSuperadmin::class, 'active' => EnsureActive::class]);
     })

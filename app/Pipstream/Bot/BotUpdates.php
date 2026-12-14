@@ -518,8 +518,7 @@ class BotUpdates
     /** "It wasn't me" under a new sign-in notice: sign out every device and point to a reset. */
     private function lockAccount(User $u): array
     {
-        DB::table('sessions')->where('user_id', $u->id)->delete();
-        $u->forceFill(['remember_token' => \Illuminate\Support\Str::random(60)])->save();
+        \App\Pipstream\Security\LoginSessions::revokeAll($u, 'revoked_all');
         AuditLog::record($u->id, 'signed_out_everywhere', 'user', $u->id, ['via' => 'bot']);
 
         return ["🔒 Done. Your account is signed out on every device.\n\nNow choose a new password so nobody else can sign in.",

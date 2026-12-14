@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AuditLog;
+use App\Notifications\SecurityNotice;
+use App\Pipstream\Accounts;
+use App\Pipstream\Security\LoginSessions;
+use App\Pipstream\Security\TwoFactor;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+
+/** Settings → Security: two-step sign-in, signed-in devices and sign-in history (the customer's own only). */
+class SecurityController extends Controller
+{
+    public function show(Request $r)
+    {
+        $u = $r->user();
+        $current = LoginSessions::current($r)?->id;
+
+        return [
+            'email' => $u->email,
+            'email_verified' => $u->email_verified_at !== null,
+            'two_factor' => ['email' => TwoFactor::enabled($u), 'since' => $u->two_factor_email_at, 'masked' => TwoFactor::maskEmail($u->email)],
+            'sessions' => LoginSessions::active($u, $current),
+            'history' => LoginSessions::history($u, 50),
+            'retention_days' => (int) config('pipstream.login_history_days'),
+        ];
+    }
+
+    /** Email a code to confirm turning two-step sign-in on or off. Turning it off also needs the password. */
+    public function sendCode(Request $r)
+    {
+        $d = $r->validate(['purpose' => ['required', 'in:enable,disable'], 'password' => ['required_if:purpose,disable', 'nullable', 'string']]);
+        $u = $r->user();
+        if ($d['purpose'] === 'enable' && TwoFactor::enabled($u)) {
+            throw ValidationException::withMessages(['code' => 'Two-step sign-in is already on.']);
+        }
+        if ($d['purpose'] === 'disable' && ! Hash::check((string) $d['password'], $u->password)) {
+            throw ValidationException::withMessages(['password' => 'That isn\'t your current password.']);
+        }
+        TwoFactor::issue($u, $d['purpose'], $r->ip());
+
+        return ['ok' => true, 'email' => TwoFactor::maskEmail($u->email), 'minutes' => TwoFactor::CODE_MINUTES];
+    }
+
+    public function enable(Request $r)
+    {
+        $code = $r->validate(['code' => ['required', 'string', 'max:12']])['code'];
+        $u = $r->user();
+        if (! TwoFactor::verify($u, 'enable', $code)) {
+            AuditLog::record($u->id, 'two_factor_enable', 'user', $u->id, outcome: 'failure');
+            throw ValidationException::withMessages(['code' => 'That code is wrong or has expired.']);
+        }
+        // the code reached their inbox, so the address is theirs
+        $u->forceFill(['two_factor_email_at' => now(), 'email_verified_at' => $u->email_verified_at ?? now()])->save();
+        AuditLog::record($u->id, 'two_factor_enabled', 'user', $u->id, ['method' => 'email']);
+        Accounts::mailNow($u, new SecurityNotice('two_factor_on'));
+
+        return $this->show($r);
+    }
+
+    public function disable(Request $r)
+    {
+        $d = $r->validate(['code' => ['required', 'string', 'max:12'], 'password' => ['required', 'string']]);
+        $u = $r->user();
+        if (! Hash::check($d['password'], $u->password) || ! TwoFactor::verify($u, 'disable', $d['code'])) {
+            AuditLog::record($u->id, 'two_factor_disable', 'user', $u->id, outcome: 'failure');
+            throw ValidationException::withMessages(['code' => 'The password or code is wrong, or the code has expired.']);
+        }
+        $u->forceFill(['two_factor_email_at' => null])->save();
+        AuditLog::record($u->id, 'two_factor_disabled', 'user', $u->id, ['method' => 'email']);
+        Accounts::mailNow($u, new SecurityNotice('two_factor_off'));
+
+        return $this->show($r);
+    }
+
+    public function revoke(Request $r, string $id)
+    {
+        abort_unless(LoginSessions::revoke($r->user(), $id), 404, 'That session is not signed in.');
+        AuditLog::record($r->user()->id, 'session_revoked', 'login_session', $id);
+
+        return $this->show($r);
+    }
+
+    /** "Sign out everywhere else": keeps this browser, ends the rest, invalidates remember-me cookies. */
+    public function revokeOthers(Request $r)
+    {
+        $u = $r->user();
+        $current = LoginSessions::current($r);
+        $n = LoginSessions::revokeAll($u, 'revoked_all', $current?->id);
+        // this browser stays signed in: its remember cookie was just invalidated, so issue a fresh one
+        \Illuminate\Support\Facades\Auth::login($u, remember: true);
+        AuditLog::record($u->id, 'sessions_revoked', 'user', $u->id, ['count' => $n]);
+        if ($n > 0) {
+            Accounts::mailNow($u, new SecurityNotice('sessions_revoked'));
+        }
+
+        return $this->show($r);
+    }
+}

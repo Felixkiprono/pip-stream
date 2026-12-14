@@ -15,3 +15,5 @@ Schedule::job(new QueueHeartbeat)->everyMinute()->name('queue-heartbeat');
 Schedule::command('pipstream:watchdog')->everyMinute()->withoutOverlapping(5);
 // The PipStream bot: evening summary in each linked chat, plan reminders
 Schedule::command('pipstream:bot-daily')->dailyAt((string) config('pipstream.bot_daily_at'))->withoutOverlapping(30);
+// Retention: sign-in history, expired codes and sessions, old audit rows (see PruneSecurity)
+Schedule::command('pipstream:prune-security')->dailyAt('02:30')->withoutOverlapping(30);

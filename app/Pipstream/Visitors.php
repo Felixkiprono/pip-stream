@@ -80,6 +80,16 @@ class Visitors
         }
     }
 
+    /** Approximate place for an IP (country, region, city, network), cached for a week. Null for private IPs or when lookups are off. */
+    public static function geo(string $ip): ?array
+    {
+        if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            return null;
+        }
+
+        return \Illuminate\Support\Facades\Cache::remember('geo:'.hash('sha256', $ip), now()->addWeek(), fn () => (new self)->lookup($ip) ?? []) ?: null;
+    }
+
     private function lookup(string $ip): ?array
     {
         if (config('pipstream.geo_provider') !== 'ipinfo' || ! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {

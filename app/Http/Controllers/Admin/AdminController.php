@@ -517,9 +517,11 @@ class AdminController extends Controller
             'telegram' => isset($tg[$u->id]), 'brokers' => (int) ($brokers[$u->id] ?? 0), 'joined' => $u->created_at, 'last_seen' => $u->last_seen_at])];
     }
 
-    /** One customer: everything support needs on one screen. Never returns credentials or sessions. */
-    public function user(User $user)
+    /** One customer: everything support needs on one screen. Never returns credentials or session secrets.
+     *  Opening a customer's record is itself recorded in the audit log. */
+    public function user(Request $req, User $user)
     {
+        AuditLog::record($req->user()->id, 'admin_viewed_customer', 'user', $user->id);
         $b = $user->billing;
         $titles = DB::table('channels')->pluck('title', 'id');
 
@@ -545,7 +547,11 @@ class AdminController extends Controller
                 'failed_30d' => DB::table('orders')->where('user_id', $user->id)->where('created_at', '>=', now()->subDays(30))->where('status', 'failed')->count(),
                 'profit_30d' => (float) DB::table('positions')->where('user_id', $user->id)->where('closed_at', '>=', now()->subDays(30))->sum('profit'),
             ],
-            'audit' => AuditLog::where(fn ($w) => $w->where('actor', $user->id)->orWhere('entity_id', $user->id))->orderByDesc('id')->limit(30)->get(),
+            'audit' => AuditLog::where('subject_user_id', $user->id)->orderByDesc('seq')->limit(30)
+                ->get(['uid', 'at', 'actor', 'actor_type', 'action', 'entity', 'entity_id', 'outcome', 'reason', 'detail']),
+            'security' => ['two_factor' => $user->two_factor_email_at !== null, 'two_factor_since' => $user->two_factor_email_at,
+                'sessions' => \App\Pipstream\Security\LoginSessions::active($user),
+                'history' => \App\Pipstream\Security\LoginSessions::history($user, 20)],
         ];
     }
 
@@ -554,10 +560,10 @@ class AdminController extends Controller
         $s = $req->validate(['status' => ['required', 'in:active,suspended']])['status'];
         abort_if($user->id === $req->user()->id, 422, 'You cannot suspend yourself.');
         $user->forceFill(['status' => $s])->save();
-        if ($s === 'suspended') { // 'active' middleware signs them out on their next request; the engine skips their trades
-            $user->forceFill(['remember_token' => null])->save();
+        if ($s === 'suspended') { // signed out everywhere on their next request; the engine skips their trades
+            \App\Pipstream\Security\LoginSessions::revokeAll($user, 'suspended');
         }
-        AuditLog::record($req->user()->id, "user_{$s}", 'user', $user->id);
+        AuditLog::record($req->user()->id, "user_{$s}", 'user', $user->id, reason: $req->input('reason'));
         $bus->publish('config.changed', ['entity' => 'user', 'entity_id' => $user->id]);
 
         return ['status' => $s];
@@ -608,8 +614,26 @@ class AdminController extends Controller
         return ['period_end' => $b->current_period_end];
     }
 
-    public function audit()
+    /** Support: sign a customer out of every device (e.g. they lost a phone). A reason is required. */
+    public function userSignOut(Request $req, User $user)
     {
-        return ['entries' => AuditLog::orderByDesc('id')->limit(200)->get()];
+        $reason = $req->validate(['reason' => ['required', 'string', 'min:3', 'max:300']])['reason'];
+        $n = \App\Pipstream\Security\LoginSessions::revokeAll($user, 'revoked_by_support');
+        AuditLog::record($req->user()->id, 'admin_sessions_revoked', 'user', $user->id, ['count' => $n], reason: $reason);
+
+        return ['revoked' => $n];
+    }
+
+    /** Superadmin: turn off a customer's two-step sign-in after verifying who they are (lost inbox access). */
+    public function userResetTwoFactor(Request $req, User $user)
+    {
+        $reason = $req->validate(['reason' => ['required', 'string', 'min:3', 'max:300']])['reason'];
+        abort_unless($user->two_factor_email_at, 422, 'Two-step sign-in is already off for this customer.');
+        $user->forceFill(['two_factor_email_at' => null])->save();
+        \App\Pipstream\Security\LoginSessions::revokeAll($user, 'revoked_by_support');
+        AuditLog::record($req->user()->id, 'admin_two_factor_reset', 'user', $user->id, reason: $reason);
+        \App\Pipstream\Accounts::mailNow($user, new \App\Notifications\SecurityNotice('two_factor_reset'));
+
+        return ['ok' => true];
     }
 }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\AuditController;
 use App\Http\Controllers\Admin\BotController;
 use App\Http\Controllers\Admin\InsightsController;
 use App\Http\Controllers\Admin\MailController;
@@ -9,7 +10,10 @@ use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BrokerController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\DetailController;
+use App\Http\Controllers\FeedbackController;
+use App\Http\Controllers\HistoryController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TelegramController;
 use App\Http\Controllers\VisitController;
@@ -24,10 +28,14 @@ Route::middleware('throttle:auth')->group(function () {
     Route::post('auth/login', [AuthController::class, 'login']);
     Route::post('auth/forgot-password', [AuthController::class, 'forgot']);
     Route::post('auth/reset-password', [AuthController::class, 'reset']);
+    Route::post('auth/2fa', [AuthController::class, 'verifyCode']);
+    Route::post('auth/2fa/resend', [AuthController::class, 'resendCode']);
 });
 Route::post('auth/logout', [AuthController::class, 'logout'])->middleware('auth');
 
 Route::middleware(['auth', 'active'])->group(function () {
+    Route::post('legal/accept', [AuthController::class, 'acceptLegal']);
+
     // ------------------------------------------------------------ home
     Route::get('home', [HomeController::class, 'home']);
     Route::get('pulse', [HomeController::class, 'pulse']);
@@ -41,6 +49,17 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('trades/{position}/close', [HomeController::class, 'closePractice'])->middleware('throttle:writes');
     Route::get('signals/{signal}', [DetailController::class, 'signal']);
     Route::post('pause', [HomeController::class, 'pause']);
+    Route::get('health', [HomeController::class, 'health']);
+
+    // ------------------------------------------------------------ automation history (own records only)
+    Route::get('history', [HistoryController::class, 'index']);
+    Route::get('history/export', [HistoryController::class, 'export'])->middleware('throttle:installer');
+    Route::get('history/{signal}', [HistoryController::class, 'show']);
+    Route::get('history/{signal}/replay', [HistoryController::class, 'replay']);
+
+    // ------------------------------------------------------------ feedback
+    Route::post('feedback', [FeedbackController::class, 'store'])->middleware('throttle:writes');
+    Route::get('feedback', [FeedbackController::class, 'mine']);
 
     // ------------------------------------------------------------ Telegram linking
     Route::get('telegram', [TelegramController::class, 'show']);
@@ -87,6 +106,14 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::put('settings', [SettingsController::class, 'update']);
     Route::put('settings/password', [SettingsController::class, 'password'])->middleware('throttle:auth');
     Route::post('settings/telegram-alerts', [SettingsController::class, 'telegramAlerts']);
+    Route::get('security', [SecurityController::class, 'show']);
+    Route::middleware('throttle:auth')->group(function () {
+        Route::post('security/2fa/code', [SecurityController::class, 'sendCode']);
+        Route::post('security/2fa/enable', [SecurityController::class, 'enable']);
+        Route::post('security/2fa/disable', [SecurityController::class, 'disable']);
+    });
+    Route::delete('security/sessions/{id}', [SecurityController::class, 'revoke']);
+    Route::post('security/sessions/revoke-others', [SecurityController::class, 'revokeOthers']);
     Route::post('settings/telegram-alerts/test', [SettingsController::class, 'telegramAlertsTest'])->middleware('throttle:admin-test');
 
     // ------------------------------------------------------------ admin
@@ -103,6 +130,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('parser-profiles/{profile}', [AdminController::class, 'updateProfile']);
         Route::post('parse-preview', [AdminController::class, 'parsePreview']);
         Route::get('review', [AdminController::class, 'review']);
+        Route::get('feedback', [FeedbackController::class, 'inbox']);
+        Route::put('feedback/{id}', [FeedbackController::class, 'update']);
         Route::get('users', [AdminController::class, 'users']);
         Route::get('users/{user}', [AdminController::class, 'user']);
         Route::post('users/{user}/status', [AdminController::class, 'userStatus']);
@@ -110,13 +139,19 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('users/{user}/ping', [AdminController::class, 'userPing']);
         Route::post('users/{user}/role', [AdminController::class, 'userRole']);
         Route::post('users/{user}/trial', [AdminController::class, 'userTrial']);
-        Route::get('audit', [AdminController::class, 'audit']);
+        Route::post('users/{user}/sign-out', [AdminController::class, 'userSignOut'])->middleware('throttle:writes');
         // support inbox: what customers wrote to @pip_stream_bot
         Route::get('support', [BotController::class, 'inbox']);
         Route::get('support/{chat}', [BotController::class, 'conversation'])->whereNumber('chat');
         Route::post('support/{chat}', [BotController::class, 'reply'])->whereNumber('chat')->middleware('throttle:writes');
         Route::post('users/{user}/message', [BotController::class, 'message'])->middleware('throttle:writes');
         Route::middleware('superadmin')->group(function () {
+            // audit log: least privilege, superadmin only
+            Route::get('audit', [AuditController::class, 'index']);
+            Route::get('audit/export', [AuditController::class, 'export'])->middleware('throttle:admin-test');
+            Route::post('audit/verify', [AuditController::class, 'verify'])->middleware('throttle:admin-test');
+            Route::get('audit/{uid}', [AuditController::class, 'show']);
+            Route::post('users/{user}/two-factor-reset', [AdminController::class, 'userResetTwoFactor'])->middleware('throttle:writes');
             Route::get('insights', [InsightsController::class, 'insights']);
             Route::get('revenue', [InsightsController::class, 'revenue']);
             Route::get('brokers', [InsightsController::class, 'brokers']);

@@ -24,11 +24,12 @@ class Welcome extends Notification
     {
         $first = trim(strtok((string) $notifiable->name, ' ') ?: '');
         $m = (new MailMessage)
-            ->subject($this->founding ? "Welcome, founding member #{$this->founding}" : 'Welcome to PipStream')
+            ->subject($this->founding ? 'Welcome, Founding Member' : 'Welcome to PipStream')
             ->greeting($first ? "Welcome, {$first}!" : 'Welcome!')
             ->line('PipStream copies the signals from the Telegram channels you follow straight to your broker.');
         if ($this->founding) {
-            $m->line("You are founding member **#{$this->founding}**: PipStream is free for you for life, with every Pro feature unlocked (live trading, hosted MetaTrader and more broker accounts). Thank you for being here from the start.");
+            $m->line('You are one of our first '.config('pipstream.founding_slots').' **Founding Members**. Your PipStream membership is free for as long as PipStream runs the service, with every Pro feature (live copying and more broker accounts). You will never be asked to pay for it. Your founding number appears in the app once the founding group is complete.')
+                ->line('Founding membership is a thank-you, not a trade: it never depends on reviews or feedback. The full offer terms: '.\App\Pipstream\PublicUrl::to('/founding-terms'));
         } else {
             $m->line('You start with a free trial and a practice account, so you can watch it copy trades before any real money is involved.');
         }

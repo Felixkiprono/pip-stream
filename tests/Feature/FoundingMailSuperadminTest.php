@@ -34,14 +34,17 @@ class FoundingMailSuperadminTest extends TestCase
         app(Accounts::class)->onboard($admin, quiet: true); // admins never take a founding spot
         $this->assertNull($admin->fresh()->founding_number);
 
-        $one = $this->register('one@example.com')->assertOk()->assertJsonPath('user.founding', 1)
-            ->assertJsonPath('user.plan.lifetime', true)->assertJsonPath('user.plan.founding', 1)
+        // while the cohort is filling: a plain Founding Member badge, no number yet
+        $one = $this->register('one@example.com')->assertOk()->assertJsonPath('user.founding', null)
+            ->assertJsonPath('user.plan.founding_member', true)->assertJsonPath('user.plan.founding', null)
+            ->assertJsonPath('user.plan.lifetime', true)
             ->assertJsonPath('user.plan.tier', 'premium')->assertJsonPath('user.plan.limits.live', true);
         $this->getJson('/api/v1/billing')->assertJsonPath('current.plan', 'lifetime')->assertJsonPath('current.until', null);
         // Pro checkout is refused: nothing may replace free-for-life
         $this->postJson('/api/v1/billing/checkout', ['plan' => 'pro'])->assertStatus(422);
         $this->postJson('/api/v1/auth/logout');
 
+        // the last slot closes the cohort: numbers are shown from now on
         $this->register('two@example.com')->assertJsonPath('user.founding', 2);
         $this->postJson('/api/v1/auth/logout');
         $this->register('three@example.com')->assertJsonPath('user.founding', null)
@@ -53,6 +56,7 @@ class FoundingMailSuperadminTest extends TestCase
 
         // hosted MetaTrader (a Pro feature) is allowed for a founding member
         $this->actingAs($first);
+        $this->getJson('/api/v1/auth/me')->assertJsonPath('user.founding', 1)->assertJsonPath('user.plan.founding', 1);
         $res = $this->postJson('/api/v1/brokers', ['connector' => 'metaapi', 'label' => 'Hosted', 'login' => '123', 'password' => 'x', 'server' => 'Demo']);
         $this->assertNotSame(402, $res->status());
 

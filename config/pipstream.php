@@ -61,11 +61,19 @@ return [
 
     // Terms of Service, Privacy Policy and Risk Disclosure: the version a customer accepts at sign-up
     // (stored on users.terms_version). Change it together with the "Last updated" date in web/src/screens/Legal.tsx.
-    'terms_version' => '2026-11-25',
+    'terms_version' => '2026-12-14',
+    // Each document's current version (App\Pipstream\Legal). A customer who accepted an older version
+    // of a required one is asked to review the new one in the app (copying keeps working meanwhile).
+    'legal_versions' => ['terms' => '2026-12-14', 'privacy' => '2026-12-14', 'risk' => '2026-12-14', 'founding' => '2026-12-14'],
 
     // Watchdog alerts (a worker, the engine or a customer's MetaTrader stopped; errors spiking):
     // comma-separated emails. Empty: the superadmin email above.
     'alert_emails' => env('PS_ALERT_EMAILS', ''),
+
+    // Retention (days). Sign-in history and ended sessions; the admin audit log; customer feedback
+    // after it is closed. Pruned daily by `php artisan pipstream:prune-security`.
+    'login_history_days' => (int) env('PS_LOGIN_HISTORY_DAYS', 180),
+    'audit_retention_days' => (int) env('PS_AUDIT_RETENTION_DAYS', 730),
 
     // Beta: shown across the app
     'beta' => (bool) env('PS_BETA', true),

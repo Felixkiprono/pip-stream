@@ -48,7 +48,7 @@ class DetailController extends Controller
         return ['detail' => $this->story($r->user()->id, $signal)];
     }
 
-    private function story(string $userId, string $signalId): ?array
+    public function story(string $userId, string $signalId): ?array
     {
         $s = DB::table('signals')->where('id', $signalId)->first();
         if (! $s) {

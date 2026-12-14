@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Notifications\PasswordChanged;
 use App\Pipstream\Accounts;
 use App\Pipstream\Legal;
+use App\Pipstream\Security\Google\GoogleSignIn;
 use App\Pipstream\Security\LoginSessions;
 use App\Pipstream\Security\TwoFactor;
 use App\Pipstream\Visitors;
@@ -29,7 +30,8 @@ class AuthController extends Controller
 
         return ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role,
             'founding' => $accounts->founding($u)['number'] ?? null, 'onboarding' => $accounts->onboarding($u), 'plan' => $accounts->plan($u),
-            'beta' => config('pipstream.beta'), 'legal_outstanding' => Legal::outstanding($u), 'two_factor' => TwoFactor::enabled($u)];
+            'beta' => config('pipstream.beta'), 'legal_outstanding' => Legal::outstanding($u), 'two_factor' => TwoFactor::enabled($u),
+            'has_password' => (bool) ($u->has_password ?? true)];
     }
 
     public function me(Request $r, Accounts $accounts)
@@ -103,18 +105,33 @@ class AuthController extends Controller
         }
         RateLimiter::clear($limit);
         if (TwoFactor::enabled($u)) {
-            $r->session()->put('2fa', ['user_id' => $u->id, 'at' => now()->timestamp]);
-            LoginSessions::attempt($r, $u, 'challenged');
-            try {
-                TwoFactor::issue($u, 'login', $r->ip());
-            } catch (ValidationException) {
-                // a code was sent less than a minute ago: that one still works
-            }
-
-            return ['user' => null, 'two_factor' => ['email' => TwoFactor::maskEmail($u->email), 'minutes' => TwoFactor::CODE_MINUTES]];
+            return ['user' => null, 'two_factor' => self::challenge($r, $u)];
         }
 
         return $this->signIn($r, $u, $accounts, 'password');
+    }
+
+    /** Starts the emailed-code step for an account whose first factor was its password or Google. */
+    public static function challenge(Request $r, User $u, string $via = 'password'): array
+    {
+        $r->session()->put('2fa', ['user_id' => $u->id, 'at' => now()->timestamp, 'via' => $via]);
+        LoginSessions::attempt($r, $u, 'challenged');
+        try {
+            TwoFactor::issue($u, 'login', $r->ip());
+        } catch (ValidationException) {
+            // a code was sent less than a minute ago: that one still works
+        }
+
+        return ['email' => TwoFactor::maskEmail($u->email), 'minutes' => TwoFactor::CODE_MINUTES];
+    }
+
+    /** The code step waiting in this browser (after "Continue with Google" with two-step sign-in on). */
+    public function pendingCode(Request $r)
+    {
+        $p = $r->session()->get('2fa');
+        $u = $p && now()->timestamp - $p['at'] < 900 ? User::where('id', $p['user_id'])->where('status', 'active')->first() : null;
+
+        return ['two_factor' => $u ? ['email' => TwoFactor::maskEmail($u->email), 'minutes' => TwoFactor::CODE_MINUTES] : null];
     }
 
     /** Second step: the emailed code. */
@@ -126,9 +143,9 @@ class AuthController extends Controller
             LoginSessions::attempt($r, $u, 'code_failed');
             throw ValidationException::withMessages(['code' => 'That code is wrong or has expired. Check the latest email, or ask for a new code.']);
         }
-        $r->session()->forget('2fa');
+        $via = $r->session()->pull('2fa')['via'] ?? 'password';
 
-        return $this->signIn($r, $u, $accounts, 'two_factor');
+        return $this->signIn($r, $u, $accounts, $via === 'google' ? 'google_two_factor' : 'two_factor');
     }
 
     public function resendCode(Request $r)
@@ -152,11 +169,15 @@ class AuthController extends Controller
         return $u;
     }
 
-    private function signIn(Request $r, User $u, Accounts $accounts, string $how): array
+    public function signIn(Request $r, User $u, Accounts $accounts, string $how): array
     {
+        $pendingGoogle = $r->session()->get(GoogleSignIn::PENDING_LINK);
         Auth::login($u, remember: true);
         $r->session()->regenerate();
         LoginSessions::start($r, $u, $how);
+        if ($pendingGoogle && $how !== 'google') { // "sign in with your password once to connect Google"
+            app(GoogleSignIn::class)->finishPending($r, $u);
+        }
         $this->signInNotice($r);
 
         return ['user' => self::present($u, $accounts)];
@@ -196,7 +217,7 @@ class AuthController extends Controller
         $data['email'] = strtolower($data['email']);
         $status = PasswordBroker::reset($data, function (User $user, string $password) {
             // the link came through their inbox, so the address is theirs
-            $user->forceFill(['password' => $password, 'remember_token' => Str::random(60),
+            $user->forceFill(['password' => $password, 'has_password' => true, 'remember_token' => Str::random(60),
                 'email_verified_at' => $user->email_verified_at ?? now()])->save();
             event(new PasswordReset($user));
             Accounts::mailNow($user, new PasswordChanged('reset'));

@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Laptop, MailCheck, MapPin, ShieldCheck, Smartphone, Tablet } from 'lucide-react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { GoogleButton } from '../onboarding/Auth'
 import { Page, Section } from '../../components/AppShell'
 import { OtpInput } from '../../components/OtpInput'
 import { Badge, Button, Card, ErrorNote, Field, Spinner } from '../../components/ui'
@@ -11,7 +13,7 @@ import { stamp } from './Home'
 
 type Sess = { id: string; current: boolean; ip: string | null; device: string | null; browser: string | null; os: string | null; place: string | null; how: string | null; created_at: string; last_seen_at: string | null }
 type Attempt = { outcome: string; at: string; ip: string | null; device: string | null; browser: string | null; os: string | null; place: string | null }
-type Sec = { email: string; email_verified: boolean; two_factor: { email: boolean; since: string | null; masked: string }; sessions: Sess[]; history: Attempt[]; retention_days: number }
+type Sec = { email: string; email_verified: boolean; has_password: boolean; google: { available: boolean; linked: boolean; email: string | null }; two_factor: { email: boolean; since: string | null; masked: string }; sessions: Sess[]; history: Attempt[]; retention_days: number }
 
 const OUTCOME: Record<string, [string, 'up' | 'down' | 'warn' | 'neutral']> = {
   success: ['Signed in', 'up'],
@@ -38,6 +40,12 @@ export default function Security() {
       <Section title="Two-step sign-in">
         <TwoStep sec={d} onChange={update} />
       </Section>
+
+      {(d.google.available || d.google.linked) && (
+        <Section title="Sign in with Google">
+          <GoogleLink sec={d} onChange={update} />
+        </Section>
+      )}
 
       <Section
         title="Signed-in devices"
@@ -90,6 +98,61 @@ export default function Security() {
         <p className="mt-2 px-1 text-xs text-ink-3">Kept for {d.retention_days} days, then deleted. Only you and authorised PipStream support staff can see it. We never store passwords or codes here.</p>
       </Section>
     </Page>
+  )
+}
+
+const GOOGLE_BACK: Record<string, [string, boolean]> = {
+  connected: ['Google is connected. You can now sign in with it.', true],
+  taken: ['That Google account is already connected to a different PipStream account.', false],
+  another: ['Remove the Google account that is connected now before connecting a different one.', false],
+  cancelled: ['Connecting Google was cancelled.', false],
+  expired: ['That took too long. Try again.', false],
+  failed: ["Google couldn't confirm who you are. Try again.", false],
+  unverified: ["Google hasn't verified that account's email address.", false],
+  off: ["Sign in with Google isn't available right now.", false],
+}
+
+function GoogleLink({ sec, onChange }: { sec: Sec; onChange: (s: Sec) => void }) {
+  const [params, setParams] = useSearchParams()
+  const back = GOOGLE_BACK[params.get('google') ?? '']
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function connect() {
+    setBusy(true)
+    try { window.location.href = (await post<{ url: string }>('security/google')).url } catch (e) { setErr((e as Error).message); setBusy(false) }
+  }
+  async function remove() {
+    if (!window.confirm('Remove Google sign-in? You will sign in with your email and password.')) return
+    setErr('')
+    try { onChange(await del<Sec>('security/google')) } catch (e) { setErr((e as ApiError).field('google') ?? (e as Error).message) }
+  }
+  return (
+    <Card className="space-y-3">
+      {back && (
+        <p className={clsx('text-sm font-medium', back[1] ? 'text-up' : 'text-down')}>
+          {back[0]} <button className="ml-1 text-ink-3 underline" onClick={() => setParams({}, { replace: true })}>Dismiss</button>
+        </p>
+      )}
+      {sec.google.linked ? (
+        <div className="flex items-center gap-3">
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-2 font-semibold">Google <Badge tone="up">Connected</Badge></span>
+            <span className="block truncate text-sm text-ink-3">{sec.google.email}</span>
+          </span>
+          <button className="shrink-0 text-sm font-semibold text-down" onClick={remove}>Remove</button>
+        </div>
+      ) : (
+        <>
+          <p className="text-sm text-ink-2">Sign in with one tap using your Google account. Your password keeps working too.</p>
+          <GoogleButton onClick={connect} label={busy ? 'Opening Google…' : 'Connect Google'} />
+        </>
+      )}
+      {!sec.has_password && (
+        <p className="text-sm text-ink-3">You signed up with Google, so there is no PipStream password yet. To add one, use <a className="font-semibold text-brand" href="/forgot-password">Forgot password</a> with {sec.email}.</p>
+      )}
+      {err && <ErrorNote>{err}</ErrorNote>}
+      <p className="text-xs text-ink-3">We only receive your name, email and Google account id. Two-step sign-in still asks for its code when you use Google. Connecting or removing Google is emailed to you.</p>
+    </Card>
   )
 }
 

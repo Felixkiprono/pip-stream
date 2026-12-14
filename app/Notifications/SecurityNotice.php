@@ -16,7 +16,7 @@ class SecurityNotice extends Notification
 {
     use Queueable;
 
-    /** @param 'two_factor_on'|'two_factor_off'|'two_factor_reset'|'new_sign_in'|'sessions_revoked' $kind */
+    /** @param 'two_factor_on'|'two_factor_off'|'two_factor_reset'|'new_sign_in'|'sessions_revoked'|'google_linked'|'google_unlinked' $kind */
     public function __construct(public string $kind, public array $context = [], public ?string $at = null)
     {
         $this->at ??= now()->utc()->format('j M Y, H:i').' UTC';
@@ -49,6 +49,13 @@ class SecurityNotice extends Notification
             'sessions_revoked' => $m->subject('Your other devices were signed out')
                 ->line("Every other device signed in to your PipStream account was signed out on {$this->at}.")
                 ->line("If this wasn't you, reset your password."),
+            'google_linked' => $m->subject('Google sign-in was added to your account')
+                ->line("On {$this->at}, the Google account ".($c['google_email'] ?? '')." was connected to your PipStream account. It can now be used to sign in.")
+                ->line("If this wasn't you, open Settings → Security to remove it, then reset your password.")
+                ->action('Review security', PublicUrl::to('/app/security')),
+            'google_unlinked' => $m->subject('Google sign-in was removed from your account')
+                ->line("On {$this->at}, the Google account ".($c['google_email'] ?? '')." was disconnected from your PipStream account. It can no longer be used to sign in.")
+                ->line("If this wasn't you, reset your password and contact support."),
             default => $m->subject('New sign-in to PipStream')
                 ->line("Your PipStream account was signed in to on {$this->at} from a device or place we haven't seen on your account recently:")
                 ->line($where ?: 'Unknown device')

@@ -101,6 +101,57 @@ export default function AdminEmail() {
           <p className="text-xs text-ink-3">Emails sent: welcome (with the founding-member note for the first 10), password reset, Telegram connected, broker connected, plan activated, and failed-trade alerts for customers who turned email alerts on.</p>
         </Card>
       </div>
+      <GoogleSignIn />
+    </>
+  )
+}
+
+type GoogleInfo = { configured: boolean; source: 'env' | 'admin' | null; client_id: string; secret_hint: string | null; callback_url: string }
+
+/** The Google OAuth client behind "Continue with Google". The secret is write-only. */
+function GoogleSignIn() {
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: ['admin', 'google-signin'], queryFn: () => api<GoogleInfo>('admin/google-signin') })
+  const [f, setF] = useState({ client_id: '', client_secret: '' })
+  const [err, setErr] = useState<ApiError | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  useEffect(() => { if (q.data) setF((x) => ({ ...x, client_id: q.data.client_id })) }, [q.data])
+  if (!q.data) return null
+  const d = q.data
+  async function save(body: Record<string, unknown>) {
+    setBusy(true); setErr(null); setSaved(false)
+    try {
+      qc.setQueryData(['admin', 'google-signin'], await put<GoogleInfo>('admin/google-signin', body))
+      setF((x) => ({ ...x, client_secret: '' }))
+      setSaved(true)
+    } catch (e) { setErr(e as ApiError) } finally { setBusy(false) }
+  }
+  return (
+    <>
+      <H right={<Badge tone={d.configured ? 'up' : 'warn'}>{d.configured ? 'on' : 'off'}</Badge>}>Sign in with Google</H>
+      <Card className="max-w-2xl space-y-4">
+        <p className="text-sm text-ink-2">
+          Create an OAuth client (type <b>Web application</b>) in Google Cloud Console → APIs &amp; Services → Credentials, and add this authorised redirect URI:
+        </p>
+        <code className="block break-all rounded-xl bg-surface-2 px-3 py-2 text-sm">{d.callback_url}</code>
+        {d.source === 'env' ? (
+          <p className="text-sm text-ink-2">Using <code>PS_GOOGLE_CLIENT_ID</code> and <code>PS_GOOGLE_CLIENT_SECRET</code> from .env ({d.secret_hint}). Remove them there to manage the client here.</p>
+        ) : (
+          <>
+            <Field label="Client ID" value={f.client_id} placeholder="…apps.googleusercontent.com" onChange={(e) => setF({ ...f, client_id: e.target.value })} error={err?.field('client_id')} />
+            <Field label={d.secret_hint ? `Client secret (saved: ${d.secret_hint})` : 'Client secret'} type="password" autoComplete="off" placeholder="GOCSPX-…"
+              value={f.client_secret} onChange={(e) => setF({ ...f, client_secret: e.target.value })} error={err?.field('client_secret')} />
+            {err && !Object.keys(err.errors).length && <ErrorNote>{err.message}</ErrorNote>}
+            {saved && <p className="text-sm font-medium text-up">Saved.</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button busy={busy} onClick={() => save({ client_id: f.client_id.trim(), client_secret: f.client_secret.trim() || null })}>Save</Button>
+              {d.source === 'admin' && <Button variant="soft" busy={busy} onClick={() => confirm('Turn off Sign in with Google?') && save({ clear: true })}>Remove</Button>}
+            </div>
+          </>
+        )}
+        <p className="text-xs text-ink-3">Only the email, name and Google account id are asked for. A Google identity opens an existing account only after its password was entered once, unless it is a Gmail address the owner already verified with us. Two-step sign-in still asks for its code.</p>
+      </Card>
     </>
   )
 }

@@ -26,6 +26,10 @@ class SecurityController extends Controller
             'sessions' => LoginSessions::active($u, $current),
             'history' => LoginSessions::history($u, 50),
             'retention_days' => (int) config('pipstream.login_history_days'),
+            'has_password' => (bool) $u->has_password,
+            'google' => ['available' => app(\App\Pipstream\Security\Google\GoogleClient::class)->configured(),
+                'email' => $u->socialAccounts()->where('provider', 'google')->value('email'),
+                'linked' => $u->socialAccounts()->where('provider', 'google')->exists()],
         ];
     }
 

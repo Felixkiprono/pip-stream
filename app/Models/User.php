@@ -22,7 +22,7 @@ class User extends Authenticatable
 
     protected function casts(): array
     {
-        return ['email_verified_at' => 'datetime', 'password' => 'hashed', 'kill_switch' => 'boolean', 'founding_number' => 'integer', 'last_seen_at' => 'datetime', 'terms_accepted_at' => 'datetime'];
+        return ['email_verified_at' => 'datetime', 'password' => 'hashed', 'kill_switch' => 'boolean', 'founding_number' => 'integer', 'last_seen_at' => 'datetime', 'terms_accepted_at' => 'datetime', 'has_password' => 'boolean'];
     }
 
     public function isAdmin(): bool
@@ -45,6 +45,11 @@ class User extends Authenticatable
     public function routeNotificationForMail(): string
     {
         return config('mail.resend_test_to') ?: $this->email;
+    }
+
+    public function socialAccounts(): HasMany
+    {
+        return $this->hasMany(SocialAccount::class);
     }
 
     public function telegramAccounts(): HasMany

@@ -9,5 +9,9 @@ Route::get('/ea/PipStream.{ext}', [EaController::class, 'download'])->whereIn('e
 // One-click setup scripts (the one-line commands on the Brokers page)
 Route::get('/ea/install/{token}.{ext}', [EaController::class, 'installScript'])->where('token', 'pst_[A-Za-z0-9]{40}')->whereIn('ext', ['sh', 'ps1'])->middleware('throttle:ea-install');
 
+// Sign in with Google (to Google and back). The API part is in app-api.php.
+Route::get('/auth/google', [\App\Http\Controllers\GoogleSignInController::class, 'start'])->middleware('throttle:20,1');
+Route::get('/auth/google/callback', [\App\Http\Controllers\GoogleSignInController::class, 'callback'])->middleware('throttle:20,1');
+
 // Everything that isn't /api, /webhooks or /up is the React app (public/spa), like NanoDeploi.
 Route::get('/{path?}', SpaController::class)->where('path', '^(?!api/|webhooks/|up$).*$');

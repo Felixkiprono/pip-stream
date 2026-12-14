@@ -67,7 +67,7 @@ class SettingsController extends Controller
         ], ['current_password.current_password' => 'That isn\'t your current password.',
             'password.different' => 'Pick a password you aren\'t using now.']);
         $u = $r->user();
-        $u->forceFill(['password' => $d['password']])->save();
+        $u->forceFill(['password' => $d['password'], 'has_password' => true])->save();
         // every other browser that knew the old password is signed out; this one stays
         \App\Pipstream\Security\LoginSessions::revokeAll($u, 'password_changed', \App\Pipstream\Security\LoginSessions::current($r)?->id);
         $r->session()->regenerate();

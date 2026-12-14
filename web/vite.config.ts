@@ -15,6 +15,7 @@ export default defineConfig({
     proxy: {
       '/api': 'http://127.0.0.1:8000',
       '/webhooks': 'http://127.0.0.1:8000',
+      '/auth/google': 'http://127.0.0.1:8000',
       '/sw.js': 'http://127.0.0.1:8000',
       '/manifest.webmanifest': 'http://127.0.0.1:8000',
       '/icons': 'http://127.0.0.1:8000',

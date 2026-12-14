@@ -36,7 +36,7 @@ class LoginSessions
         DB::table('login_sessions')->insert(['id' => $id, 'user_id' => $u->id, 'session_key' => hash('sha256', $key), 'how' => $how,
             'created_at' => now(), 'last_seen_at' => now()] + $who);
         $r->session()->put(self::KEY, $key);
-        if (in_array($how, ['password', 'two_factor', 'reset'], true)) {
+        if (in_array($how, ['password', 'two_factor', 'reset', 'google', 'google_two_factor'], true)) {
             self::attempt($r, $u, 'success', $id, $who);
             self::afterResponse(fn () => self::locate($id, $u));
         }
@@ -122,7 +122,7 @@ class LoginSessions
             $s = DB::table('login_sessions')->find($sessionId);
         }
         $seen = DB::table('login_sessions')->where('user_id', $u->id)->where('id', '<>', $sessionId)
-            ->where('created_at', '>=', now()->subDays(90))->whereIn('how', ['password', 'two_factor', 'reset', 'existing'])
+            ->where('created_at', '>=', now()->subDays(90))->whereIn('how', ['password', 'two_factor', 'reset', 'existing', 'google', 'google_two_factor'])
             ->get(['browser', 'os', 'country']);
         $first = $seen->isEmpty();
         $knownDevice = $seen->contains(fn ($x) => $x->browser === $s->browser && $x->os === $s->os);

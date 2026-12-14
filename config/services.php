@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    // Sign in with Google. Leave empty to manage the client from Admin → Email & sign-in instead.
+    'google' => [
+        'client_id' => env('PS_GOOGLE_CLIENT_ID'),
+        'client_secret' => env('PS_GOOGLE_CLIENT_SECRET'),
+    ],
+
 ];

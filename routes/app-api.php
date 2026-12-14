@@ -11,6 +11,7 @@ use App\Http\Controllers\BrokerController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\DetailController;
 use App\Http\Controllers\FeedbackController;
+use App\Http\Controllers\GoogleSignInController;
 use App\Http\Controllers\HistoryController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\SecurityController;
@@ -30,7 +31,11 @@ Route::middleware('throttle:auth')->group(function () {
     Route::post('auth/reset-password', [AuthController::class, 'reset']);
     Route::post('auth/2fa', [AuthController::class, 'verifyCode']);
     Route::post('auth/2fa/resend', [AuthController::class, 'resendCode']);
+    Route::get('auth/2fa/pending', [AuthController::class, 'pendingCode']);
+    Route::get('auth/google/pending', [GoogleSignInController::class, 'pending']);
+    Route::post('auth/google/complete', [GoogleSignInController::class, 'complete']);
 });
+Route::get('auth/google/enabled', fn (\App\Pipstream\Security\Google\GoogleClient $g) => ['enabled' => $g->configured()]);
 Route::post('auth/logout', [AuthController::class, 'logout'])->middleware('auth');
 
 Route::middleware(['auth', 'active'])->group(function () {
@@ -114,6 +119,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
     Route::delete('security/sessions/{id}', [SecurityController::class, 'revoke']);
     Route::post('security/sessions/revoke-others', [SecurityController::class, 'revokeOthers']);
+    Route::post('security/google', [GoogleSignInController::class, 'connect'])->middleware('throttle:auth');
+    Route::delete('security/google', [GoogleSignInController::class, 'disconnect']);
     Route::post('settings/telegram-alerts/test', [SettingsController::class, 'telegramAlertsTest'])->middleware('throttle:admin-test');
 
     // ------------------------------------------------------------ admin
@@ -160,6 +167,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('mail', [MailController::class, 'show']);
             Route::put('mail', [MailController::class, 'update']);
             Route::post('mail/test', [MailController::class, 'test'])->middleware('throttle:admin-test');
+            Route::get('google-signin', [GoogleSignInController::class, 'adminShow']);
+            Route::put('google-signin', [GoogleSignInController::class, 'adminUpdate']);
             Route::get('bot', [BotController::class, 'show']);
             Route::put('bot', [BotController::class, 'update']);
             Route::post('bot/webhook', [BotController::class, 'webhook']);

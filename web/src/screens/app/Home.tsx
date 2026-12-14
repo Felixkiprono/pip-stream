@@ -129,6 +129,8 @@ export default function Home() {
         </Link>
       )}
 
+      {!h.onboarding.real_broker && <SandboxWelcome />}
+
       <GuideCard fresh={!h.onboarding.complete || !h.onboarding.real_broker} />
 
       <HealthPanel />
@@ -193,6 +195,45 @@ export default function Home() {
       )}
       <div className="lg:max-w-md"><PlanCard plan={user?.plan} /></div>
       <InstallCard />
+    </div>
+  )
+}
+
+/** First-time users: the Sandbox, so they can see how PipStream reads signals before anything is at stake.
+ *  Shown until they connect a real-money account or hide it; slimmer once they've decoded a signal there. */
+function SandboxWelcome() {
+  const read = (k: string) => { try { return localStorage.getItem(k) === '1' } catch { return false } }
+  const [hidden, setHidden] = useState(() => read('ps.sandbox.hidden'))
+  const tried = read('ps.sandbox.tried')
+  if (hidden) return null
+  const hide = (
+    <button aria-label="Hide sandbox card" className="-m-1 grid size-8 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-surface"
+      onClick={() => { setHidden(true); try { localStorage.setItem('ps.sandbox.hidden', '1') } catch {} }}>
+      <X className="size-4" />
+    </button>
+  )
+  if (tried) {
+    return (
+      <div className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-3 text-[15px]">
+        <span className="grid size-9 place-items-center rounded-full bg-brand-soft text-brand"><FlaskConical className="size-4" /></span>
+        <Link to="/app/sandbox" className="flex-1 font-semibold">Keep practising in the Sandbox</Link>
+        {hide}
+      </div>
+    )
+  }
+  return (
+    <div className="rounded-3xl border border-brand/30 bg-brand-soft p-4">
+      <div className="flex items-start gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand text-brand-ink"><FlaskConical className="size-5" /></span>
+        <div className="min-w-0 flex-1">
+          <div className="text-lg font-bold">New here? Start in the Sandbox</div>
+          <p className="mt-0.5 text-[15px] text-ink-2">Paste any signal and see exactly how PipStream reads it, or post signals in a Telegram channel of your own and copy them to a practice or demo account. <b className="text-ink">No real money, nothing is traded.</b></p>
+        </div>
+        {hide}
+      </div>
+      <Link to="/app/sandbox" className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-brand font-semibold text-brand-ink">
+        Try a signal <ChevronRight className="size-4" />
+      </Link>
     </div>
   )
 }

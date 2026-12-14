@@ -49,6 +49,7 @@ function TrySignal() {
     setErr('')
     try {
       setRes(await post<Decoded>('sandbox/decode', { text, channel_id: channel || undefined }))
+      try { localStorage.setItem('ps.sandbox.tried', '1') } catch {}
     } catch (e) {
       setErr((e as Error).message)
     } finally {

@@ -290,6 +290,14 @@ function Privacy() {
           <li>the version of these documents you accepted, when, and the IP address you accepted from.</li>
         </L>
 
+        <p className="pt-2"><b>When you sign in with Google</b></p>
+        <L>
+          <li>from Google we receive only your name, your email address, whether Google has verified that address, and Google's account id for you (the "openid email profile" permissions);</li>
+          <li>we use them only to create your account or sign you in, and keep the Google account id to recognise you next time. We do not receive your Google password, contacts, Gmail, Drive or any other Google data, and we do not keep Google's access token;</li>
+          <li>you can disconnect Google at any time in Settings → Security, and you can also remove PipStream's access from your Google Account at myaccount.google.com/permissions.</li>
+        </L>
+        <p>Our use of information received from Google follows the Google API Services User Data Policy, including its Limited Use requirements.</p>
+
         <p className="pt-2"><b>When you link Telegram</b></p>
         <L>
           <li>your phone number and the Telegram login session, so PipStream can read the channels and groups you select;</li>
@@ -369,6 +377,7 @@ function Privacy() {
         <p>We share data only with providers that help us run the Service, and only what they need:</p>
         <L>
           <li><b>Telegram</b>, to read the channels you selected through your linked session;</li>
+          <li><b>Google</b>, only if you choose Sign in with Google, to confirm who you are (see section 1);</li>
           <li><b>your broker</b>, and where you use it, <b>MetaApi</b> (a MetaTrader connection service), to place and manage your trades;</li>
           <li><b>Paystack</b>, to take payments;</li>
           <li><b>Resend</b>, to send emails;</li>

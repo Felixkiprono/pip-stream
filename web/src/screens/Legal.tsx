@@ -137,8 +137,8 @@ function Terms() {
       </p>
       <p>
         PipStream is operated by <Ph>legal entity name and registration number: to be confirmed</Ph>, <Ph>registered address: to be confirmed</Ph>.
-        PipStream is a software product in a trial stage. It does not hold a licence from the Capital Markets Authority of Kenya or any other
-        financial regulator, and nothing in these Terms says that one is not required. <Link className="font-semibold text-brand" to="/what-we-do">What PipStream does and doesn't do</Link> explains the product in plain language.
+        PipStream is a software product in a trial stage. It does not hold a licence from any financial regulator in any country (for example the US CFTC or SEC,
+        the UK FCA or the Capital Markets Authority of Kenya), and nothing in these Terms says that one is not required. <Link className="font-semibold text-brand" to="/what-we-do">What PipStream does and doesn't do</Link> explains the product in plain language.
       </p>
       <RiskBox />
 
@@ -477,7 +477,7 @@ function Privacy() {
       </S>
 
       <S title="6. Your rights">
-        <p>Depending on where you live (for example under Kenya’s Data Protection Act or the EU/UK GDPR), you may have the right to:</p>
+        <p>Depending on where you live (for example under the EU/UK GDPR, Kenya’s Data Protection Act or similar laws), you may have the right to:</p>
         <L>
           <li>see the personal data we hold about you and get a copy (you can export your automation history yourself from Activity);</li>
           <li>correct data that is wrong;</li>
@@ -487,7 +487,7 @@ function Privacy() {
         </L>
         <p>
           To use these rights, email <a className="font-semibold text-brand" href={`mailto:${PRIVACY}`}>{PRIVACY}</a>. We may need to confirm it is you before we act.
-          In Kenya you can complain to the Office of the Data Protection Commissioner (odpc.go.ke).
+          You can also complain to the data protection authority where you live, for example the ICO in the UK, your national authority in the EU, or the Office of the Data Protection Commissioner in Kenya (odpc.go.ke).
         </p>
       </S>
 
@@ -576,8 +576,8 @@ function Risk() {
 
       <S title="6. Regulatory status">
         <p>
-          PipStream is software in a trial stage. It is not licensed, approved or supervised by the Capital Markets Authority of Kenya or any other
-          financial regulator, and it is not a broker. This disclosure explains risks; it is not a statement about whether any authorisation is
+          PipStream is software in a trial stage. It is not licensed, approved or supervised by any financial regulator in any country (for example the US CFTC
+          or SEC, the UK FCA or the Capital Markets Authority of Kenya), and it is not a broker. This disclosure explains risks; it is not a statement about whether any authorisation is
           required, and it does not replace one. <Ph>regulatory position under review by counsel</Ph>
         </p>
       </S>
@@ -839,8 +839,8 @@ function What() {
       </S>
       <S title="Regulatory status">
         <p>
-          PipStream is a software product in a trial stage. It does not hold a licence from the Capital Markets Authority of Kenya or any other financial
-          regulator, and we do not claim that it is exempt from regulation. <Ph>regulatory position under review by counsel</Ph>
+          PipStream is a software product in a trial stage. It does not hold a licence from any financial regulator in any country (for example the US CFTC or SEC,
+          the UK FCA or the Capital Markets Authority of Kenya), and we do not claim that it is exempt from regulation. <Ph>regulatory position under review by counsel</Ph>
         </p>
       </S>
       <S title="If something goes wrong">
@@ -867,8 +867,7 @@ function Licence() {
         It works together with the <Link className="font-semibold text-brand" to="/terms">Terms of Service</Link>.
       </p>
       <p>
-        <b>This is a software usage licence. It is not a licence, approval or authorisation from the Capital Markets Authority of Kenya or any
-        other regulator</b>, and it says nothing about PipStream's regulatory status.
+        <b>This is a software usage licence. It is not a licence, approval or authorisation from any financial regulator in any country</b>, and it says nothing about PipStream's regulatory status.
       </p>
       <S title="1. Grant of licence">
         <p>

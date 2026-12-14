@@ -109,7 +109,6 @@ files = {
     'favicon.svg': tile(NAVY, WHITE, BLUE, fill=0.80, rx=104),
     'maskable.svg': tile(NAVY, WHITE, BLUE, fill=0.62, full=True),
     'apple-touch.svg': tile(NAVY, WHITE, BLUE, fill=0.72, full=True),
-    'bot-avatar.svg': tile(NAVY, WHITE, BLUE, fill=0.62, full=True),
     'logo.svg': lockup(INK, BLUE),
     'logo-dark.svg': lockup(WHITE, BLUE),
     'logo-mono.svg': lockup('currentColor', 'currentColor'),
@@ -140,6 +139,16 @@ def bot_description():
             f'<path fill="#a9b3c8" d="{pen.getCommands()}"/>')
     return svg(f'0 0 {W} {H}', body)
 files['bot-description.svg'] = bot_description()
+
+# Telegram bot profile photo: Telegram crops a circle, so the mark sits well inside it on a soft blue glow
+def bot_avatar():
+    fill = 0.60; sc = 512 * fill / MW
+    dx, dy = (512 - MW * sc) / 2 + 6, (512 - MH * sc) / 2
+    bg = (f'<defs><radialGradient id="ag" cx=".5" cy=".42" r=".62"><stop offset="0" stop-color="#16346a"/>'
+          f'<stop offset=".7" stop-color="#0b1a36"/><stop offset="1" stop-color="{NAVY}"/></radialGradient></defs>'
+          f'<rect width="512" height="512" fill="url(#ag)"/>')
+    return svg('0 0 512 512', bg + glyph(WHITE, BLUE, sc, dx, dy))
+files['bot-avatar.svg'] = bot_avatar()
 
 for name, body in files.items():
     open(os.path.join(OUT, name), 'w').write(body)

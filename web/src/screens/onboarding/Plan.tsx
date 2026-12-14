@@ -7,19 +7,20 @@ import { Badge, Button, ErrorNote, Spinner, Step } from '../../components/ui'
 import { api, post } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import type { Billing } from '../../lib/types'
-import { PriceNote, PriceTag, usd } from '../../components/Pricing'
+import { PriceNote, PriceTag, planPoints, usd } from '../../components/Pricing'
 
 /** "card", or "card or M-Pesa" where a local method is offered in the customer's country. */
 const payBy = (m?: string[]) => { const l = (m ?? ['card']).filter((x) => x !== 'card'); return l.length ? `card or ${l.join(' or ')}` : 'card' }
 
 export function PlanCards({ billing, pick, setPick }: { billing: Billing; pick: string; setPick: (p: string) => void }) {
-  const perks: Record<string, string[]> = {
-    trial: ['Copy every channel to practice money', 'Trade alerts in Telegram', '14 days free, no card'],
-    pro: ['Copy to your real MT5 or Deriv account', 'Up to 3 broker accounts', 'Per-channel risk and daily loss limits'],
-  }
   return (
     <div className="space-y-2.5">
-      {billing.plans.map((p) => (
+      <button onClick={() => setPick('')} aria-pressed={pick === ''}
+        className={clsx('w-full rounded-3xl border-2 bg-surface p-4 text-left transition', pick === '' ? 'border-brand' : 'border-line')}>
+        <span className="text-lg font-bold">Practice for now</span>
+        <span className="mt-1 block text-[15px] text-ink-2">Copy your channels to simulated money and learn how PipStream behaves. No card.</span>
+      </button>
+      {billing.plans.filter((p) => p.price > 0).map((p) => (
         <button
           key={p.id}
           onClick={() => setPick(p.id)}
@@ -34,7 +35,7 @@ export function PlanCards({ billing, pick, setPick }: { billing: Billing; pick: 
             <span className="text-right text-xl">{p.price ? <PriceTag plan={p} /> : <span className="font-bold">Free</span>}</span>
           </span>
           <ul className="mt-3 space-y-1.5">
-            {(perks[p.id] ?? []).map((t) => (
+            {planPoints(p).map((t) => (
               <li key={t} className="flex gap-2 text-[15px] text-ink-2">
                 <Check className="mt-0.5 size-4 shrink-0 text-up" /> {t}
               </li>
@@ -55,7 +56,7 @@ export async function checkout(plan: string) {
 export default function Plan() {
   const nav = useNavigate()
   const q = useQuery({ queryKey: ['billing'], queryFn: () => api<Billing>('billing') })
-  const [pick, setPick] = useState('trial')
+  const [pick, setPick] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const { user } = useSession()
@@ -66,7 +67,7 @@ export default function Plan() {
     <Step
       step={7}
       title="Your plan"
-      subtitle="Everything is free while you practise. Go Pro when you want real trades."
+      subtitle="Everything is free while you practise. Pro or Max when you want real trades."
       action={
         <div className="space-y-2">
           <Button
@@ -78,7 +79,7 @@ export default function Plan() {
               setErr('')
               try {
                 if (early) {
-                  // Pro opens to new members in stages: join the list, and practise on the free trial meanwhile
+                  // paid plans open in stages: join the list, and practise meanwhile
                   await post('early-access', { plan: pick, currency: q.data?.display_currency })
                   return nav('/start/done')
                 }
@@ -90,7 +91,7 @@ export default function Plan() {
             }}
           >
             {early ? (
-              'Get early access and start practising free'
+              'Get early access and start practising'
             ) : paid ? (
               <>
                 <Smartphone className="size-4" /> Pay {usd(paid)} by {payBy(q.data?.payment_methods)}
@@ -98,7 +99,7 @@ export default function Plan() {
             ) : free ? (
               'Continue: Pro is already yours'
             ) : (
-              'Start my free trial'
+              'Start practising'
             )}
           </Button>
           {!!paid && (
@@ -106,7 +107,7 @@ export default function Plan() {
               Maybe later
             </Button>
           )}
-          {early && <p className="text-center text-xs text-ink-3">Pro is opening to new members in stages. We'll email you when your place opens. No card needed, nothing is charged now.</p>}
+          {early && <p className="text-center text-xs text-ink-3">Paid plans are opening to new members in stages. We'll email you when your place opens. No card needed, nothing is charged now.</p>}
         </div>
       }
     >

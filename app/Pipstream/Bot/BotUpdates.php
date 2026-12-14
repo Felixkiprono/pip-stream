@@ -548,7 +548,11 @@ class BotUpdates
         if (LiveGate::kind($state) !== 'real') {
             return ['⚠️ MetaTrader needs to be open with PipStream connected to confirm. Open it and try again.', [['🔁 Try again' => "lv:y:{$b->id}"]]];
         }
-        LiveGate::confirm($b, $state, $u->id);
+        try {
+            LiveGate::confirm($b, $state, $u->id);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return ['⚠️ '.$e->getMessage(), [['💳 Plans' => Bot::app('/app/billing')]]];   // the plan's live-account limit
+        }
 
         return ['✅ Confirmed. PipStream will copy into '.($b->label ?: 'this account').' (login '.($state['login'] ?? '?').') with real money.', []];
     }

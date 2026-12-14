@@ -9,8 +9,9 @@ export type PlanInfo = {
   founding?: number | null
   founding_member?: boolean
   until: string | null; days_left: number | null
-  limits: { brokers: number; live: boolean }
-  usage: { brokers: number; channels: number }
+  limits: { brokers: number; live: boolean; channels?: number | null; live_accounts?: number | null; demo_accounts?: number | null; orders_month?: number | null }
+  usage: { brokers: number; channels: number; live_accounts?: number; orders_month?: number }
+  badges?: UserBadge[]
 }
 export type User = { id: string; name: string | null; email: string; role: 'superadmin' | 'admin' | 'customer'; founding?: number | null; onboarding: Onboarding; plan?: PlanInfo; beta?: boolean; legal_outstanding?: string[]; two_factor?: boolean; has_password?: boolean; country?: string | null }
 export type Stats = {
@@ -59,7 +60,9 @@ export type BrokerMoney = { kind: 'demo' | 'real' | 'unknown'; confirmed: boolea
 export type Style = { id: Rule['style']; label: string; blurb: string }
 /** `price` is the real price, in `currency` (US dollars). `local` is only an estimate in the currency the customer chose. */
 export type Plan = { id: string; name: string; price: number; currency: string; live: boolean; brokers: number; local?: { currency: string; amount: number } | null
-  interval?: 'month' | 'year'; description?: string | null; channels?: number | null; hosted_mt?: boolean }
+  interval?: 'month' | 'year'; description?: string | null; channels?: number | null; hosted_mt?: boolean
+  demo_accounts?: number | null; live_accounts?: number | null; orders_month?: number | null; features?: string[] }
+export type UserBadge = { key: 'founding' | 'lifetime' | 'max' | 'pro' | 'early_access' | 'hosting'; label: string; detail?: string }
 export type Pricing = {
   plans: Plan[]
   display_currency: string

@@ -6,7 +6,7 @@ import { H } from './Admin'
 
 type Plan = {
   id: string; name: string; description: string | null; price: number; currency: string; interval: 'month' | 'year'
-  max_accounts: number; max_channels: number | null; allow_live: boolean; hosted_mt: boolean; public: boolean; sort_order: number
+  max_accounts: number; max_channels: number | null; max_demo_accounts: number; max_live_accounts: number; max_orders_month: number | null; features: string[]; allow_live: boolean; hosted_mt: boolean; public: boolean; sort_order: number
   provider_prices: Record<string, string>; fixed_free: boolean; subscribers: Record<string, number>
 }
 type Resp = { billing_enabled: boolean; provider: string; provider_ready: boolean; plans: Plan[] }
@@ -26,6 +26,7 @@ export default function AdminPlans() {
           {d.billing_enabled
             ? 'Paid plans can be bought. Access changes only when the payment provider confirms a payment (webhook), never when someone returns from checkout.'
             : 'Prices you set here show on the website and in the app, but nobody is asked for payment details or charged. Paid plans show “Get early access”. Billing is switched on with BILLING_ENABLED=true in the server settings once a payment provider is set up.'}
+          {' '}Channel and account limits apply straight away. The monthly order figure is shown and counted, not yet enforced.
         </p>
       </Card>
       <div className="space-y-3">
@@ -40,7 +41,9 @@ function PlanForm({ plan, onDone }: { plan?: Plan; onDone?: () => void }) {
   const qc = useQueryClient()
   const [f, setF] = useState({
     id: '', name: plan?.name ?? '', description: plan?.description ?? '', price: String(plan?.price ?? 0), interval: plan?.interval ?? 'month',
-    max_accounts: String(plan?.max_accounts ?? 1), max_channels: plan?.max_channels == null ? '' : String(plan.max_channels),
+    max_demo_accounts: String(plan?.max_demo_accounts ?? 1), max_live_accounts: String(plan?.max_live_accounts ?? 0),
+    max_orders_month: plan?.max_orders_month == null ? '' : String(plan.max_orders_month), features: (plan?.features ?? []).join('\n'),
+    max_channels: plan?.max_channels == null ? '' : String(plan.max_channels),
     allow_live: plan?.allow_live ?? false, hosted_mt: plan?.hosted_mt ?? false, public: plan?.public ?? false, sort_order: String(plan?.sort_order ?? 50),
     provider_prices: Object.entries(plan?.provider_prices ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'), reason: '',
   })
@@ -52,7 +55,9 @@ function PlanForm({ plan, onDone }: { plan?: Plan; onDone?: () => void }) {
     setBusy(true); setErr(''); setOk('')
     const body = {
       ...(plan ? {} : { id: f.id }), name: f.name, description: f.description || null, price: Number(f.price), interval: f.interval,
-      max_accounts: Number(f.max_accounts), max_channels: f.max_channels === '' ? null : Number(f.max_channels),
+      max_demo_accounts: Number(f.max_demo_accounts), max_live_accounts: Number(f.max_live_accounts),
+      max_orders_month: f.max_orders_month === '' ? null : Number(f.max_orders_month), features: f.features.split('\n').map((x) => x.trim()).filter(Boolean),
+      max_channels: f.max_channels === '' ? null : Number(f.max_channels),
       allow_live: f.allow_live, hosted_mt: f.hosted_mt, public: f.public, sort_order: Number(f.sort_order) || 0, reason: f.reason || null,
       provider_prices: Object.fromEntries(f.provider_prices.split('\n').map((l) => l.split('=').map((x) => x.trim())).filter(([k, v]) => k && v)),
     }
@@ -81,10 +86,14 @@ function PlanForm({ plan, onDone }: { plan?: Plan; onDone?: () => void }) {
           <input className={input} inputMode="decimal" value={f.price} onChange={set('price')} disabled={plan?.fixed_free} /></label>
         <label className="text-sm font-semibold text-ink-2">Billed every
           <select className={input} value={f.interval} onChange={set('interval')}><option value="month">month</option><option value="year">year</option></select></label>
-        <label className="text-sm font-semibold text-ink-2">Real broker accounts<input className={input} inputMode="numeric" value={f.max_accounts} onChange={set('max_accounts')} /></label>
-        <label className="text-sm font-semibold text-ink-2">Channel limit (empty: none)<input className={input} inputMode="numeric" value={f.max_channels} onChange={set('max_channels')} /></label>
+        <label className="text-sm font-semibold text-ink-2">Telegram channels (empty: no limit)<input className={input} inputMode="numeric" value={f.max_channels} onChange={set('max_channels')} /></label>
+        <label className="text-sm font-semibold text-ink-2">Demo broker accounts<input className={input} inputMode="numeric" value={f.max_demo_accounts} onChange={set('max_demo_accounts')} /></label>
+        <label className="text-sm font-semibold text-ink-2">Live broker accounts<input className={input} inputMode="numeric" value={f.max_live_accounts} onChange={set('max_live_accounts')} /></label>
+        <label className="text-sm font-semibold text-ink-2">Executed orders a month (empty: none)<input className={input} inputMode="numeric" value={f.max_orders_month} onChange={set('max_orders_month')} /></label>
         <label className="text-sm font-semibold text-ink-2">Order on pricing page<input className={input} inputMode="numeric" value={f.sort_order} onChange={set('sort_order')} /></label>
         <label className="text-sm font-semibold text-ink-2 sm:col-span-2">Description (optional)<input className={input} value={f.description} onChange={set('description')} maxLength={300} /></label>
+        <label className="text-sm font-semibold text-ink-2 sm:col-span-2">Features on the pricing page (one per line; only list what PipStream does)
+          <textarea className={input} rows={4} value={f.features} onChange={set('features')} /></label>
         <label className="text-sm font-semibold text-ink-2 sm:col-span-2">Provider price ids (one per line, e.g. paddle=pri_123)
           <textarea className={input} rows={2} value={f.provider_prices} onChange={set('provider_prices')} /></label>
         <label className="text-sm font-semibold text-ink-2 sm:col-span-2">Reason for the change (optional, for the audit log)<input className={input} value={f.reason} onChange={set('reason')} maxLength={300} /></label>

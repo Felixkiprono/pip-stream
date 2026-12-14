@@ -43,10 +43,19 @@ class Entitlements
             'limits' => [
                 'brokers' => (int) ($limitsFrom?->max_accounts ?? 1),
                 'channels' => $limitsFrom?->max_channels !== null ? (int) $limitsFrom->max_channels : null,
+                // real-money accounts confirmed for live copying, and demo ones; brokers = the total
+                'live_accounts' => $entitled && $plan?->allow_live ? self::n($plan->max_live_accounts) : 0,
+                'demo_accounts' => self::n($limitsFrom?->max_demo_accounts),
+                'orders_month' => self::n($limitsFrom?->max_orders_month),
                 'live' => $entitled && (bool) $plan?->allow_live,
                 'hosted_mt' => $entitled && (bool) $plan?->hosted_mt,
             ],
         ];
+    }
+
+    private static function n($v): ?int
+    {
+        return $v === null ? null : (int) $v;
     }
 
     public static function state(?BillingSubscription $sub): string

@@ -236,8 +236,10 @@ class BotScreens
         }
         $left = $p['days_left'];
         $name = $p['tier'] === 'premium' ? $p['name'] : ($p['status'] === 'trialing' ? 'Free trial' : 'Free plan');
+        $extra = collect($p['badges'] ?? [])->whereIn('key', ['early_access', 'hosting'])
+            ->map(fn ($b) => \App\Pipstream\Badges::EMOJI[$b['key']].' '.$b['label'])->implode(' · ');
 
-        return $name.($left !== null ? ($left > 0 ? " · {$left} day".($left === 1 ? '' : 's').' left' : ' · ended') : '');
+        return ($extra ? "$extra · " : '').$name.($left !== null ? ($left > 0 ? " · {$left} day".($left === 1 ? '' : 's').' left' : ' · ended') : '');
     }
 
     public function trades(User $u): array
@@ -394,6 +396,9 @@ class BotScreens
     {
         $p = $this->accounts->plan($u);
         $lines = ['💳 Your plan', ''];
+        if ($badges = \App\Pipstream\Badges::line($u)) {
+            array_push($lines, $badges, '');
+        }
         if ($p['founding_member']) {
             array_push($lines, '🏅 Founding Member'.($p['founding'] ? " #{$p['founding']}" : ''),
                 'Your founding membership is active: Pro features at no cost for as long as PipStream runs the service. Nothing to pay, no expiry date.');
@@ -402,7 +407,7 @@ class BotScreens
             array_push($lines, '🏅 Lifetime member', 'Free for life, with every Pro feature.');
             $buttons = [['🌐 Open PipStream' => Bot::app()]];
         } elseif ($p['tier'] === 'premium') {
-            $lines[] = "⭐ {$p['name']} member";
+            $lines[] = ($p['id'] === 'max' ? '💎' : '⭐')." {$p['name']} member";
             if ($p['until']) {
                 $lines[] = ($p['days_left'] > 0 ? 'Renews on ' : 'Ended on ').$p['until']->format('j M Y');
             }
@@ -412,18 +417,20 @@ class BotScreens
             $lines[] = $p['days_left'] !== null
                 ? ($p['days_left'] > 0 ? "{$p['days_left']} day".($p['days_left'] === 1 ? '' : 's').' left on your free trial.' : 'Your free trial has ended.')
                 : 'Practice trading with no time limit.';
-            if (($pro = \App\Models\Plan::find('pro')) && $pro->price_cents > 0) {
-                // US dollars is the price; an estimate in the currency the customer picked in the app, if any
-                $usd = $pro->price_cents / 100;
+            // paid plans (set in Admin → Plans & pricing). US dollars is the price; an estimate in the customer's currency, if picked
+            foreach (\App\Models\Plan::where('public', true)->where('price_cents', '>', 0)->orderBy('sort_order')->get() as $paid) {
+                $usd = $paid->price_cents / 100;
                 $local = $u->price_currency ? \App\Pipstream\Pricing::convert($usd, $u->price_currency) : null;
-                $lines[] = 'Pro: US$'.self::n($usd).' a month'.($local ? " (≈ {$u->price_currency} ".number_format($local, $local < 100 ? 1 : 0).')' : '');
+                $lines[] = "{$paid->name}: US$".self::n($usd).' a '.($paid->interval ?? 'month').($local ? " (≈ {$u->price_currency} ".number_format($local, $local < 100 ? 1 : 0).')' : '')
+                    .($paid->max_channels ? " · {$paid->max_channels} channels" : '').($paid->max_live_accounts !== null ? " · {$paid->max_live_accounts} live accounts" : '');
             }
             // paid plans open to new members in stages until payments are switched on
-            $buttons = [[(app(\App\Pipstream\Billing\BillingService::class)->checkoutAvailable() ? '⭐ Upgrade to Pro in the app' : '⭐ Get early access to Pro') => Bot::app('/app/billing')]];
+            $buttons = [[(app(\App\Pipstream\Billing\BillingService::class)->checkoutAvailable() ? '⭐ Upgrade in the app' : '🎟️ Get early access') => Bot::app('/app/billing')]];
         }
         $lines[] = '';
-        $lines[] = 'Live trading with real money: '.($p['limits']['live'] ? '✅ Included' : 'Pro only');
-        $lines[] = "Real broker accounts: {$p['usage']['brokers']} of {$p['limits']['brokers']} · Channels: {$p['usage']['channels']} (no limit)";
+        $lines[] = 'Live trading with real money: '.($p['limits']['live'] ? '✅ Included' : 'Pro and Max');
+        $lines[] = "Broker accounts: {$p['usage']['brokers']} of {$p['limits']['brokers']} · Channels: {$p['usage']['channels']}"
+            .($p['limits']['channels'] !== null ? " of {$p['limits']['channels']}" : ' (no limit)');
 
         return [implode("\n", $lines), $buttons];
     }

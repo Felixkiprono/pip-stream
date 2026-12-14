@@ -116,7 +116,10 @@ class ChannelController extends Controller
         $already = $rule->exists && $rule->mode === 'live' && $rule->broker_account_id === $broker->id;
         if ($live && ! $this->isDemo($broker)) {
             // read fresh by Entitlements: never trust a cached plan for live money
-            abort_unless(app(Entitlements::class)->allows($u, 'live'), 402, 'Copying into a real-money account needs the Pro plan.');
+            abort_unless(app(Entitlements::class)->allows($u, 'live'), 402, 'Copying into a real-money account needs Pro or Max.');
+            if ($broker->connector !== 'ea_bridge') {
+                \App\Pipstream\LiveGate::assertWithinLimit($broker);   // EA accounts are counted when their login is confirmed
+            }
         }
         if ($live) {
             $this->confirmLive($r, $broker, $already, (bool) ($data['confirm_live'] ?? false));

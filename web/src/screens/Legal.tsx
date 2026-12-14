@@ -9,8 +9,8 @@ import { Logo } from '../components/ui'
 /**
  * What PipStream does and doesn't do, Terms of Service, Software Licence, Privacy Policy, Risk Disclosure,
  * Cookie Policy, Acceptable Use, Founding Member Offer and "How PipStream works". Written for PipStream's
- * real behaviour, in plain language. Text in <Ph> is a placeholder that must be confirmed (legal entity,
- * address, governing law, providers) before commercial launch: never fill it with invented details.
+ * real behaviour, in plain language. Details not settled yet (legal entity, address, governing law, payment
+ * provider, timeframes) are left out of the public text, never invented: see docs/legal-open-items.md.
  * NOT YET REVIEWED BY COUNSEL: have a qualified lawyer for each market PipStream serves review it
  * before relying on it (notably liability limits, governing law, consumer rights, data transfers).
  * When the text changes in a way customers must agree to again, bump LEGAL_UPDATED here and
@@ -102,11 +102,6 @@ function S({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/** A detail that must be confirmed before launch (legal review). Shown as a visible placeholder, never invented. */
-function Ph({ children }: { children: ReactNode }) {
-  return <mark className="rounded bg-warn-soft px-1 font-semibold text-warn">[{children}]</mark>
-}
-
 function L({ children }: { children: ReactNode }) {
   return <ul className="list-disc space-y-1.5 pl-5">{children}</ul>
 }
@@ -136,7 +131,6 @@ function Terms() {
         our <Link className="font-semibold text-brand" to="/risk-disclosure">Risk Disclosure</Link>. If you do not agree, do not use the Service.
       </p>
       <p>
-        PipStream is operated by <Ph>legal entity name and registration number: to be confirmed</Ph>, <Ph>registered address: to be confirmed</Ph>.
         PipStream is a software product in a trial stage. It does not hold a licence from any financial regulator in any country (for example the US CFTC or SEC,
         the UK FCA or the Capital Markets Authority of Kenya), and nothing in these Terms says that one is not required. <Link className="font-semibold text-brand" to="/what-we-do">What PipStream does and doesn't do</Link> explains the product in plain language.
       </p>
@@ -226,7 +220,7 @@ function Terms() {
         <L>
           <li><b>Trial access.</b> PipStream is currently offered as a trial. We do not collect payment and do not ask for card or mobile-money details during the trial. Trial access may be limited (for example the number of channels or connected accounts, or which features are available), changed or withdrawn, and is not a promise of permanent free access.</li>
           <li><b>Paid plans.</b> Prices are shown in US dollars on the website and in the app. Paid plans are not open for purchase yet; where you see “Get early access”, asking costs nothing and commits you to nothing.</li>
-          <li><b>When paid plans open</b>, payments will be handled by a payment provider named at checkout <Ph>provider to be confirmed</Ph>. We will not store your full card or mobile-money details. A plan starts only when the provider confirms your payment to us, renews for the period shown unless you cancel, and cancelling stops future charges while keeping your plan until the end of the period you paid for. Refunds follow the law that applies to you and the terms shown at checkout <Ph>refund policy to be confirmed</Ph>.</li>
+          <li><b>When paid plans open</b>, payments will be handled by a payment provider named at checkout. We will not store your full card or mobile-money details. A plan starts only when the provider confirms your payment to us, renews for the period shown unless you cancel, and cancelling stops future charges while keeping your plan until the end of the period you paid for. Refunds follow the law that applies to you and the terms shown at checkout.</li>
           <li>Free trials and lifetime offers can be changed or ended for new sign-ups at any time, but we will honour what you already have. Founding membership is covered by the <Link className="font-semibold text-brand" to="/founding-terms">Founding Member Offer</Link>.</li>
           <li>We may change prices with notice. A new price applies from your next billing period.</li>
         </L>
@@ -287,11 +281,10 @@ function Terms() {
       <S title="14. Complaints, law and disputes">
         <p>
           <b>Complaints.</b> Email {CONTACT} with your account email and what went wrong (for a trade, the trace id from Activity helps). We will
-          acknowledge your complaint, look into it and reply with what we found and what we will do <Ph>response timeframes to be confirmed</Ph>.
+          acknowledge your complaint, look into it and reply with what we found and what we will do.
         </p>
         <p>
-          <b>Law and disputes.</b> If a dispute arises, please contact us first so we can try to solve it informally. These Terms are governed by
-          the laws of <Ph>governing law and courts to be confirmed by legal review; intended: Kenya</Ph>. Nothing in these Terms removes rights that
+          <b>Law and disputes.</b> If a dispute arises, please contact us first so we can try to solve it informally. Nothing in these Terms removes rights that
           the consumer protection law of the country you live in gives you, including the right to bring a claim there.
         </p>
       </S>
@@ -321,8 +314,7 @@ function Privacy() {
         Kenya's Data Protection Act, 2019 in mind; other privacy laws may also apply depending on where you live.
       </p>
       <p>
-        <b>Who is responsible for your data (data controller):</b> <Ph>legal entity name: to be confirmed</Ph>, <Ph>address: to be confirmed</Ph>.
-        Registration with the Office of the Data Protection Commissioner (ODPC): <Ph>status to be confirmed</Ph>. Privacy questions and requests:{' '}
+        Privacy questions and requests:{' '}
         <a className="font-semibold text-brand" href={`mailto:${PRIVACY}`}>{PRIVACY}</a>.
       </p>
 
@@ -441,7 +433,7 @@ function Privacy() {
           <li><b>Telegram</b>, to read the channels you selected through your linked session;</li>
           <li><b>Google</b>, only if you choose Sign in with Google, to confirm who you are (see section 1);</li>
           <li><b>your broker</b>, and where you use it, <b>MetaApi</b> (a MetaTrader connection service), to place and manage your trades;</li>
-          <li>a <b>payment provider</b>, only once paid plans open (not during the trial) <Ph>provider to be confirmed; Paystack is integrated but switched off</Ph>;</li>
+          <li>a <b>payment provider</b>, only once paid plans open (not during the trial), named at checkout;</li>
           <li><b>Resend</b>, to send emails;</li>
           <li><b>Cloudflare</b> and <b>ipinfo.io</b>, for hosting, security and working out approximate location from an IP address;</li>
           <li>our hosting and infrastructure providers, who store data on our behalf.</li>
@@ -449,7 +441,7 @@ function Privacy() {
         <p>
           We may also share data if the law requires it, to protect our rights or users’ safety, or as part of a sale or merger of the business (in
           which case this policy will continue to apply). Some providers are outside your country; when data moves abroad we rely on their
-          safeguards and contracts <Ph>transfer safeguards and processor agreements to be confirmed</Ph>.
+          safeguards and contracts.
         </p>
       </S>
 
@@ -463,7 +455,7 @@ function Privacy() {
           <li>Feedback: while your account is open, so we can follow up.</li>
           <li>Exports of your history: created when you click and never stored on our side.</li>
           <li>Payment records (once paid plans open): as long as tax and accounting law requires.</li>
-          <li>Cookie choice records: while they are needed to show what you chose <Ph>retention period to be confirmed</Ph>.</li>
+          <li>Cookie choice records: while they are needed to show what you chose.</li>
           <li>Support messages: while your account is open, so we can follow up.</li>
         </L>
       </S>
@@ -495,7 +487,7 @@ function Privacy() {
         <L>
           <li>Email {PRIVACY} from the address on your account and ask for deletion. We confirm it is you before acting.</li>
           <li>Before deletion we end your Telegram session and remove your broker connections. <b>Open trades are not closed</b>: they stay at your broker and are yours to manage.</li>
-          <li>We then delete or anonymise your account data, except what the law requires us to keep (for example payment records) or what we need for an open dispute, and tell you when it is done <Ph>completion timeframe to be confirmed</Ph>.</li>
+          <li>We then delete or anonymise your account data, except what the law requires us to keep (for example payment records) or what we need for an open dispute, and tell you when it is done.</li>
           <li>You can also end PipStream's Telegram access yourself at any time in Telegram → Settings → Devices.</li>
         </L>
       </S>
@@ -578,7 +570,7 @@ function Risk() {
         <p>
           PipStream is software in a trial stage. It is not licensed, approved or supervised by any financial regulator in any country (for example the US CFTC
           or SEC, the UK FCA or the Capital Markets Authority of Kenya), and it is not a broker. This disclosure explains risks; it is not a statement about whether any authorisation is
-          required, and it does not replace one. <Ph>regulatory position under review by counsel</Ph>
+          required, and it does not replace one.
         </p>
       </S>
 
@@ -840,7 +832,7 @@ function What() {
       <S title="Regulatory status">
         <p>
           PipStream is a software product in a trial stage. It does not hold a licence from any financial regulator in any country (for example the US CFTC or SEC,
-          the UK FCA or the Capital Markets Authority of Kenya), and we do not claim that it is exempt from regulation. <Ph>regulatory position under review by counsel</Ph>
+          the UK FCA or the Capital Markets Authority of Kenya), and we do not claim that it is exempt from regulation.
         </p>
       </S>
       <S title="If something goes wrong">
@@ -862,8 +854,7 @@ function Licence() {
     <>
       <p>
         This Software Licence Agreement (the “Licence”) sets out your right to use the PipStream software: the website and web app at pips.stream,
-        the PipStream Expert Advisor for MetaTrader, the PipStream Telegram bot and their documentation (the “Software”). It is between you and{' '}
-        <Ph>legal entity name and registration number: to be confirmed</Ph>, <Ph>registered address: to be confirmed</Ph> (“PipStream”, “we”).
+        the PipStream Expert Advisor for MetaTrader, the PipStream Telegram bot and their documentation (the “Software”). It is between you and PipStream (“PipStream”, “we”).
         It works together with the <Link className="font-semibold text-brand" to="/terms">Terms of Service</Link>.
       </p>
       <p>
@@ -940,7 +931,7 @@ function Licence() {
           To the extent the law allows, we are not liable for trading losses, lost profits or indirect or consequential loss, and our total
           liability to you is limited to the amount you paid us for the Software in the 3 months before the claim arose. These limits do not apply
           to liability that cannot be limited or excluded by law, including under consumer protection law that applies to you, or to our fraud,
-          gross negligence or wilful misconduct. <Ph>limitation wording to be confirmed by legal review</Ph>
+          gross negligence or wilful misconduct.
         </p>
       </S>
       <S title="10. Changes to this Licence">
@@ -952,7 +943,7 @@ function Licence() {
       </S>
       <S title="11. Law and contact">
         <p>
-          Governing law and courts: <Ph>to be confirmed by legal review</Ph>. This does not remove rights the law of your country gives you.
+          Nothing in this Licence removes rights the law of your country gives you.
           Questions about this Licence: {CONTACT}.
         </p>
       </S>

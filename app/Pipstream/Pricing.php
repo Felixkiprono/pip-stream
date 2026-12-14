@@ -148,6 +148,8 @@ class Pricing
             'id' => $p->id, 'name' => $p->name, 'price' => $p->price_cents / 100, 'currency' => $p->currency,
             'interval' => $p->interval, 'description' => $p->description,
             'live' => $p->allow_live, 'brokers' => $p->max_accounts, 'channels' => $p->max_channels, 'hosted_mt' => $p->hosted_mt,
+            'demo_accounts' => $p->max_demo_accounts, 'live_accounts' => $p->max_live_accounts, 'orders_month' => $p->max_orders_month,
+            'features' => array_values($p->features ?? []),
             'local' => $want && $p->price_cents > 0 && $p->currency === self::BASE
                 ? ['currency' => $want, 'amount' => self::convert($p->price_cents / 100, $want, $rates)] : null,
         ])->all();

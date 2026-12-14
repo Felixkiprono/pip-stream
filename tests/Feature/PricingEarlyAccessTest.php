@@ -30,14 +30,14 @@ class PricingEarlyAccessTest extends TestCase
         $this->fx();
         $this->getJson('/api/v1/pricing', ['CF-IPCountry' => 'KE'])->assertOk()
             ->assertJsonPath('display_currency', 'USD')->assertJsonPath('country', 'KE')->assertJsonPath('suggested_currency', 'KES')
-            ->assertJsonPath('plans.1.id', 'pro')->assertJsonPath('plans.1.price', 19)->assertJsonPath('plans.1.currency', 'USD')
-            ->assertJsonPath('plans.1.local', null)->assertJsonPath('early_access', true);
+            ->assertJsonPath('plans.0.id', 'pro')->assertJsonPath('plans.0.price', 25)->assertJsonPath('plans.0.currency', 'USD')
+            ->assertJsonPath('plans.0.local', null)->assertJsonPath('early_access', true);
 
         $this->getJson('/api/v1/pricing?currency=KES')->assertJsonPath('display_currency', 'KES')
-            ->assertJsonPath('plans.1.price', 19)->assertJsonPath('plans.1.local.currency', 'KES')->assertJsonPath('plans.1.local.amount', 2450)
-            ->assertJsonPath('plans.0.local', null); // free stays free
+            ->assertJsonPath('plans.0.price', 25)->assertJsonPath('plans.0.local.currency', 'KES')->assertJsonPath('plans.0.local.amount', 3230)
+            ->assertJsonPath('plans.1.id', 'max')->assertJsonPath('plans.1.price', 36); // the free trial is not on sale
         // unknown or unsupported currency: USD only
-        $this->getJson('/api/v1/pricing?currency=XYZ')->assertJsonPath('display_currency', 'USD')->assertJsonPath('plans.1.local', null);
+        $this->getJson('/api/v1/pricing?currency=XYZ')->assertJsonPath('display_currency', 'USD')->assertJsonPath('plans.0.local', null);
         Http::assertSentCount(1); // rates are cached
     }
 
@@ -45,7 +45,7 @@ class PricingEarlyAccessTest extends TestCase
     {
         Http::fake(['open.er-api.com/*' => Http::response('down', 500)]);
         $this->getJson('/api/v1/pricing?currency=KES', ['CF-IPCountry' => 'KE'])->assertOk()
-            ->assertJsonPath('display_currency', 'USD')->assertJsonPath('plans.1.local', null)
+            ->assertJsonPath('display_currency', 'USD')->assertJsonPath('plans.0.local', null)
             ->assertJsonPath('suggested_currency', null)->assertJsonPath('currencies.0.code', 'USD');
 
     }
@@ -55,9 +55,9 @@ class PricingEarlyAccessTest extends TestCase
         Http::fakeSequence('open.er-api.com/*')
             ->push(['result' => 'success', 'base_code' => 'USD', 'rates' => ['USD' => 1, 'KES' => 130]])
             ->push('down', 500);
-        $this->getJson('/api/v1/pricing?currency=KES')->assertJsonPath('plans.1.local.amount', 2470);
+        $this->getJson('/api/v1/pricing?currency=KES')->assertJsonPath('plans.0.local.amount', 3250);
         Cache::forget('fx:usd'); // the fresh copy expires
-        $this->getJson('/api/v1/pricing?currency=KES')->assertJsonPath('plans.1.local.amount', 2470);
+        $this->getJson('/api/v1/pricing?currency=KES')->assertJsonPath('plans.0.local.amount', 3250);
         Http::assertSentCount(2);
     }
 
@@ -68,8 +68,8 @@ class PricingEarlyAccessTest extends TestCase
         $this->actingAs($u)->getJson('/api/v1/billing')->assertJsonPath('display_currency', 'USD')->assertJsonPath('early_access', true);
         $this->putJson('/api/v1/settings', ['price_currency' => 'NOPE'])->assertStatus(422);
         $this->putJson('/api/v1/settings', ['price_currency' => 'KES'])->assertOk()->assertJsonPath('price_currency', 'KES');
-        $this->getJson('/api/v1/billing')->assertJsonPath('display_currency', 'KES')->assertJsonPath('plans.1.local.amount', 2450)
-            ->assertJsonPath('plans.1.price', 19);
+        $this->getJson('/api/v1/billing')->assertJsonPath('display_currency', 'KES')->assertJsonPath('plans.0.local.amount', 3230)
+            ->assertJsonPath('plans.0.price', 25);
         $this->putJson('/api/v1/settings', ['price_currency' => 'USD'])->assertJsonPath('price_currency', null);
     }
 
@@ -82,7 +82,7 @@ class PricingEarlyAccessTest extends TestCase
         $this->postJson('/api/v1/early-access', ['plan' => 'pro', 'email' => 'a@example.com'])->assertOk(); // same answer, no second row
         $this->assertSame(1, DB::table('access_requests')->count());
         $row = DB::table('access_requests')->first();
-        $this->assertSame(['a@example.com', 'KE', 'KES', 1900, 'pending'], [$row->email, $row->country, $row->currency, $row->price_cents, $row->status]);
+        $this->assertSame(['a@example.com', 'KE', 'KES', 2500, 'pending'], [$row->email, $row->country, $row->currency, $row->price_cents, $row->status]);
 
         $u = $this->customer();
         $this->actingAs($u)->getJson('/api/v1/billing')->assertJsonPath('request', null);

@@ -9,7 +9,7 @@ import { Link, Navigate, useLocation } from 'react-router'
 import { BetaPill, ThemeButton } from '../components/Plan'
 import { Logo } from '../components/ui'
 import { GuideVideo } from '../components/GuideVideo'
-import { CurrencyPicker, EarlyAccess, PriceNote, PriceTag } from '../components/Pricing'
+import { CurrencyPicker, EarlyAccess, PriceNote, PriceTag, planPoints } from '../components/Pricing'
 import type { Pricing as PricingT } from '../lib/types'
 import { api, post } from '../lib/api'
 import { legalLinks } from './Legal'
@@ -154,7 +154,7 @@ function Hero() {
               See the flow <ChevronDown className="size-4" />
             </a>
           </div>
-          <p className="mt-4 text-sm text-ink-3">14 days free · no card · works on any phone · in beta</p>
+          <p className="mt-4 text-sm text-ink-3">Practise on simulated money · no card · works on any phone · in beta</p>
           <FoundingSpots />
         </div>
         <LiveDemo />
@@ -628,45 +628,36 @@ function Pricing() {
   const { user } = useSession()
   const [cur, setCur] = useDisplayCurrency()
   const q = useQuery({ queryKey: ['pricing', cur], queryFn: () => api<PricingT>(`pricing${cur === 'USD' ? '' : `?currency=${cur}`}`), staleTime: 300_000, placeholderData: (prev) => prev })
-  const trial = q.data?.plans.find((p) => p.price === 0)
-  const pro = q.data?.plans.find((p) => p.price > 0)
-  const perks: Record<string, string[]> = {
-    trial: ['Copy every channel to practice money', 'Live dashboard, trade alerts in Telegram', 'Per-signal history: what was read and why', '14 days, no card'],
-    pro: ['Everything in the free trial', 'Copy into your real MT5 or Deriv account', `Up to ${pro?.brokers ?? 3} broker accounts`, 'Per-channel risk and daily loss limits'],
-  }
+  // paid plans only (set in Admin → Plans & pricing); both open by early access while billing is off
+  const paid = q.data?.plans.filter((p) => p.price > 0) ?? []
   return (
-    <Section id="pricing" eyebrow="Pricing" title="Practise free. Go Pro when you're ready." sub="Start on practice money with every channel. Pro adds copying into your real broker account.">
-      {!q.data || !trial || !pro ? <div className="h-64" /> : (
+    <Section id="pricing" eyebrow="Pricing" title="Pro and Max" sub="Two plans, priced in US dollars. Paid plans are opening in stages: ask for early access and we'll email you when your place opens. No card needed.">
+      {!q.data || !paid.length ? <div className="h-64" /> : (
         <>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <FoundingSpots />
             <CurrencyPicker pricing={q.data} value={q.data.display_currency} onChange={setCur} />
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="flex flex-col rounded-[28px] border border-line bg-surface p-6">
-              <div className="flex items-start justify-between gap-3">
-                <h3 className="text-xl font-bold">{trial.name}</h3>
-                <PriceTag plan={trial} big />
+          <div className={paid.length > 1 ? 'grid gap-4 md:grid-cols-2' : 'mx-auto max-w-xl'}>
+            {paid.map((p, i) => (
+              <div key={p.id} className={i === paid.length - 1 ? 'flex flex-col rounded-[28px] border-2 border-brand bg-surface p-6' : 'flex flex-col rounded-[28px] border border-line bg-surface p-6'}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-xl font-bold">{p.name}</h3>
+                    {p.description && <p className="mt-1 text-sm text-ink-3">{p.description}</p>}
+                  </div>
+                  <PriceTag plan={p} big />
+                </div>
+                <ul className="mt-5 flex-1 space-y-2">
+                  {planPoints(p).map((t) => <li key={t} className="flex gap-2 text-[15px] text-ink-2"><Check className="mt-0.5 size-4 shrink-0 text-up" /> {t}</li>)}
+                </ul>
+                <div className="mt-6">
+                  {q.data.early_access
+                    ? <EarlyAccess plan={p} signedIn={!!user} currency={q.data.display_currency} />
+                    : <Cta className="w-full">Get {p.name}</Cta>}
+                </div>
               </div>
-              <ul className="mt-5 flex-1 space-y-2">
-                {perks.trial.map((t) => <li key={t} className="flex gap-2 text-[15px] text-ink-2"><Check className="mt-0.5 size-4 shrink-0 text-up" /> {t}</li>)}
-              </ul>
-              <Cta className="mt-6 w-full">Start free</Cta>
-            </div>
-            <div className="flex flex-col rounded-[28px] border-2 border-brand bg-surface p-6">
-              <div className="flex items-start justify-between gap-3">
-                <h3 className="text-xl font-bold">{pro.name}</h3>
-                <PriceTag plan={pro} big />
-              </div>
-              <ul className="mt-5 flex-1 space-y-2">
-                {perks.pro.map((t) => <li key={t} className="flex gap-2 text-[15px] text-ink-2"><Check className="mt-0.5 size-4 shrink-0 text-up" /> {t}</li>)}
-              </ul>
-              <div className="mt-6">
-                {q.data.early_access
-                  ? <EarlyAccess plan={pro} signedIn={!!user} currency={q.data.display_currency} />
-                  : <Cta className="w-full">Start free, upgrade any time</Cta>}
-              </div>
-            </div>
+            ))}
           </div>
           <PriceNote pricing={q.data} className="mt-4 text-sm text-ink-3" />
         </>
@@ -681,7 +672,7 @@ function FinalCta() {
       <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[36px] bg-stream px-6 py-14 text-center text-white md:py-20">
         <div aria-hidden className="pointer-events-none absolute -top-20 -right-20 size-72 rounded-full bg-white/10 blur-2xl" />
         <h2 className="relative text-[32px] leading-tight font-bold tracking-tight text-balance md:text-[48px]">Let your channel do the clicking.</h2>
-        <p className="relative mt-3 text-[17px] opacity-90">Free for 14 days on practice money. No card.</p>
+        <p className="relative mt-3 text-[17px] opacity-90">Start on practice money. No card.</p>
         <Link to="/signup" className="relative mt-8 inline-flex min-h-13 items-center gap-2 rounded-2xl bg-white px-7 font-semibold text-brand">
           Get started <ArrowRight className="size-4" />
         </Link>

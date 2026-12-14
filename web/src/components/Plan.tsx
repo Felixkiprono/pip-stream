@@ -1,7 +1,7 @@
 import clsx from 'clsx'
-import { Award, Crown, FlaskConical, Monitor, Moon, Sun } from 'lucide-react'
+import { Award, Crown, FlaskConical, Gem, Infinity as InfinityIcon, Monitor, Moon, Server, Sun, Ticket } from 'lucide-react'
 import { Link } from 'react-router'
-import type { PlanInfo } from '../lib/types'
+import type { PlanInfo, UserBadge } from '../lib/types'
 import { useTheme, type Theme } from '../lib/theme'
 import { Card } from './ui'
 
@@ -29,8 +29,35 @@ export function FoundingBadge({ number, className }: { number?: number | null; c
   )
 }
 
+/** One look per status, the same in the app, Plan & billing and the admin console. */
+const BADGE: Record<UserBadge['key'], { cls: string; Icon: typeof Award; title: string }> = {
+  founding: { cls: 'bg-coin', Icon: Award, title: "One of PipStream's first members: Pro features at no cost while PipStream runs the service" },
+  lifetime: { cls: 'bg-warn-soft text-warn', Icon: InfinityIcon, title: 'Free for life' },
+  max: { cls: 'bg-ink text-bg', Icon: Gem, title: 'Max plan' },
+  pro: { cls: 'bg-warn-soft text-warn', Icon: Crown, title: 'Pro plan' },
+  early_access: { cls: 'bg-brand-soft text-brand', Icon: Ticket, title: 'On the early access list for a paid plan' },
+  hosting: { cls: 'bg-up-soft text-up', Icon: Server, title: 'On the hosted MetaTrader waiting list' },
+}
+
+export function StatusBadge({ badge, number, className }: { badge: UserBadge; number?: number | null; className?: string }) {
+  if (badge.key === 'founding') return <FoundingBadge number={number} className={className} />
+  const s = BADGE[badge.key] ?? BADGE.pro
+  return (
+    <span className={clsx('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold', s.cls, className)} title={badge.detail ? `${s.title}: ${badge.detail}` : s.title}>
+      <s.Icon className={clsx('size-3.5', badge.key === 'pro' && 'fill-current')} /> {badge.label}{badge.detail && badge.key === 'early_access' ? ` · ${badge.detail}` : ''}
+    </span>
+  )
+}
+
+/** Every badge a customer carries (founding, plan, early access, hosting waitlist). */
+export function StatusBadges({ badges, number, className }: { badges?: UserBadge[] | null; number?: number | null; className?: string }) {
+  if (!badges?.length) return null
+  return <span className={clsx('inline-flex flex-wrap items-center gap-1', className)}>{badges.map((b) => <StatusBadge key={b.key} badge={b} number={number} />)}</span>
+}
+
 export function PlanBadge({ plan }: { plan?: PlanInfo | null }) {
   if (!plan) return null
+  if (plan.badges?.length) return <StatusBadges badges={plan.badges} number={plan.founding} />
   if (plan.founding_member) return <FoundingBadge number={plan.founding} />
   const premium = plan.tier === 'premium'
   return (
@@ -84,18 +111,27 @@ export function PlanCard({ plan }: { plan?: PlanInfo | null }) {
           </span>
         </span>
       </div>
-      <Meter label="Real broker accounts" used={plan.usage.brokers} max={plan.limits.brokers} />
+      <Meter label="Broker accounts" used={plan.usage.brokers} max={plan.limits.brokers} />
+      {plan.limits.live && plan.limits.live_accounts != null && <Meter label="Live (real-money) accounts" used={plan.usage.live_accounts ?? 0} max={plan.limits.live_accounts} />}
       <div className="flex items-center justify-between text-sm">
         <span className="text-ink-3">Live trading with real money</span>
-        <span className={clsx('font-semibold', plan.limits.live ? 'text-up' : 'text-ink-3')}>{plan.limits.live ? 'Included' : 'Pro only'}</span>
+        <span className={clsx('font-semibold', plan.limits.live ? 'text-up' : 'text-ink-3')}>{plan.limits.live ? 'Included' : 'Pro and Max'}</span>
       </div>
-      <div className="flex items-center justify-between text-sm">
-        <span className="text-ink-3">Channels & groups copied</span>
-        <span className="font-semibold tabular">{plan.usage.channels} · no limit</span>
-      </div>
+      {plan.limits.channels != null ? <Meter label="Channels & groups copied" used={plan.usage.channels} max={plan.limits.channels} /> : (
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-ink-3">Channels & groups copied</span>
+          <span className="font-semibold tabular">{plan.usage.channels} · no limit</span>
+        </div>
+      )}
+      {plan.limits.orders_month != null && (
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-ink-3">Orders executed this month</span>
+          <span className="font-semibold tabular">{(plan.usage.orders_month ?? 0).toLocaleString()} of {plan.limits.orders_month.toLocaleString()}</span>
+        </div>
+      )}
       {!premium && (
         <Link to="/app/billing" className="flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-warn-soft text-sm font-semibold text-warn">
-          <Crown className="size-4" /> Upgrade to Pro
+          <Crown className="size-4" /> See Pro and Max
         </Link>
       )}
     </Card>

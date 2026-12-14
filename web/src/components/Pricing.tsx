@@ -140,3 +140,16 @@ export function EarlyAccess({ plan, request, currency, signedIn, onDone, onWithd
     </form>
   )
 }
+
+/** What a plan includes, from its limits (Admin → Plans & pricing) and then its feature list. */
+export function planPoints(p: Plan): string[] {
+  const n = (x: number) => x.toLocaleString('en-US')
+  return [
+    p.channels != null ? `${n(p.channels)} Telegram channels` : 'Unlimited Telegram channels',
+    p.demo_accounts != null || p.live_accounts != null
+      ? `${n(p.demo_accounts ?? 0)} demo and ${n(p.live_accounts ?? 0)} live broker accounts`
+      : `Up to ${n(p.brokers)} broker accounts`,
+    ...(p.orders_month != null ? [`${n(p.orders_month)} executed orders a month`] : []),
+    ...(p.features ?? []),
+  ]
+}

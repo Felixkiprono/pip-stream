@@ -156,12 +156,15 @@ class BillingScaffoldTest extends TestCase
         $this->actingAs($admin)->getJson('/api/v1/admin/plans')->assertForbidden();
 
         $this->actingAs($boss)->getJson('/api/v1/admin/plans')->assertOk()->assertJsonPath('billing_enabled', true)->assertJsonPath('plans.0.id', 'trial');
-        $pro = ['name' => 'Pro', 'description' => 'Live copying', 'price' => 24.5, 'interval' => 'month', 'max_accounts' => 5, 'max_channels' => null,
+        $pro = ['name' => 'Pro', 'description' => 'Live copying', 'price' => 24.5, 'interval' => 'month', 'max_demo_accounts' => 2, 'max_live_accounts' => 3,
+            'max_channels' => 8, 'max_orders_month' => 2000, 'features' => ['Risk controls', ' '],
             'allow_live' => true, 'hosted_mt' => true, 'public' => true, 'provider_prices' => ['paddle' => 'pri_123']];
         $this->putJson('/api/v1/admin/plans/pro', $pro)->assertOk()->assertJsonPath('plan.price', 24.5)->assertJsonPath('plan.currency', 'USD');
-        $this->getJson('/api/v1/pricing')->assertJsonPath('plans.1.price', 24.5)->assertJsonPath('plans.1.brokers', 5)->assertJsonPath('plans.1.description', 'Live copying');
+        $this->getJson('/api/v1/pricing')->assertJsonPath('plans.0.price', 24.5)->assertJsonPath('plans.0.brokers', 5)->assertJsonPath('plans.0.live_accounts', 3)
+            ->assertJsonPath('plans.0.channels', 8)->assertJsonPath('plans.0.orders_month', 2000)->assertJsonPath('plans.0.features', ['Risk controls'])
+            ->assertJsonPath('plans.0.description', 'Live copying');
         $log = DB::table('audit_log')->where('action', 'plan_updated')->where('entity_id', 'pro')->first();
-        $this->assertSame(19, json_decode($log->detail, true)['price']['from']);
+        $this->assertSame(25, json_decode($log->detail, true)['price']['from']);
 
         $this->putJson('/api/v1/admin/plans/trial', ['price' => 5] + $pro)->assertStatus(422); // the trial stays free
         $this->postJson('/api/v1/admin/plans', ['id' => 'team', 'price' => 49, 'public' => false] + $pro)->assertOk();

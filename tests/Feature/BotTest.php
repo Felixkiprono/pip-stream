@@ -345,6 +345,7 @@ class BotTest extends TestCase
     public function test_real_money_account_can_be_confirmed_from_the_bot(): void
     {
         $u = $this->linked();
+        \Illuminate\Support\Facades\DB::table('billing_subscriptions')->where('user_id', $u->id)->update(['plan_id' => 'pro', 'status' => 'active']);
         $b = \App\Models\BrokerAccount::create(['user_id' => $u->id, 'connector' => 'ea_bridge', 'label' => 'Exness', 'symbol_map' => [], 'enabled' => true]);
         app(Bus::class)->redis()->client()->set(config('pipstream.stream_prefix').":eares:{$b->id}:state", json_encode(['demo' => false, 'login' => '5001', 'company' => 'Exness']));
         $this->tap(4242, "lv:y:{$b->id}");

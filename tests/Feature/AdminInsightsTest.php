@@ -124,8 +124,8 @@ class AdminInsightsTest extends TestCase
         $r = $this->actingAs($sa)->getJson('/api/v1/admin/revenue?days=30')->assertOk();
         $r->assertJsonPath('currency', 'USD')
             ->assertJsonPath('now.paying', 2)
-            ->assertJsonPath('now.mrr', 3800)
-            ->assertJsonPath('now.arpu', 1900)
+            ->assertJsonPath('now.mrr', 5000)
+            ->assertJsonPath('now.arpu', 2500)
             ->assertJsonPath('window.cents', 3800)        // the 10- and 26-day-old payments
             ->assertJsonPath('window.new_payers', 1)        // fresh
             ->assertJsonPath('window.renewals', 1)          // loyal's second payment

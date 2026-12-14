@@ -137,7 +137,7 @@ class BotPortalParityTest extends TestCase
         $trial = $this->linked(5151);
         $this->say(5151, '/plan');
         $this->assertStringContainsString('left on your free trial', $this->text());
-        $this->assertContains('⭐ Upgrade to Pro in the app', array_keys($this->buttons($this->last())));
+        $this->assertContains('⭐ Upgrade in the app', array_keys($this->buttons($this->last())));
     }
 
     public function test_status_is_system_health_and_profit_keeps_practice_apart_from_live(): void

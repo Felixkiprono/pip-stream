@@ -52,9 +52,11 @@ and set `review_reason` on the subscription for a person to review; access is no
 
 ## Turning billing on
 
+Before switching on, settle the items in `docs/legal-open-items.md` (provider name, refund policy).
+
 1. Choose the provider, add its keys, and point its webhook at `/webhooks/billing/{provider}`.
 2. If it needs one, set each paid plan's provider price id in Admin → Plans & pricing.
-3. Check the legal placeholders (provider name, refund policy) in `web/src/screens/Legal.tsx`.
+3. Add the provider name and refund policy to the Terms (see `docs/legal-open-items.md`).
 4. Set `BILLING_ENABLED=true`. Held webhooks are applied on the next `pipstream:billing-retry`.
 
 ## Trials

@@ -129,7 +129,7 @@ function SignUp({ t }: { t: number }) {
   const pass = '•'.repeat(Math.min(10, Math.max(0, Math.floor((t - 1700) / 90))))
   return (
     <>
-      <H sub="You start with a free trial and practice money.">Create your account</H>
+      <H sub="You start on practice money.">Create your account</H>
       <Input label="Email" value={email} caret={t > 300 && t < 1600} />
       <Input label="Password" value={pass} caret={t >= 1600 && t < 2800} />
       <span className="mt-1 mb-4 flex items-start gap-1.5 text-[9.5px] text-ink-2">
@@ -383,7 +383,7 @@ function Done({ t }: { t: number }) {
 }
 
 export const SCENES: Scene[] = [
-  { id: 'signup', title: 'Create your account', ms: 6200, Screen: SignUp, caption: 'Sign up with your email. You start on a free trial with practice money, so nothing real is at risk while you learn.' },
+  { id: 'signup', title: 'Create your account', ms: 6200, Screen: SignUp, caption: 'Sign up with your email. You start on practice money, so nothing real is at risk while you learn.' },
   { id: 'telegram', title: 'Connect Telegram', ms: 7000, Screen: Telegram, caption: 'Use the Telegram account that is in your signal channels and type the code Telegram sends you, or scan the QR. PipStream only reads the chats you pick and never posts.' },
   { id: 'channels', title: 'Pick your channels', ms: 6600, Screen: Channels, caption: 'Tick the channels that post signals. Tip: make a private Telegram channel of your own and tick it too. That is where you post test signals safely.' },
   { id: 'broker', title: 'Connect MetaTrader 5', ms: 8000, Screen: Broker, caption: 'Brokers → Connect MetaTrader. Run the one-line setup, or add the PipStream EA by hand: allow algo trading, drag it onto a chart and type the pairing code. Start with a demo account.' },

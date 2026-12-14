@@ -5,12 +5,13 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Badge, Button, Card, ErrorNote, Logo, Spinner, Toggle } from '../../components/ui'
 import { api, post, put } from '../../lib/api'
-import { ThemeSwitch } from '../../components/Plan'
+import { StatusBadges, ThemeSwitch } from '../../components/Plan'
 import { SignOutButton } from '../../components/AppShell'
 import { ago } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { MessageCustomer } from './Bot'
 import { PingResult, type Ping } from '../../components/BrokerTest'
+import type { UserBadge } from '../../lib/types'
 
 const NAV = [
   { to: '/admin', label: 'Overview', icon: Activity, end: true },
@@ -552,19 +553,19 @@ export function AdminReview() {
 type AdminUserRow = {
   id: string; name: string | null; email: string; role: string; status: string; paused: boolean; plan: string | null
   founding?: number | null; billing: string | null; channels: number; open_trades: number; telegram: boolean; joined: string
-  brokers?: number; last_seen?: string | null; access?: string; until?: string | null; review?: string | null
+  brokers?: number; last_seen?: string | null; access?: string; until?: string | null; review?: string | null; badges?: UserBadge[]
 }
 
 /** Plan access in words (App\Pipstream\Billing\Entitlements states). */
 const ACCESS: Record<string, string> = { trial: 'Trial', active: 'Paid', canceling: 'Cancelled, paid through', grace: 'Payment failed (grace)', expired: 'Ended', lifetime: 'Lifetime', none: 'No plan' }
 const until = (d?: string | null) => (d ? new Date(d).toLocaleDateString() : null)
 
-function UserBadges({ u }: { u: { role: string; status: string; paused: boolean; plan?: string | null; founding?: number | null } }) {
+function UserBadges({ u }: { u: { role: string; status: string; paused: boolean; plan?: string | null; founding?: number | null; badges?: UserBadge[] } }) {
   return (
     <>
-      {u.founding ? <Badge tone="warn"><Award className="mr-0.5 inline size-3" />founding #{u.founding}</Badge> : null}
-      {(u.plan === 'lifetime' || u.plan === 'pro') && (
-        <Crown className="size-4 fill-current text-warn" aria-label={u.plan === 'lifetime' ? 'Lifetime member' : 'Pro member'} />
+      {u.badges ? <StatusBadges badges={u.badges} number={u.founding} /> : u.founding ? <Badge tone="warn"><Award className="mr-0.5 inline size-3" />founding #{u.founding}</Badge> : null}
+      {!u.badges && (u.plan === 'lifetime' || u.plan === 'pro' || u.plan === 'max') && (
+        <Crown className="size-4 fill-current text-warn" aria-label={`${u.plan} member`} />
       )}
       {u.role === 'admin' && <Badge tone="warn">admin</Badge>}
       {u.role === 'superadmin' && <Badge tone="brand">superadmin</Badge>}
@@ -672,7 +673,8 @@ export function AdminUsers() {
 type UserDetail = {
   user: { id: string; name: string | null; email: string; role: string; founding?: number | null; status: string; paused: boolean; joined: string; last_seen?: string | null }
   billing: { plan: string; status: string; period_end: string | null; provider: string | null; cancel_at_period_end?: boolean; grace_until?: string | null; review?: string | null } | null
-  access?: { state: string; entitled: boolean; limits: { brokers: number; channels: number | null; live: boolean; hosted_mt: boolean } }
+  access?: { state: string; entitled: boolean; limits: { brokers: number; channels: number | null; live: boolean; hosted_mt: boolean; live_accounts?: number | null; demo_accounts?: number | null; orders_month?: number | null } }
+  badges?: UserBadge[]
   telegram: { id: string; status: string; linked: boolean; phone_hint: string | null; last_error: string | null; since: string }[]
   channels: { id: string; title: string; username: string | null; active: boolean; mode: string | null; enabled: boolean | null; sizing_mode: string | null }[]
   brokers: { id: string; connector: string; label: string | null; enabled: boolean; since: string }[]
@@ -723,7 +725,7 @@ export function AdminUser() {
     <>
       <Link to="/admin/users" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-ink-3 hover:text-ink"><ArrowLeft className="size-4" /> Customers</Link>
       <div className="mb-5">
-        <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight">{u.name || u.email} <UserBadges u={{ ...u, plan: d.billing?.plan }} /></h1>
+        <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight">{u.name || u.email} <UserBadges u={{ ...u, plan: d.billing?.plan, badges: d.badges }} /></h1>
         <p className="text-ink-2 break-all">{u.email} · joined {ago(u.joined)}{u.last_seen ? ` · seen ${ago(u.last_seen)}` : ''}{user?.role === 'superadmin' && <> · <Link to={`/admin/activity?user=${u.id}`} className="font-semibold text-brand">all copy activity</Link></>}</p>
       </div>
 
@@ -771,7 +773,7 @@ export function AdminUser() {
               <Row k="Current period ends">{d.billing.period_end ? new Date(d.billing.period_end).toLocaleDateString() : '—'}</Row>
               <Row k="Paid via">{d.billing.provider ?? '—'}</Row>
               {d.access && <Row k="Access now">{ACCESS[d.access.state] ?? d.access.state}{d.billing.grace_until ? ` until ${until(d.billing.grace_until)}` : ''}</Row>}
-              {d.access && <Row k="Limits">{d.access.limits.brokers} broker · {d.access.limits.channels ?? 'any'} channels · live {d.access.limits.live ? 'on' : 'off'} · hosted MT {d.access.limits.hosted_mt ? 'on' : 'off'}</Row>}
+              {d.access && <Row k="Limits">{d.access.limits.channels ?? 'any'} channels · {d.access.limits.demo_accounts ?? '?'} demo + {d.access.limits.live_accounts ?? 0} live accounts · {d.access.limits.orders_month?.toLocaleString() ?? 'no'} orders/mo · live {d.access.limits.live ? 'on' : 'off'} · hosted MT {d.access.limits.hosted_mt ? 'on' : 'off'}</Row>}
               {d.billing.review && <Row k="Needs review">{d.billing.review}</Row>}
             </div>
           ) : <p className="text-sm text-ink-3">No plan yet.</p>}

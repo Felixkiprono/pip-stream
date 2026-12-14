@@ -58,11 +58,25 @@ class LiveGate
     /** Record the customer's confirmation for the login the terminal reports right now. */
     public static function confirm(BrokerAccount $b, array $state, string $actor): void
     {
+        self::assertWithinLimit($b);
         $login = (string) ($state['login'] ?? '');
         $b->update(['symbol_map' => array_merge((array) $b->symbol_map, [
             '_live_ok_login' => $login, '_live_ok_at' => now()->toIso8601String()])]);
         AuditLog::record($actor, 'live_confirm', 'broker_account', $b->id, [
             'login' => $login, 'server' => $state['server'] ?? null, 'company' => $state['company'] ?? null]);
+    }
+
+    /** The plan's live-account limit (Entitlements). Re-confirming an account already counted is always fine. */
+    public static function assertWithinLimit(BrokerAccount $b): void
+    {
+        $u = $b->user;
+        $max = app(\App\Pipstream\Billing\Entitlements::class)->limit($u, 'live_accounts');
+        if ($max === null || ! empty(($b->symbol_map ?? [])['_live_ok_login'])) {
+            return;
+        }
+        abort_if(Accounts::liveAccounts($u, $b->id) >= $max, 402, $max === 0
+            ? 'Copying into a real-money account needs Pro or Max.'
+            : "Your plan allows {$max} live account(s). Turn live off on another account, or move to a plan with more.");
     }
 
     /** The details a confirmation dialog shows, so the customer knows exactly which account it is. */

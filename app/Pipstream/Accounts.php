@@ -165,9 +165,31 @@ class Accounts
             'limits' => Entitlements::resolve($b)['limits'],
             'usage' => [
                 'brokers' => $user->brokerAccounts()->where('connector', '!=', 'paper')->count(),
+                'live_accounts' => self::liveAccounts($user),
                 'channels' => DB::table('subscriptions')->where('user_id', $user->id)->count(),
+                'orders_month' => self::ordersThisMonth($user),
             ],
+            'badges' => \App\Pipstream\Badges::for($user),
         ];
+    }
+
+    /** Real-money accounts in use: EA accounts confirmed for live copying, and other brokers with a live rule. */
+    public static function liveAccounts(User $user, ?string $except = null): int
+    {
+        return $user->brokerAccounts()->where('connector', '!=', 'paper')->where('enabled', true)
+            ->when($except, fn ($q) => $q->where('id', '!=', $except))
+            ->where(fn ($q) => $q->where(fn ($w) => $w->where('connector', 'ea_bridge')->whereRaw("symbol_map->>'_live_ok_login' is not null"))
+                ->orWhere(fn ($w) => $w->where('connector', '!=', 'ea_bridge')
+                    ->whereExists(fn ($e) => $e->from('copy_rules')->whereColumn('copy_rules.broker_account_id', 'broker_accounts.id')
+                        ->where('copy_rules.mode', 'live')->where('copy_rules.enabled', true))))
+            ->count();
+    }
+
+    /** Orders executed this calendar month (UTC). Shown against the plan's monthly figure. */
+    public static function ordersThisMonth(User $user): int
+    {
+        return DB::table('orders')->where('user_id', $user->id)->where('action', 'open')->where('status', 'executed')
+            ->where('created_at', '>=', now()->startOfMonth())->count();
     }
 
     public function practiceAccount(User $user): BrokerAccount

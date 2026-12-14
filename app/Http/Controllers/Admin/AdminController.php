@@ -518,6 +518,7 @@ class AdminController extends Controller
         }
         $users = $q->limit(200)->get();
         $ids = $users->pluck('id');
+        $badges = \App\Pipstream\Badges::forMany($users);
         $chan = DB::table('subscriptions')->whereIn('user_id', $ids)->selectRaw('user_id, count(*) n')->groupBy('user_id')->pluck('n', 'user_id');
         $tg = DB::table('telegram_accounts')->whereIn('user_id', $ids)->where('status', 'active')->whereNotNull('session_ciphertext')->pluck('user_id')->flip();
         $open = DB::table('positions')->whereIn('user_id', $ids)->where('status', 'open')->selectRaw('user_id, count(*) n')->groupBy('user_id')->pluck('n', 'user_id');
@@ -527,6 +528,7 @@ class AdminController extends Controller
             'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'status' => $u->status,
             'paused' => (bool) $u->kill_switch, 'plan' => $u->billing?->plan_id, 'founding' => $u->founding_number, 'billing' => $u->billing?->status,
             'access' => Entitlements::state($u->billing), 'until' => $u->billing?->current_period_end, 'review' => $u->billing?->review_reason,
+            'badges' => $badges[$u->id] ?? [],
             'channels' => (int) ($chan[$u->id] ?? 0), 'open_trades' => (int) ($open[$u->id] ?? 0),
             'telegram' => isset($tg[$u->id]), 'brokers' => (int) ($brokers[$u->id] ?? 0), 'joined' => $u->created_at, 'last_seen' => $u->last_seen_at])];
     }
@@ -546,6 +548,7 @@ class AdminController extends Controller
                 'cancel_at_period_end' => (bool) $b->cancel_at_period_end, 'grace_until' => $b->grace_until, 'review' => $b->review_reason] : null,
             // what this customer can use now, and the limits that apply (App\Pipstream\Billing\Entitlements)
             'access' => Entitlements::resolve($b),
+            'badges' => \App\Pipstream\Badges::for($user),
             'telegram' => $user->telegramAccounts()->orderByDesc('created_at')->get()->map(fn ($a) => [
                 'id' => $a->id, 'status' => $a->status, 'linked' => $a->isLinked(), 'phone_hint' => $a->phone_hint,
                 'last_error' => $a->last_error, 'since' => $a->created_at]),

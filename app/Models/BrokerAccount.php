@@ -19,6 +19,11 @@ class BrokerAccount extends Model
 
     protected $casts = ['symbol_map' => 'array', 'enabled' => 'boolean'];
 
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
     public function hasCredentials(): bool
     {
         return $this->credentials_ciphertext !== null;

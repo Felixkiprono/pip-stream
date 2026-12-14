@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, CirclePlay, CreditCard, Globe, History, Home, Landmark, List, LogOut, Radio, Settings, Shield, ShieldCheck } from 'lucide-react'
+import { Bell, CirclePlay, CreditCard, FlaskConical, Globe, History, Home, Landmark, List, LogOut, Radio, Settings, Shield, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { FeedbackButton, FeedbackHost } from './Feedback'
 import type { ReactNode } from 'react'
@@ -20,6 +20,7 @@ const TABS = [
 ]
 // Reached from Settings on phones; listed in the sidebar on bigger screens.
 const MORE = [
+  { to: '/app/sandbox', label: 'Sandbox', icon: FlaskConical },
   { to: '/app/activity', label: 'Activity log', icon: History },
   { to: '/app/brokers', label: 'Brokers', icon: Landmark },
   { to: '/app/security', label: 'Security', icon: ShieldCheck },

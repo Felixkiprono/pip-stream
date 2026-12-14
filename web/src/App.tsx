@@ -29,6 +29,7 @@ import TradesScreen from './screens/app/Trades'
 import DetailScreen from './screens/app/Detail'
 import HistoryScreen, { HistoryDetail } from './screens/app/History'
 import SecurityScreen from './screens/app/Security'
+import SandboxScreen from './screens/app/Sandbox'
 
 // The admin console is only for staff: keep it out of the customer download.
 const Admin = {
@@ -113,6 +114,7 @@ export default function App() {
           <Route path="activity" element={<HistoryScreen />} />
           <Route path="activity/:id" element={<HistoryDetail />} />
           <Route path="security" element={<SecurityScreen />} />
+          <Route path="sandbox" element={<SandboxScreen />} />
         </Route>
 
         <Route path="/admin" element={<RequireUser admin><Admin.Layout /></RequireUser>}>

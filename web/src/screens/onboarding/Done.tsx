@@ -26,7 +26,7 @@ export default function Done() {
         <p className="font-semibold text-ink">Test safely before any real money</p>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5">
           <li>Watch a few signals land on the Practice account. Open each in <b>Activity</b> to see exactly how it was read and sized.</li>
-          <li>Send yourself a test signal from <b>Channels → Test</b> to check your settings.</li>
+          <li>Send yourself a test signal from <b>Channels → Test</b>, or try any post in the <b>Sandbox</b>.</li>
           <li>Then connect a MetaTrader <b>demo</b> account and keep testing until you're comfortable with how it behaves.</li>
           <li>Going live is your call, never a requirement. Demo results can differ from live (spreads, slippage, broker rules).</li>
           <li>To stop at any moment: <b>Pause copying</b> on Home.</li>

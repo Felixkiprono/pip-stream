@@ -14,6 +14,7 @@ use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\GoogleSignInController;
 use App\Http\Controllers\HistoryController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\SandboxController;
 use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TelegramController;
@@ -61,6 +62,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('history/export', [HistoryController::class, 'export'])->middleware('throttle:installer');
     Route::get('history/{signal}', [HistoryController::class, 'show']);
     Route::get('history/{signal}/replay', [HistoryController::class, 'replay']);
+
+    // ------------------------------------------------------------ sandbox (reads a post, never trades)
+    Route::post('sandbox/decode', [SandboxController::class, 'decode'])->middleware('throttle:writes');
 
     // ------------------------------------------------------------ feedback
     Route::post('feedback', [FeedbackController::class, 'store'])->middleware('throttle:writes');

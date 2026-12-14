@@ -175,7 +175,7 @@ class BotTest extends TestCase
         $u = $this->linked();
         $this->say(4242, '📊 Status');
         $this->assertStringContainsString('Copying: ✅ On', $this->lastText());
-        $this->assertStringContainsString('Practice account (practice) ✅', $this->lastText());
+        $this->assertStringContainsString('🧪 Practice · Practice account ✅', $this->lastText());
 
         $this->tap(4242, 'p:1');
         $this->assertTrue($u->fresh()->kill_switch);
@@ -187,7 +187,7 @@ class BotTest extends TestCase
         $this->assertFalse($u->fresh()->kill_switch);
         $this->assertStringContainsString('Copying is back on', $this->lastText());
 
-        foreach (['/trades' => 'No open trades', '/pnl' => 'Your results', '/plan' => 'Your plan', '/help' => 'Need help?',
+        foreach (['/trades' => 'No open trades', '/pnl' => 'Your trading results', '/plan' => 'Your plan', '/help' => 'Need help?',
             '/settings' => 'Trade alerts: ✅ On', '/channels' => 'don\'t follow any channels'] as $cmd => $want) {
             $this->say(4242, $cmd);
             $this->assertStringContainsString($want, $this->lastText(), $cmd);
@@ -334,7 +334,10 @@ class BotTest extends TestCase
         $this->assertStringContainsString('New sign-in to PipStream', $this->lastText());
         $this->assertStringContainsString('iPhone', $this->lastText());
         $before = $u->fresh()->remember_token;
-        $this->tap(4242, 'sec:lock');
+        $this->tap(4242, 'sec:lock'); // asks first: a stray tap signs nobody out
+        $this->assertSame($before, $u->fresh()->remember_token);
+        $this->assertStringContainsString('Sign out of PipStream on every device?', $this->lastText('editMessageText'));
+        $this->tap(4242, 'sec:yes');
         $this->assertNotSame($before, $u->fresh()->remember_token);
         $this->assertStringContainsString('signed out on every device', $this->lastText('editMessageText'));
     }
@@ -430,7 +433,7 @@ class BotTest extends TestCase
         $summaries = array_values(array_filter($this->calls(), fn ($c) => str_contains($c['text'], 'Your day on PipStream')));
         $this->assertCount(1, $summaries);
         $this->assertSame(4242, $summaries[0]['chat_id']);
-        $this->assertStringContainsString('result +12.50 (1 won)', $summaries[0]['text']);
+        $this->assertStringContainsString('🧪 Practice (simulated) result +12.50 (1 won of 1)', $summaries[0]['text']);
         $this->assertStringContainsString('Best channel: Gold Signals (+12.50)', $summaries[0]['text']);
         $this->assertSame('plan_ending', $u->notifications()->first()->data['kind']);
 

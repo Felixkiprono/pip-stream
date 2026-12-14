@@ -22,11 +22,18 @@ class TrackLoginSession
             return $next($request);
         }
         $u = Auth::guard('web')->user();
+        $key = $request->session()->get(LoginSessions::KEY);
         $row = LoginSessions::current($request);
         if ($row && $row->user_id !== $u->id) { // another account was signed in on this browser without start(): track it afresh
             $row = null;
         }
-        if ($row && $row->ended_at !== null) {
+        $ended = $row && $row->ended_at !== null;
+        // a ps_sid whose row is gone was ended and pruned; a session with no ps_sid at all predates the
+        // rows and must not outlive "It wasn't me" / "Sign out everywhere" (a valid remember-me cookie is
+        // a fresh sign-in, because ending every session rotates remember_token)
+        $orphan = ! $row && (($key && ! DB::table('login_sessions')->where('session_key', hash('sha256', $key))->exists())
+            || (! $key && $u->sessions_revoked_at && ! Auth::guard('web')->viaRemember()));
+        if ($ended || $orphan) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

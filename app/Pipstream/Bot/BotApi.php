@@ -37,13 +37,37 @@ class BotApi
         if (! $this->token) {
             throw new RuntimeException('The PipStream bot is not set up (no token).');
         }
-        $res = Http::timeout(15)->acceptJson()->post("https://api.telegram.org/bot{$this->token}/{$method}", $params);
+        try {
+            $res = Http::timeout(15)->acceptJson()->post("https://api.telegram.org/bot{$this->token}/{$method}", $params);
+        } catch (Throwable $e) {
+            // a connection error names the URL, which holds the token: never let it reach a log or report
+            throw new RuntimeException(self::redact($e->getMessage(), $this->token), 0);
+        }
         $j = $res->json();
         if (! is_array($j) || ! ($j['ok'] ?? false)) {
-            throw new BotApiError((string) ($j['description'] ?? 'HTTP '.$res->status()), (int) ($j['error_code'] ?? $res->status()));
+            throw new BotApiError(self::redact((string) ($j['description'] ?? 'HTTP '.$res->status()), $this->token), (int) ($j['error_code'] ?? $res->status()));
         }
 
         return $j['result'] ?? null;
+    }
+
+    /** Hide a bot token (ours or any other) in text that may be logged. */
+    public static function redact(string $text, ?string $token = null): string
+    {
+        if ($token) {
+            $text = str_replace($token, '[token]', $text);
+        }
+
+        return (string) preg_replace('/\bbot\d{5,}:[A-Za-z0-9_-]{20,}/', 'bot[token]', $text);
+    }
+
+    /** Remove a message the bot sent (a screen it is about to show again). Quiet when it is too old. */
+    public function delete(int|string $chat, int $messageId): void
+    {
+        try {
+            $this->call('deleteMessage', ['chat_id' => $chat, 'message_id' => $messageId]);
+        } catch (Throwable) {
+        }
     }
 
     /** Send a message. Returns Telegram's message id, or null when it could not be delivered. */

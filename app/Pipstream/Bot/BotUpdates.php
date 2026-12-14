@@ -18,6 +18,7 @@ use App\Pipstream\TelegramLink;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
 
 /**
@@ -61,9 +62,21 @@ class BotUpdates
         if (! $chatId || ($m['chat']['type'] ?? '') !== 'private') {
             return; // the bot only works in a one-to-one chat
         }
+        if (! $this->allowed($chatId)) {
+            return; // flooding: drop quietly
+        }
         $chat = Bot::touch($m['from'] ?? [], $chatId);
         $user = Bot::userOfChat($chatId);
         $text = trim((string) ($m['text'] ?? $m['caption'] ?? ''));
+        if ($user && $this->suspended($user)) {
+            $this->clearState($chatId);
+            $this->api->send($chatId, self::SUSPENDED);
+            if ($text !== '' && ! $this->isMenu($text)) {
+                self::store($chatId, $user->id, 'in', 'support', $text); // they can still write to the team
+            }
+
+            return;
+        }
 
         // a forwarded channel post: show how PipStream reads it
         if (isset($m['forward_origin']) || isset($m['forward_from_chat'])) {
@@ -103,7 +116,7 @@ class BotUpdates
     private function start(int $chatId, object $chat, ?User $user, ?string $token): void
     {
         $this->clearState($chatId);
-        if ($token && preg_match('/^[A-Za-z0-9]{32}$/', $token) && ($uid = Cache::pull("botlink:{$token}")) && ($nu = User::find($uid))) {
+        if ($token && preg_match('/^[A-Za-z0-9]{32}$/', $token) && ($uid = Cache::pull("botlink:{$token}")) && ($nu = User::find($uid)) && ! $this->suspended($nu)) {
             Bot::link($chatId, $nu, 'app');
             $this->linked($chatId, $nu);
 
@@ -153,7 +166,8 @@ class BotUpdates
             return ['menu' => 'menu', 'status' => 'status', 'trades' => 'trades', 'pnl' => 'pnl', 'profit' => 'pnl',
                 'channels' => 'channels', 'pause' => 'pause', 'resume' => 'resume', 'closeall' => 'closeall',
                 'plan' => 'plan', 'settings' => 'settings', 'ping' => 'ping', 'help' => 'help', 'app' => 'app', 'test' => 'test',
-                'follow' => 'follow'][$cmd] ?? 'unknown';
+                'follow' => 'follow', 'activity' => 'activity', 'log' => 'activity', 'history' => 'activity', 'health' => 'status',
+                'security' => 'security', 'feedback' => 'feedback'][$cmd] ?? 'unknown';
         }
 
         return null;
@@ -168,7 +182,31 @@ class BotUpdates
             return;
         }
         [$text, $buttons] = $this->render($chatId, $u, $name);
-        $this->api->send($chatId, $text, $buttons);
+        // one copy of each screen in the chat: typing /settings again replaces the older copy
+        $key = "botscreen:{$chatId}:{$name}";
+        if (in_array($name, self::SINGLE, true) && ($old = Cache::get($key))) {
+            $this->api->delete($chatId, (int) $old);
+        }
+        $id = $this->api->send($chatId, $text, $buttons);
+        if ($id && in_array($name, self::SINGLE, true)) {
+            Cache::put($key, $id, now()->addHours(47)); // Telegram lets a bot delete its own messages for 48 hours
+        }
+    }
+
+    /** Screens kept to one copy in the chat. */
+    private const SINGLE = ['status', 'trades', 'closed', 'pnl', 'channels', 'plan', 'settings', 'help', 'menu', 'activity', 'security', 'feedback', 'ping'];
+
+    public const SUSPENDED = "⛔ This PipStream account is suspended, so the bot can't make changes for it.\n\nType a message here if you want to talk to the team.";
+
+    private function suspended(User $u): bool
+    {
+        return $u->status === 'suspended';
+    }
+
+    /** At most 30 updates a minute from one chat: a flood can't load the engine, the database or the mail. */
+    private function allowed(int $chatId): bool
+    {
+        return RateLimiter::attempt("botin:{$chatId}", 30, fn () => true, 60);
     }
 
     private function render(int $chatId, User $u, string $name): array
@@ -183,6 +221,9 @@ class BotUpdates
             'plan' => $this->screens->plan($u),
             'settings' => $this->screens->settings($u, Bot::chat($chatId)),
             'help' => $this->screens->help(),
+            'activity' => $this->screens->activity($u),
+            'security' => $this->screens->security($u),
+            'feedback' => $this->screens->feedback(),
             'test' => $this->screens->test(),
             'menu' => $this->screens->menu($u),
             'pause' => $this->pause($chatId, $u, true),
@@ -200,13 +241,25 @@ class BotUpdates
         $chatId = (int) ($q['message']['chat']['id'] ?? 0);
         $msgId = (int) ($q['message']['message_id'] ?? 0);
         $data = (string) ($q['data'] ?? '');
-        if (! $chatId) {
-            $this->api->answer($q['id']);
+        // only buttons in the customer's own one-to-one chat with the bot, pressed by that customer
+        if (! $chatId || ($q['message']['chat']['type'] ?? 'private') !== 'private' || (int) ($q['from']['id'] ?? 0) !== $chatId) {
+            $this->api->answer((string) ($q['id'] ?? ''));
+
+            return;
+        }
+        if (! $this->allowed($chatId)) {
+            $this->api->answer((string) $q['id'], 'Slow down a little, then try again.');
 
             return;
         }
         Bot::touch($q['from'] ?? [], $chatId);
         $user = Bot::userOfChat($chatId);
+        if ($user && $this->suspended($user)) {
+            $this->api->answer((string) $q['id']);
+            $this->api->send($chatId, self::SUSPENDED);
+
+            return;
+        }
         if ($data === 'link') {
             $this->api->answer($q['id']);
             $this->askEmail($chatId);
@@ -247,7 +300,13 @@ class BotUpdates
             'cf' => $this->confirmSignal($user, (string) $a, (string) $b),
             'lv' => $this->confirmLive($user, (string) $a, (string) $b),
             'st' => $this->setting($chatId, $user, (string) $a, (string) $b),
-            'sec' => $this->lockAccount($user),
+            'sec' => match ($a) {
+                'yes' => $this->lockAccount($user),
+                'no' => ['👍 OK, nothing was changed.', [['🔐 Security' => 'm:security']]],
+                default => $this->lockAsk(),
+            },
+            'tr' => $this->screens->trace($user, (string) $a) ?? $this->screens->activity($user),
+            'fb' => $this->feedbackAsk($chatId, (string) $a, $b !== null ? (string) $b : null, $user),
             'rp' => $this->report($chatId, $user),
             default => null,
         };
@@ -263,6 +322,7 @@ class BotUpdates
     {
         $this->kill->set($on, $u->id, $u->id);
         $u->forceFill(['kill_switch' => $on])->save();
+        AuditLog::record($u->id, $on ? 'copying_paused' : 'copying_resumed', 'user', $u->id, ['via' => 'bot']);
         // the reply keyboard shows Pause or Resume: refresh it
         $this->api->send($chatId, $on
             ? "⏸ Copying is paused. No new trades will be opened.\n\nTrades that are already open stay open. Tap Resume copying when you're ready."
@@ -515,14 +575,61 @@ class BotUpdates
         return $this->screens->settings($u, Bot::chat($chatId));
     }
 
-    /** "It wasn't me" under a new sign-in notice: sign out every device and point to a reset. */
+    /** "It wasn't me" under a sign-in or password notice: one confirmation first, a stray tap signs nobody out. */
+    private function lockAsk(): array
+    {
+        return ["🔒 Sign out of PipStream on every device?\n\nEvery browser and phone signed in to your account is signed out straight away, yours too. This chat stays connected so you keep getting alerts.",
+            [['✅ Yes, sign out everywhere' => 'sec:yes', '✖ No' => 'sec:no']]];
+    }
+
+    /** Ends every login session (Redis-backed browser sessions are signed out on their next request) and rotates remember-me. */
     private function lockAccount(User $u): array
     {
-        \App\Pipstream\Security\LoginSessions::revokeAll($u, 'revoked_all');
-        AuditLog::record($u->id, 'signed_out_everywhere', 'user', $u->id, ['via' => 'bot']);
+        if (Cache::add("botsec:{$u->id}", 1, 30)) {
+            $n = \App\Pipstream\Security\LoginSessions::revokeAll($u, 'revoked_all');
+            AuditLog::record($u->id, 'signed_out_everywhere', 'user', $u->id, ['via' => 'bot', 'count' => $n]);
+            Accounts::safely(fn () => Accounts::mailNow($u, new \App\Notifications\SecurityNotice('sessions_revoked')));
+        }
 
-        return ["🔒 Done. Your account is signed out on every device.\n\nNow choose a new password so nobody else can sign in.",
-            [['🔑 Choose a new password' => Bot::app('/forgot-password')]]];
+        return ["🔒 Done. Your account is signed out on every device.\n\nNow choose a new password so nobody else can sign in. If you use Sign in with Google, check that Google account too.",
+            [['🔑 Choose a new password' => Bot::app('/forgot-password')], ['🔐 Security' => 'm:security']]];
+    }
+
+    // ================================================================ feedback
+    private function feedbackAsk(int $chatId, string $kind, ?string $signalId, User $u): array
+    {
+        if (! in_array($kind, ['problem', 'idea', 'praise'], true)) {
+            return $this->screens->feedback();
+        }
+        $signalId = $signalId !== null && \App\Pipstream\History::visible($u->id, $signalId) ? $signalId : null;
+        $this->setState($chatId, array_filter(['step' => 'feedback', 'kind' => $kind, 'signal' => $signalId]));
+        $ask = ['problem' => '🐞 What went wrong? Type it in one message', 'idea' => '💡 What is your idea? Type it in one message',
+            'praise' => '🙌 Thank you! What did you like? Type it in one message'][$kind];
+
+        return ["{$ask}. Please don't include passwords or codes.", [['✖ Cancel' => 'm:menu']]];
+    }
+
+    private function saveFeedback(int $chatId, User $u, array $state, string $text): void
+    {
+        if (mb_strlen($text) < 3) {
+            $this->api->send($chatId, 'Please type a few more words.', [['✖ Cancel' => 'm:menu']]);
+
+            return;
+        }
+        $this->clearState($chatId);
+        if (! RateLimiter::attempt("botfeedback:{$u->id}", 5, fn () => true, 3600)) {
+            $this->api->send($chatId, 'You have sent a lot of feedback in the last hour. Please try again later, or just type your message here and the team will read it.');
+
+            return;
+        }
+        $id = Ids::new('fb');
+        $sig = $state['signal'] ?? null;
+        DB::table('feedback')->insert(['id' => $id, 'user_id' => $u->id, 'kind' => $state['kind'] ?? 'idea',
+            'category' => $sig ? 'execution' : 'other', 'message' => mb_substr($text, 0, 4000), 'page' => 'telegram-bot',
+            'diagnostics' => json_encode(array_filter(['app' => 'telegram', 'signal_id' => $sig,
+                'trace_id' => $sig ? DB::table('signals')->where('id', $sig)->value('trace_id') : null])),
+            'created_at' => now(), 'updated_at' => now()]);
+        $this->api->send($chatId, '🙏 Thanks, we got it (reference '.\App\Http\Controllers\FeedbackController::ref($id)."). A person reads every message.\n\nYou can follow it in the app under Settings → Your feedback, and we reply by email when there is news.");
     }
 
     // ================================================================ link by email
@@ -535,6 +642,17 @@ class BotUpdates
     /** Returns true when the message belonged to the flow. */
     private function flow(int $chatId, array $state, string $text, array $from): bool
     {
+        if (($state['step'] ?? null) === 'feedback') {
+            $u = Bot::userOfChat($chatId);
+            if (! $u) {
+                $this->clearState($chatId);
+
+                return false;
+            }
+            $this->saveFeedback($chatId, $u, $state, $text);
+
+            return true;
+        }
         if (($state['step'] ?? null) === 'email') {
             if (! filter_var($text, FILTER_VALIDATE_EMAIL)) {
                 $this->api->send($chatId, 'That doesn\'t look like an email address. Please type it again, like name@example.com', [['✖ Cancel' => 'm:menu']]);
@@ -550,7 +668,8 @@ class BotUpdates
             $email = strtolower($text);
             $u = User::where('email', $email)->first();
             $code = (string) random_int(100000, 999999);
-            if ($u) {
+            // at most 3 codes an hour to one address, whichever chats ask: no mail-bombing, fewer guesses
+            if ($u && $u->status !== 'suspended' && RateLimiter::attempt('botlinkto:'.sha1($email), 3, fn () => true, 3600)) {
                 Cache::put("botcode:{$chatId}", ['user_id' => $u->id, 'hash' => hash('sha256', $code), 'tries' => 0], now()->addMinutes(15));
                 Accounts::mailNow($u, new BotLinkCode($code));
             }
@@ -619,6 +738,11 @@ class BotUpdates
             return;
         }
         $channel = $origin && isset($origin['id']) ? Channel::where('tg_chat_id', (int) $origin['id'])->first() : null;
+        if (! RateLimiter::attempt("botparse:{$chatId}", 10, fn () => true, 60)) {
+            $this->api->send($chatId, '⏳ That is a lot of posts at once. Please wait a minute, then forward the next one.');
+
+            return;
+        }
         try {
             $res = Http::timeout(6)->post(rtrim(config('pipstream.engine_url'), '/').'/parse-preview',
                 array_filter(['text' => mb_substr($text, 0, 4000), 'channel_id' => $channel?->id]))->throw()->json();

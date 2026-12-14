@@ -42,6 +42,7 @@ final class Bot
     /** Link this chat to the customer: alerts, buttons and the support inbox know who it is. */
     public static function link(int $chatId, User $user, string $how): void
     {
+        $previous = self::chatOf($user);
         DB::transaction(function () use ($chatId, $user) {
             // one chat per customer and one customer per chat
             DB::table('notification_prefs')->where('channel', 'telegram_bot')->where('address', (string) $chatId)
@@ -53,7 +54,13 @@ final class Bot
                 ['chat_id'], ['user_id', 'linked_at', 'state']);
             DB::table('bot_messages')->where('chat_id', $chatId)->whereNull('user_id')->update(['user_id' => $user->id]);
         });
-        AuditLog::record($user->id, 'bot_linked', 'user', $user->id, ['how' => $how]);
+        AuditLog::record($user->id, 'bot_linked', 'user', $user->id, ['how' => $how, 'moved' => $previous !== null && $previous !== $chatId]);
+        if ($previous !== null && $previous !== $chatId) {
+            // the old chat must not keep thinking it gets this account's alerts, and should hear about a takeover
+            DB::table('bot_chats')->where('chat_id', $previous)->update(['state' => null]);
+            self::quietly(fn () => BotApi::make()->send($previous, "🔌 Your PipStream account was just connected to a different Telegram chat, so alerts no longer come here.\n\n"
+                ."If that wasn't you, sign out everywhere and change your password in the app.", [['🔐 Security in the app' => self::app('/app/security')]]));
+        }
     }
 
     public static function unlink(User $user): void
@@ -91,7 +98,7 @@ final class Bot
                 $fn();
             }
         } catch (Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('bot side effect failed', ['error' => mb_substr($e->getMessage(), 0, 300)]);
+            \Illuminate\Support\Facades\Log::warning('bot side effect failed', ['error' => mb_substr(BotApi::redact($e->getMessage()), 0, 300)]);
         }
     }
 

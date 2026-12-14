@@ -85,7 +85,8 @@ class LoginSessions
             ->when($keepId, fn ($q) => $q->where('id', '<>', $keepId))->update(['ended_at' => now(), 'end_reason' => $reason]);
         // database session driver: remove the rows too (Redis sessions end through the check above)
         DB::table('sessions')->where('user_id', $u->id)->delete();
-        $u->forceFill(['remember_token' => Str::random(60)])->save();
+        // sessions from before login_sessions rows existed carry no ps_sid: TrackLoginSession signs those out too
+        $u->forceFill(['remember_token' => Str::random(60), 'sessions_revoked_at' => now()])->save();
 
         return $n;
     }

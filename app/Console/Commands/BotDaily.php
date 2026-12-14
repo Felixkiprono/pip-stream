@@ -78,8 +78,16 @@ class BotDaily extends Command
             }
             $u = $c->user_id;
             $opened = DB::table('positions')->where('user_id', $u)->where('opened_at', '>=', $from)->count();
+            if (DB::table('users')->where('id', $u)->value('status') === 'suspended') {
+                continue;
+            }
             $closed = DB::table('positions')->where('user_id', $u)->where('status', 'closed')->where('closed_at', '>=', $from)
                 ->selectRaw('count(*) n, coalesce(sum(profit),0) pnl, count(*) filter (where profit > 0) wins')->first();
+            // practice (simulated) and broker money are never added together, as in the app
+            $byKind = DB::table('positions')->join('broker_accounts', 'broker_accounts.id', '=', 'positions.broker_account_id')
+                ->where('positions.user_id', $u)->where('positions.status', 'closed')->where('positions.closed_at', '>=', $from)
+                ->selectRaw("(broker_accounts.connector = 'paper') as practice, count(*) n, coalesce(sum(profit),0) pnl, count(*) filter (where profit > 0) wins")
+                ->groupByRaw("broker_accounts.connector = 'paper'")->get();
             $failed = DB::table('orders')->where('user_id', $u)->where('status', 'failed')->where('created_at', '>=', $from)->count();
             if (! $opened && ! $closed->n && ! $failed) {
                 continue; // a quiet day: no message
@@ -93,8 +101,11 @@ class BotDaily extends Command
             $lines = ['🌙 Your day on PipStream', '',
                 "Signals from your channels: {$signals}",
                 "Trades opened: {$opened}".($failed ? " · couldn't copy: {$failed}" : ''),
-                "Trades closed: {$closed->n}".($closed->n ? ' · result '.BotScreens::money((float) $closed->pnl)." ({$closed->wins} won)" : ''),
+                "Trades closed: {$closed->n}",
             ];
+            foreach ($byKind->sortBy('practice') as $k) {
+                $lines[] = ($k->practice ? '🧪 Practice (simulated) result ' : '💼 Broker accounts result ').BotScreens::money((float) $k->pnl)." ({$k->wins} won of {$k->n})";
+            }
             if ($best && (float) $best->p > 0) {
                 $lines[] = "Best channel: {$best->title} (".BotScreens::money((float) $best->p).')';
             }

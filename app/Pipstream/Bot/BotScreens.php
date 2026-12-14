@@ -24,8 +24,20 @@ class BotScreens
     public const MENU = [
         'status' => '📊 Status', 'trades' => '📈 My trades', 'pnl' => '💰 Profit', 'channels' => '📡 Channels',
         'pause' => '⏸ Pause copying', 'resume' => '▶️ Resume copying', 'plan' => '💳 My plan', 'settings' => '⚙️ Settings',
-        'help' => '💬 Help', 'app' => '🌐 Open app',
+        'help' => '💬 Help', 'app' => '🌐 Open app', 'activity' => '🧾 Activity', 'security' => '🔐 Security', 'feedback' => '✍️ Feedback',
     ];
+
+    /** The same account words as the app: Practice, Demo, LIVE · real money. */
+    public const KIND = ['practice' => '🧪 Practice', 'demo' => '🎓 Demo', 'live' => '🔴 LIVE · real money', 'unknown' => '❔ Not checked in yet'];
+
+    /** Activity log outcomes, in the app's words. */
+    public const OUTCOME = [
+        'executed' => '✅ Filled', 'partial' => '🟠 Partly filled', 'failed' => '❌ Refused', 'no_response' => '⚠️ No answer from MetaTrader',
+        'submitted' => '⏳ Sent, waiting for an answer', 'skipped' => '⛔ Skipped by a rule or limit', 'no_action' => '➖ No rule acted on it',
+        'ignored' => '💬 Not read as a signal',
+    ];
+
+    public const RISK = '⚠️ Trading is risky: you can lose money, including on copied signals. Past results don\'t predict future ones. PipStream is software, not financial advice.';
 
     public function __construct(private KillSwitch $kill, private Accounts $accounts) {}
 
@@ -35,10 +47,10 @@ class BotScreens
         $m = self::MENU;
 
         return BotApi::markup([
-            [$m['status'], $m['trades']],
-            [$m['pnl'], $m['channels']],
-            [$this->paused($u) ? $m['resume'] : $m['pause'], $m['plan']],
-            [$m['help'], $m['settings']],
+            [$m['status'], $m['activity']],
+            [$m['trades'], $m['pnl']],
+            [$m['channels'], $this->paused($u) ? $m['resume'] : $m['pause']],
+            [$m['plan'], $m['settings'], $m['help']],
         ], true);
     }
 
@@ -52,7 +64,7 @@ class BotScreens
     {
         return ['👋 Hi'.($name ? " {$name}" : '')."! I'm the PipStream bot.\n\n"
             ."I send you a message when PipStream copies a trade for you, and you can check and control your copying right here.\n\n"
-            .'First, connect your PipStream account. It takes a minute.',
+            ."First, connect your PipStream account. It takes a minute.\n\n".self::RISK,
             [['🔗 Connect my account' => 'link'], ['🆕 Create a free account' => Bot::app('/signup')], ['❓ What is PipStream?' => 'about']]];
     }
 
@@ -61,9 +73,10 @@ class BotScreens
         return ["PipStream copies the trading signals from Telegram channels you follow into your trading account, automatically.\n\n"
             ."1. You connect your Telegram (so PipStream can read your channels).\n"
             ."2. You pick the channels to copy.\n"
-            ."3. Every new signal is copied for you, first into a free practice account.\n\n"
-            .'Setting it up is easiest in the app. After that, this bot keeps you posted.',
-            [['🆕 Create a free account' => Bot::app('/signup')], ['🔗 I already have an account' => 'link']]];
+            ."3. Every new signal is copied for you, first into a free Practice account (no real money).\n\n"
+            ."When you're ready, a MetaTrader demo or real account can be added. Trades are then placed by MetaTrader with the PipStream EA, running on your own computer or VPS.\n\n"
+            ."Setting it up is easiest in the app. After that, this bot keeps you posted.\n\n".self::RISK,
+            [['🆕 Create a free account' => Bot::app('/signup')], ['🔗 I already have an account' => 'link'], ['📄 How it works' => Bot::app('/how-it-works'), '⚠️ Risk disclosure' => Bot::app('/risk')]]];
     }
 
     // ---------------------------------------------------------------- linked
@@ -72,48 +85,107 @@ class BotScreens
         $first = trim(explode(' ', (string) $u->name)[0] ?? '');
 
         return ['Hi'.($first !== '' ? " {$first}" : '')."! Tap a button below.\n\n"
-            ."📊 Status: is copying on, is everything connected\n"
+            ."📊 Status: is PipStream working (system health)\n"
+            ."🧾 Activity: what happened to each signal\n"
             ."📈 My trades: what is open right now\n"
-            ."💰 Profit: today, this week, this month\n"
+            ."💰 Profit: your trading results\n"
             ."📡 Channels: pause, change or follow channels\n"
             ."⏸ Pause: stop new trades any time\n\n"
             .'Anything else? Just type your question and our team will answer here.', []];
     }
 
+    /**
+     * System health only: is copying on, are channels posting and being read, are orders sent and
+     * answered, which accounts are connected. Money is on the Profit screen, as in the app: a
+     * healthy copier can still follow a losing strategy.
+     */
     public function status(User $u): array
     {
         $paused = $this->paused($u);
         $global = (bool) rescue(fn () => $this->kill->isOn(null), false, false);
-        $lines = ['📊 Your PipStream', ''];
+        $h = $this->health($u);
+        $lines = ['📊 Status · system health, last 24 h', ''];
         $lines[] = 'Copying: '.($global ? '⛔ Stopped for everyone right now (we are on it)' : ($paused ? '⏸ Paused by you' : '✅ On'));
-
-        $tg = $u->telegramAccounts()->orderByDesc('created_at')->first();
-        $lines[] = 'Your Telegram: '.($tg && $tg->isLinked() ? '✅ Connected' : '⚠️ Not connected (PipStream can\'t read your channels)');
-        $channels = DB::table('subscriptions')->where('user_id', $u->id)->count();
-        $lines[] = 'Channels: '.($channels ? $channels.' followed' : 'none yet');
-
-        foreach ($u->brokerAccounts()->where('enabled', true)->orderBy('created_at')->get() as $b) {
-            $lines[] = 'Account: '.$this->brokerLine($b);
+        if ($h['incident'] ?? false) {
+            $lines[] = '⚠️ PipStream is looking into a service problem right now. Copying may be delayed.';
         }
-        $open = DB::table('positions')->where('user_id', $u->id)->where('status', 'open')->count();
-        $today = (float) DB::table('positions')->where('user_id', $u->id)->where('status', 'closed')->where('closed_at', '>=', now()->startOfDay())->sum('profit');
-        $lines[] = "Open trades: {$open} · Today: ".self::money($today);
+        $tg = $u->telegramAccounts()->orderByDesc('created_at')->first();
+        $linked = $tg && $tg->isLinked();
+        $channels = DB::table('subscriptions')->where('user_id', $u->id)->count();
+        $lines[] = 'Your Telegram: '.($linked ? '✅ Connected' : '⚠️ Not connected (PipStream can\'t read your channels)')
+            .' · '.($channels ? $channels.' channel'.($channels === 1 ? '' : 's').' followed' : 'no channels yet');
+        if ($h) {
+            $p = $h['pipeline'];
+            $problems = $p['failed'] + $p['no_answer'];
+            $lines[] = '';
+            $lines[] = "Posts received: {$p['received']} · read as signals: {$p['parsed']} · skipped by your rules: {$p['skipped']}";
+            $lines[] = "Orders sent: {$p['requests']} · filled: {$p['filled']} · ".($problems ? "❌ refused or no answer: {$problems}" : 'refused or no answer: 0');
+            if ($p['median_ms'] !== null) {
+                $lines[] = 'Post → fill: '.self::ms($p['median_ms']).' (median)';
+            }
+            $lines[] = '';
+            foreach ($h['accounts'] as $a) {
+                $lines[] = self::KIND[$a['kind']].' · '.($a['label'] ?: $a['platform']).' '.($a['connected'] ? '✅' : ($a['kind'] === 'unknown' ? '⏳ waiting to connect' : '🔌 offline'))
+                    .($a['failed_24h'] + $a['no_answer_24h'] ? ' · '.($a['failed_24h'] + $a['no_answer_24h']).' problem'.($a['failed_24h'] + $a['no_answer_24h'] === 1 ? '' : 's') : '');
+            }
+        } else {
+            foreach ($u->brokerAccounts()->where('enabled', true)->orderBy('created_at')->get() as $b) {
+                $lines[] = $this->brokerLine($b);
+            }
+        }
+        $lines[] = '';
         $lines[] = 'Plan: '.$this->planLine($u);
+        $lines[] = '';
+        $lines[] = 'This shows whether PipStream is working, not whether you made money. Tap 💰 Profit for your trading results.';
 
         $todo = [];
-        if (! $tg || ! $tg->isLinked()) {
+        if (! $linked) {
             $todo['🔗 Connect Telegram in the app'] = Bot::app('/start/telegram');
         } elseif (! $channels) {
             $todo['➕ Follow a channel'] = 'm:follow';
         }
+        $bad = $h && ($h['pipeline']['failed'] + $h['pipeline']['no_answer']) > 0;
 
         return [implode("\n", $lines), array_values(array_filter([
             $todo ?: null,
             [$paused ? '▶️ Resume copying' : '⏸ Pause copying' => $paused ? 'p:0' : 'p:1'],
+            [($bad ? '🔎 See what failed' : '🧾 Activity log') => 'm:activity', '💰 Profit' => 'm:pnl'],
             $u->brokerAccounts()->where('enabled', true)->where('connector', 'ea_bridge')->exists() ? ['📶 Ping MetaTrader' => 'm:ping'] : null,
-            ['📈 My trades' => 'm:trades', '💰 Profit' => 'm:pnl'],
             ['🌐 Open PipStream' => Bot::app()],
         ]))];
+    }
+
+    /** The app's own health numbers (Home → System health), for this customer only. Null if they can't be read. */
+    public function health(User $u): ?array
+    {
+        return rescue(function () use ($u) {
+            $r = \Illuminate\Http\Request::create('/api/v1/health');
+            $r->setUserResolver(fn () => $u);
+
+            return app()->call([app(\App\Http\Controllers\HomeController::class), 'health'], ['r' => $r]);
+        }, null, false);
+    }
+
+    /** Practice / demo / live / unknown for one account, the way the app decides it. */
+    public function kindOf(BrokerAccount $b): string
+    {
+        if ($b->connector === 'paper') {
+            return 'practice';
+        }
+        $k = rescue(fn () => app(BrokerController::class)->present($b)['money']['kind'] ?? null, null, false);
+
+        return $k === 'real' ? 'live' : ($k === 'demo' ? 'demo' : 'unknown');
+    }
+
+    /** @return array<string, string> broker account id => kind */
+    public function kinds(User $u): array
+    {
+        return $u->brokerAccounts()->get()->mapWithKeys(fn ($b) => [$b->id => $this->kindOf($b)])->all();
+    }
+
+    public static function ms(?int $v): string
+    {
+        return $v === null ? '—' : ($v < 1000 ? "{$v} ms" : number_format($v / 1000, 1).' s');
     }
 
     /** /ping or "📶 Ping MetaTrader": ask each MetaTrader terminal to answer right now. */
@@ -136,35 +208,36 @@ class BotScreens
     private function brokerLine(BrokerAccount $b): string
     {
         $label = $b->label ?: ucfirst($b->connector);
+        $kind = self::KIND[$this->kindOf($b)];
         if ($b->connector === 'paper') {
-            return "{$label} (practice) ✅";
+            return "{$kind} · {$label} ✅";
         }
         try {
             $p = app(BrokerController::class)->present($b);
         } catch (Throwable) {
-            return "{$label} ❔";
+            return "{$kind} · {$label} ❔";
         }
-        $money = ($p['money']['kind'] ?? null) === 'real' ? ' · real money' : (($p['money']['kind'] ?? null) === 'demo' ? ' · demo' : '');
         if ($p['connected']) {
-            return "{$label}{$money} ✅ online";
+            return "{$kind} · {$label} ✅ online";
         }
-        $state = $p['status']['state'] ?? null;
 
-        return "{$label}{$money} ".($state === 'connecting' ? '⏳ waiting to connect' : '🔌 offline');
+        return "{$kind} · {$label} ".((($p['status']['state'] ?? null) === 'connecting') ? '⏳ waiting to connect' : '🔌 offline');
     }
 
+    /** One line, the app's words. Founding and lifetime members are never asked to pay. */
     public function planLine(User $u): string
     {
         $p = $this->accounts->plan($u);
-        if ($p['founding']) {
-            return "🏅 Founding member #{$p['founding']}, free for life";
+        if ($p['founding_member']) {
+            return '🏅 Founding Member'.($p['founding'] ? " #{$p['founding']}" : '').' · nothing to pay';
         }
         if ($p['lifetime']) {
-            return '🏅 Free for life';
+            return '🏅 Lifetime member · free for life';
         }
         $left = $p['days_left'];
+        $name = $p['tier'] === 'premium' ? $p['name'] : ($p['status'] === 'trialing' ? 'Free trial' : 'Free plan');
 
-        return $p['name'].($left !== null ? ($left > 0 ? " · {$left} day".($left === 1 ? '' : 's').' left' : ' · ended') : '');
+        return $name.($left !== null ? ($left > 0 ? " · {$left} day".($left === 1 ? '' : 's').' left' : ' · ended') : '');
     }
 
     public function trades(User $u): array
@@ -177,13 +250,15 @@ class BotScreens
         }
         $titles = DB::table('channels')->whereIn('id', $open->pluck('channel_id'))->pluck('title', 'id');
         $acct = DB::table('broker_accounts')->where('user_id', $u->id)->get(['id', 'label', 'connector'])->keyBy('id');
+        $kinds = $this->kinds($u);
         $lines = ["📈 Open trades ({$count})", ''];
         foreach ($open as $i => $p) {
             $a = $acct[$p->broker_account_id] ?? null;
             $lines[] = ($i + 1).'. '.strtoupper((string) $p->side).' '.self::n($p->volume).' '.$p->symbol.' @ '.self::n($p->open_price)
                 .($p->sl ? ' · SL '.self::n($p->sl) : '').($p->tp ? ' · TP '.self::n($p->tp) : '')
                 .($p->profit !== null ? ' · '.self::money((float) $p->profit) : '');
-            $lines[] = '    '.($titles[$p->channel_id] ?? 'channel').' · '.(($a->connector ?? '') === 'paper' ? 'practice' : ($a->label ?? 'broker'));
+            $kind = $kinds[$p->broker_account_id] ?? 'unknown';
+            $lines[] = '    '.($titles[$p->channel_id] ?? 'channel').' · '.self::KIND[$kind].($kind !== 'practice' && $a?->label ? ' · '.$a->label : '');
         }
         if ($count > 10) {
             $lines[] = '…and '.($count - 10).' more in the app.';
@@ -211,22 +286,48 @@ class BotScreens
         return [implode("\n", $lines), [['📈 Open trades' => 'm:trades', '💰 Profit' => 'm:pnl']]];
     }
 
+    /** Trading results, kept apart by account kind: practice money never adds up with real money. */
     public function pnl(User $u): array
     {
-        $row = fn ($from) => DB::table('positions')->where('user_id', $u->id)->where('status', 'closed')->where('closed_at', '>=', $from)
+        $kinds = $this->kinds($u);
+        $groups = [];
+        foreach ($kinds as $id => $k) {
+            $groups[$k === 'unknown' ? 'demo_or_live' : $k][] = $id;
+        }
+        $row = fn (array $ids, $from) => DB::table('positions')->where('user_id', $u->id)->whereIn('broker_account_id', $ids)->where('status', 'closed')->where('closed_at', '>=', $from)
             ->selectRaw('count(*) as n, coalesce(sum(profit), 0) as pnl, count(*) filter (where profit > 0) as wins, count(*) filter (where profit < 0) as losses')->first();
-        $t = $row(now()->startOfDay());
-        $w = $row(now()->subDays(7));
-        $m = $row(now()->subDays(30));
         $rate = fn ($r) => ($r->wins + $r->losses) ? ' · '.round(100 * $r->wins / ($r->wins + $r->losses)).'% wins' : '';
-        $open = (float) DB::table('positions')->where('user_id', $u->id)->where('status', 'open')->sum('profit');
+        $lines = ['💰 Your trading results (closed trades)'];
+        $order = ['live' => self::KIND['live'], 'demo' => self::KIND['demo'], 'demo_or_live' => '❔ Broker account (demo or real not confirmed yet)', 'practice' => self::KIND['practice'].' (simulated, no real money)'];
+        $any = false;
+        foreach ($order as $k => $title) {
+            if (empty($groups[$k])) {
+                continue;
+            }
+            $t = $row($groups[$k], now()->startOfDay());
+            $w = $row($groups[$k], now()->subDays(7));
+            $m = $row($groups[$k], now()->subDays(30));
+            $open = (float) DB::table('positions')->where('user_id', $u->id)->whereIn('broker_account_id', $groups[$k])->where('status', 'open')->sum('profit');
+            $openN = DB::table('positions')->where('user_id', $u->id)->whereIn('broker_account_id', $groups[$k])->where('status', 'open')->count();
+            if (! $m->n && ! $openN && $k !== 'practice') {
+                continue;
+            }
+            $any = true;
+            array_push($lines, '', $title,
+                'Today: '.self::money((float) $t->pnl)." ({$t->n} trade".($t->n == 1 ? '' : 's').')',
+                'Last 7 days: '.self::money((float) $w->pnl)." ({$w->n})".$rate($w),
+                'Last 30 days: '.self::money((float) $m->pnl)." ({$m->n})".$rate($m));
+            if ($openN) {
+                $lines[] = "Open now: {$openN} trade".($openN === 1 ? '' : 's').' · '.self::money($open);
+            }
+        }
+        if (! $any) {
+            $lines[] = '';
+            $lines[] = 'No closed trades yet.';
+        }
+        array_push($lines, '', 'Amounts are in each account\'s currency. Practice results are simulated and are never added to real money.', '', self::RISK);
 
-        return [implode("\n", ['💰 Your results (closed trades)', '',
-            'Today: '.self::money((float) $t->pnl)." ({$t->n} trade".($t->n == 1 ? '' : 's').')',
-            'Last 7 days: '.self::money((float) $w->pnl)." ({$w->n})".$rate($w),
-            'Last 30 days: '.self::money((float) $m->pnl)." ({$m->n})".$rate($m),
-            '', 'Open trades right now: '.self::money($open),
-            '', 'Amounts are in your account currency. Practice trades are included.']),
+        return [implode("\n", $lines),
             [['📈 My trades' => 'm:trades', '📜 Recent closed' => 'm:closed'], ['📊 Charts in the app' => Bot::app('/app/insights')]]];
     }
 
@@ -292,29 +393,150 @@ class BotScreens
     public function plan(User $u): array
     {
         $p = $this->accounts->plan($u);
-        $lines = ['💳 Your plan', '', $this->planLine($u)];
-        if ($p['until'] && ! $p['lifetime']) {
-            $lines[] = ($p['days_left'] > 0 ? 'Ends on ' : 'Ended on ').$p['until']->format('j M Y');
+        $lines = ['💳 Your plan', ''];
+        if ($p['founding_member']) {
+            array_push($lines, '🏅 Founding Member'.($p['founding'] ? " #{$p['founding']}" : ''),
+                'Your founding membership is active: Pro features at no cost for as long as PipStream runs the service. Nothing to pay, no expiry date.');
+            $buttons = [['🏅 Founding Member Offer' => Bot::app('/founding-terms')], ['🌐 Open PipStream' => Bot::app()]];
+        } elseif ($p['lifetime']) {
+            array_push($lines, '🏅 Lifetime member', 'Free for life, with every Pro feature.');
+            $buttons = [['🌐 Open PipStream' => Bot::app()]];
+        } elseif ($p['tier'] === 'premium') {
+            $lines[] = "⭐ {$p['name']} member";
+            if ($p['until']) {
+                $lines[] = ($p['days_left'] > 0 ? 'Renews on ' : 'Ended on ').$p['until']->format('j M Y');
+            }
+            $buttons = [['💳 Plan and billing in the app' => Bot::app('/app/billing')]];
+        } else {
+            $lines[] = $p['status'] === 'trialing' ? 'Free trial' : 'Free plan';
+            $lines[] = $p['days_left'] !== null
+                ? ($p['days_left'] > 0 ? "{$p['days_left']} day".($p['days_left'] === 1 ? '' : 's').' left on your free trial.' : 'Your free trial has ended.')
+                : 'Practice trading with no time limit.';
+            $buttons = [['⭐ Upgrade to Pro in the app' => Bot::app('/app/billing')]];
         }
         $lines[] = '';
-        $lines[] = $p['limits']['live'] ? '✅ Real-money copying included' : 'Practice copying included. Pro adds copying into real-money accounts.';
-        $lines[] = "Broker accounts: {$p['usage']['brokers']} of {$p['limits']['brokers']} · Channels: {$p['usage']['channels']}";
-        $buttons = $p['lifetime'] ? [['🌐 Open the app' => Bot::app()]] : [[($p['tier'] === 'premium' ? '🔁 Renew in the app' : '⭐ Upgrade in the app') => Bot::app('/app/billing')]];
+        $lines[] = 'Live trading with real money: '.($p['limits']['live'] ? '✅ Included' : 'Pro only');
+        $lines[] = "Real broker accounts: {$p['usage']['brokers']} of {$p['limits']['brokers']} · Channels: {$p['usage']['channels']} (no limit)";
 
         return [implode("\n", $lines), $buttons];
     }
 
+    /** Bot settings. Short on purpose: the email is masked and the rest is one tap away. */
     public function settings(User $u, object $chat): array
     {
         return [implode("\n", ['⚙️ Bot settings', '',
             'Trade alerts: '.($chat->trade_alerts ? '✅ On' : '🔕 Off'),
             'Daily summary (evening): '.($chat->daily_summary ? '✅ On' : '🔕 Off'),
-            '', "Connected to {$u->email}"]), [
-                [($chat->trade_alerts ? '🔕 Turn off trade alerts' : '🔔 Turn on trade alerts') => 'st:trade:'.($chat->trade_alerts ? 0 : 1)],
-                [($chat->daily_summary ? '🔕 Turn off daily summary' : '🔔 Turn on daily summary') => 'st:daily:'.($chat->daily_summary ? 0 : 1)],
-                ['🔌 Disconnect this chat' => 'st:unlink'],
-                ['🌐 More settings in the app' => Bot::app('/app/settings')],
+            'Security alerts: ✅ Always on',
+            '', 'Connected to '.self::maskEmail((string) $u->email)]), [
+                [($chat->trade_alerts ? '🔕 Trade alerts off' : '🔔 Trade alerts on') => 'st:trade:'.($chat->trade_alerts ? 0 : 1),
+                    ($chat->daily_summary ? '🔕 Daily summary off' : '🔔 Daily summary on') => 'st:daily:'.($chat->daily_summary ? 0 : 1)],
+                ['🔐 Security' => 'm:security', '✍️ Feedback' => 'm:feedback'],
+                ['🔌 Disconnect this chat' => 'st:unlink', '🌐 More in the app' => Bot::app('/app/settings')],
             ]];
+    }
+
+    public static function maskEmail(string $email): string
+    {
+        [$name, $domain] = array_pad(explode('@', $email, 2), 2, '');
+        $n = mb_strlen($name);
+        $shown = $n <= 2 ? mb_substr($name, 0, 1).'•' : mb_substr($name, 0, 1).str_repeat('•', min(5, $n - 2)).mb_substr($name, -1);
+
+        return $domain !== '' ? "{$shown}@{$domain}" : $shown;
+    }
+
+    /** The activity log (app: Activity): what happened to each recent signal. Own signals only (History::scope). */
+    public function activity(User $u): array
+    {
+        $signals = \App\Pipstream\History::filtered($u->id, [])->orderByDesc('s.created_at')->limit(8)
+            ->get(['s.id', 's.channel_id', 's.message_id', 's.edit_version', 's.status', 's.kind', 's.symbol', 's.side', 's.reason', 's.payload', 's.trace_id', 's.created_at']);
+        $rows = \App\Pipstream\History::rows($u->id, $signals);
+        if (! $rows) {
+            return ["🧾 Activity log\n\nNothing yet. Each post PipStream reads from your channels shows up here, with what happened to it: filled, skipped (and why), refused or no answer.",
+                [['📡 My channels' => 'm:channels'], ['🌐 Activity in the app' => Bot::app('/app/activity')]]];
+        }
+        $lines = ['🧾 Activity log · latest signals', ''];
+        $buttons = [];
+        $row = [];
+        foreach ($rows as $i => $r) {
+            $what = $r['kind'] === 'open' || ! $r['kind'] ? trim(strtoupper((string) $r['side']).' '.$r['symbol']) : ucfirst((string) $r['kind']).' '.$r['symbol'];
+            $lines[] = ($i + 1).'. '.(self::OUTCOME[$r['outcome']] ?? $r['outcome']).' · '.trim($what ?: 'post');
+            $lines[] = '    '.self::short((string) ($r['channel'] ?? 'channel'), 30).' · '.\Illuminate\Support\Carbon::parse($r['at'])->diffForHumans()
+                .($r['accounts'] ? ' · '.collect($r['accounts'])->map(fn ($a) => $a['kind'] === 'practice' ? 'Practice' : ($a['label'] ?: 'broker'))->unique()->implode(', ') : '');
+            if ($r['reason'] && in_array($r['outcome'], ['skipped', 'failed', 'partial'], true)) {
+                $lines[] = '    '.self::short((string) $r['reason'], 90);
+            }
+            $row['🔎 '.($i + 1)] = 'tr:'.$r['id'];
+            if (count($row) === 4) {
+                $buttons[] = $row;
+                $row = [];
+            }
+        }
+        if ($row) {
+            $buttons[] = $row;
+        }
+        $lines[] = '';
+        $lines[] = 'Tap a number to see that signal step by step.';
+        $buttons[] = ['🔄 Refresh' => 'm:activity', '🌐 Full log in the app' => Bot::app('/app/activity')];
+
+        return [implode("\n", $lines), $buttons];
+    }
+
+    /** One signal, stage by stage (app: Activity → a signal). Null when it isn't this customer's. */
+    public function trace(User $u, string $signalId): ?array
+    {
+        if (! preg_match('/^[A-Za-z0-9_-]{1,40}$/', $signalId) || ! \App\Pipstream\History::visible($u->id, $signalId)) {
+            return null;
+        }
+        $story = app(\App\Http\Controllers\DetailController::class)->story($u->id, $signalId) ?? [];
+        $stages = \App\Pipstream\History::stages($u->id, $signalId, $story);
+        $icon = ['done' => '✅', 'stopped' => '⛔', 'failed' => '❌', 'unknown' => '⚠️', 'waiting' => '⏳', 'none' => '➖'];
+        $lines = ['🔎 Signal trace', ''];
+        foreach ($stages as $st) {
+            $lines[] = ($icon[$st['status']] ?? '•').' '.$st['label'].(isset($st['ms']) && $st['ms'] !== null ? ' ('.self::ms((int) $st['ms']).')' : '');
+            if (! empty($st['detail'])) {
+                $lines[] = '    '.self::short((string) $st['detail'], 160);
+            }
+        }
+        $lines[] = '';
+        $lines[] = 'Recorded by PipStream as it happened. Anything not recorded is shown as not recorded, never guessed.';
+
+        return [implode("\n", $lines), [
+            ['🚩 Report a problem with this' => 'fb:problem:'.$signalId],
+            ['⬅️ Activity' => 'm:activity', '🌐 Open in the app' => Bot::app('/app/activity/'.$signalId)],
+        ]];
+    }
+
+    /** Recent sign-ins and a way out (app: Settings → Security). */
+    public function security(User $u): array
+    {
+        $active = DB::table('login_sessions')->where('user_id', $u->id)->whereNull('ended_at')->count();
+        $outcome = ['success' => '✅ Signed in', 'failed' => '❌ Wrong password', 'challenged' => '🔢 Code asked', 'code_failed' => '❌ Wrong code', 'blocked' => '⛔ Blocked'];
+        $lines = ['🔐 Security', '', "Signed in right now on {$active} device".($active === 1 ? '' : 's').'.',
+            'Two-step sign-in: '.($u->two_factor_email_at ? '✅ On' : 'Off (turn it on in the app)'), '', 'Recent sign-ins:'];
+        $hist = \App\Pipstream\Security\LoginSessions::history($u, 5);
+        foreach ($hist as $h) {
+            $lines[] = ($outcome[$h['outcome']] ?? $h['outcome']).' · '.\Illuminate\Support\Carbon::parse($h['at'])->diffForHumans()
+                .' · '.trim(implode(' ', array_filter([$h['browser'], $h['os'] ? 'on '.$h['os'] : null])) ?: 'unknown device')
+                .($h['place'] ? ' · near '.$h['place'] : '');
+        }
+        if (! $hist) {
+            $lines[] = 'None recorded yet.';
+        }
+        $lines[] = '';
+        $lines[] = "Don't recognise one? Tap Sign out everywhere, then choose a new password.";
+
+        return [implode("\n", $lines), [
+            ['🔒 Sign out everywhere' => 'sec:lock'],
+            ['🌐 Security in the app' => Bot::app('/app/security')],
+        ]];
+    }
+
+    /** Send feedback (app: Send feedback). A person reads every message. */
+    public function feedback(): array
+    {
+        return ["✍️ Send feedback\n\nWhat would you like to tell us? Pick one, then type your message. A person reads every message.\n\nFeedback is never a condition of your plan or founding membership.",
+            [['🐞 Something is wrong' => 'fb:problem', '💡 An idea' => 'fb:idea', '🙌 Praise' => 'fb:praise']]];
     }
 
     public function help(): array
@@ -322,16 +544,20 @@ class BotScreens
         return [implode("\n", ['💬 Need help?', '',
             'Just type your question here. Our team reads every message and replies in this chat.', '',
             'You can also:',
+            '• 📊 Status: check PipStream is working (system health)',
+            '• 🧾 Activity: see what happened to each signal, step by step',
             '• Forward me a post from a signal channel to see how PipStream reads it',
-            '• Use the buttons below the chat to check trades, pause copying or manage channels',
-            '• Type /ping to check your MetaTrader is answering right now', '',
-            'Adding a broker, real-money accounts and charts are in the app.']),
-            [['🧪 Test a signal post' => 'm:test'], ['🌐 Open PipStream' => Bot::app()]]];
+            '• Type /ping to check your MetaTrader is answering right now',
+            '• /feedback to send an idea or report a problem, /security for your sign-ins', '',
+            'Adding a broker, real-money accounts and charts are in the app.', '',
+            self::RISK]),
+            [['🧪 Test a signal post' => 'm:test', '✍️ Feedback' => 'm:feedback'], ['🏖 Sandbox in the app' => Bot::app('/app/sandbox')], ['📖 Setup guide' => Bot::app('/guide'), '⚠️ Risk disclosure' => Bot::app('/risk')], ['🌐 Open PipStream' => Bot::app()]]];
     }
 
     public function test(): array
     {
-        return ["🧪 Test a signal\n\nIn Telegram, open a signal channel, press and hold a post, tap Forward and pick this chat (PipStream bot).\n\nI'll show you how PipStream reads it: buy or sell, the price, stop loss and take profit.", []];
+        return ["🧪 Test a signal\n\nIn Telegram, open a signal channel, press and hold a post, tap Forward and pick this chat (PipStream bot).\n\nI'll show you how PipStream reads it: buy or sell, the price, stop loss and take profit. Nothing is traded.\n\nTo practise end to end with a channel of your own and a Practice or demo account, open the Sandbox in the app.",
+            [['🏖 Open the Sandbox' => Bot::app('/app/sandbox')]]];
     }
 
     // ---------------------------------------------------------------- helpers

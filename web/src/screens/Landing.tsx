@@ -236,7 +236,15 @@ function LiveDemo() {
   )
 }
 
+/** "Card or M-Pesa" only where M-Pesa is relevant (the visitor's country); card everywhere else. */
+function payLine(methods?: string[]): [string, string] {
+  const local = (methods ?? []).filter((m) => m !== 'card')
+  if (!local.length) return ['Card payments', 'in US dollars when you go Pro']
+  return [`Card or ${local.join(' or ')}`, 'when you go Pro']
+}
+
 function Strip() {
+  const q = useQuery({ queryKey: ['pricing', 'USD'], queryFn: () => api<PricingT>('pricing'), staleTime: 300_000 })
   return (
     <section className="border-y border-line bg-surface px-5">
       <div className="mx-auto grid max-w-6xl grid-cols-2 gap-6 py-8 md:grid-cols-4">
@@ -244,7 +252,7 @@ function Strip() {
           ['~150 ms', 'from post to order (median)'],
           ['Channels + groups', 'any you can see in Telegram'],
           ['MT5 · Deriv', 'plus a free practice account'],
-          ['M-Pesa', 'or card when you go Pro'],
+          payLine(q.data?.payment_methods),
         ].map(([n, l]) => (
           <div key={l}>
             <div className="text-xl font-bold md:text-2xl">{n}</div>

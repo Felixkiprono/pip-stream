@@ -27,7 +27,7 @@ class ImportConfig extends Command
             foreach ($cfg['plans'] ?? [] as $p) {
                 DB::table('plans')->upsert([['id' => $p['id'], 'name' => $p['name'], 'max_accounts' => $p['max_accounts'] ?? 1,
                     'allow_live' => $p['allow_live'] ?? false, 'price_cents' => $p['price_cents'] ?? 0,
-                    'currency' => $p['currency'] ?? 'KES']], ['id']);
+                    'currency' => $p['currency'] ?? 'USD']], ['id']);
             }
             foreach ($cfg['users'] ?? [] as $u) {
                 DB::table('users')->upsert([['id' => $u['id'], 'email' => $u['email'], 'name' => $u['name'] ?? $u['display_name'] ?? null,

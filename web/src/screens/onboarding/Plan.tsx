@@ -9,6 +9,9 @@ import { useSession } from '../../lib/session'
 import type { Billing } from '../../lib/types'
 import { PriceNote, PriceTag, usd } from '../../components/Pricing'
 
+/** "card", or "card or M-Pesa" where a local method is offered in the customer's country. */
+const payBy = (m?: string[]) => { const l = (m ?? ['card']).filter((x) => x !== 'card'); return l.length ? `card or ${l.join(' or ')}` : 'card' }
+
 export function PlanCards({ billing, pick, setPick }: { billing: Billing; pick: string; setPick: (p: string) => void }) {
   const perks: Record<string, string[]> = {
     trial: ['Copy every channel to practice money', 'Trade alerts in Telegram', '14 days free, no card'],
@@ -90,7 +93,7 @@ export default function Plan() {
               'Get early access and start practising free'
             ) : paid ? (
               <>
-                <Smartphone className="size-4" /> Pay {usd(paid)} by card or mobile money
+                <Smartphone className="size-4" /> Pay {usd(paid)} by {payBy(q.data?.payment_methods)}
               </>
             ) : free ? (
               'Continue: Pro is already yours'

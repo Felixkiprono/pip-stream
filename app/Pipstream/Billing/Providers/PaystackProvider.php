@@ -14,7 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Paystack (card and M-Pesa), the integration PipStream already had, moved behind BillingProvider.
+ * Paystack (card, plus local methods such as M-Pesa where Paystack offers them), the integration PipStream already had, moved behind BillingProvider.
  * One-off charges for one period; the webhook (HMAC-SHA512 of the raw body) is what grants access.
  * Paystack's events carry no event id, so event + data.id (or reference) is used as one.
  */

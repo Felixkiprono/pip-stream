@@ -18,7 +18,7 @@ class SettingsController extends Controller
     {
         $prefs = DB::table('notification_prefs')->where('user_id', $r->user()->id)->pluck('address', 'channel');
 
-        return ['name' => $r->user()->name, 'email' => $r->user()->email, 'price_currency' => $r->user()->price_currency,
+        return ['name' => $r->user()->name, 'email' => $r->user()->email, 'price_currency' => $r->user()->price_currency, 'country' => $r->user()->country,
             'alerts' => ['telegram' => (bool) ($prefs['telegram_bot'] ?? null), 'email' => $prefs->has('email')],
             'bot_username' => BotSettings::username(), 'bot_ready' => (bool) BotSettings::token(),
             'bot' => $this->botChat($prefs['telegram_bot'] ?? null)];
@@ -37,7 +37,8 @@ class SettingsController extends Controller
         $d = $r->validate(['name' => ['sometimes', 'string', 'max:80'], 'email_alerts' => ['sometimes', 'boolean'],
             'telegram_alerts' => ['sometimes', 'boolean'], 'bot_trade_alerts' => ['sometimes', 'boolean'],
             'bot_daily_summary' => ['sometimes', 'boolean'],
-            'price_currency' => ['sometimes', 'nullable', 'string', 'in:'.implode(',', array_keys(\App\Pipstream\Pricing::CURRENCIES))]]);
+            'price_currency' => ['sometimes', 'nullable', 'string', 'in:'.implode(',', array_keys(\App\Pipstream\Pricing::CURRENCIES))],
+            'country' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Za-z]{2}$/']]);
         $u = $r->user();
         if (isset($d['name'])) {
             $u->update(['name' => $d['name']]);
@@ -45,6 +46,10 @@ class SettingsController extends Controller
         if (array_key_exists('price_currency', $d)) {
             // null or USD: prices in US dollars only (the default; USD is always what's billed)
             $u->forceFill(['price_currency' => $d['price_currency'] && $d['price_currency'] !== 'USD' ? $d['price_currency'] : null])->save();
+        }
+        if (array_key_exists('country', $d)) {
+            // null: follow where they connect from (IP); a country: local touches for that country
+            $u->forceFill(['country' => $d['country'] ? strtoupper($d['country']) : null])->save();
         }
         if (array_key_exists('email_alerts', $d)) {
             $d['email_alerts']

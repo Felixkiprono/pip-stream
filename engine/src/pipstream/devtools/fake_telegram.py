@@ -15,7 +15,7 @@ from __future__ import annotations
 SAMPLE_CHANNELS = [  # (id, title, username[, kind]); kind defaults to channel
     (-1001000000001, "Gold Signals Room", "goldsignalsroom"),
     (-1001000000002, "FX Desk Daily", "fxdeskdaily"),
-    (-1001000000003, "Nairobi Pips", "nairobipips"),
+    (-1001000000003, "Global Pips", "globalpips"),
     (-1001000000004, "Synthetic Indices Hub", "synthhub"),
     (-1001000000005, "Swing Trades Weekly", None),
     (-1001000000006, "Crypto Majors", "cryptomajors"),

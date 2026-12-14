@@ -10,7 +10,7 @@ use Throwable;
 
 /**
  * Prices are in US dollars, and that is what's billed. On request a price is also shown as an
- * estimate in another currency ("≈ KES 2,450"), using live rates from config('pipstream.fx_url').
+ * estimate in another currency ("≈ EUR 18"), using live rates from config('pipstream.fx_url').
  * If the rates can't be had, everything shows in USD: an estimate is never required.
  */
 class Pricing
@@ -138,7 +138,7 @@ class Pricing
      */
     public static function present(Request $r, ?string $want): array
     {
-        $country = self::country($r);
+        $country = Locale::country($r); // the country chosen in Settings, else the IP's
         $rates = self::rates();
         $want = $want && $want !== self::BASE && isset(self::CURRENCIES[$want]) && isset($rates[$want]) ? $want : null;
         $suggested = self::currencyFor($country);
@@ -156,6 +156,7 @@ class Pricing
             'plans' => $plans,
             'display_currency' => $want ?? self::BASE,
             'country' => $country,
+            'payment_methods' => Locale::paymentMethods($country),
             'suggested_currency' => $suggested && isset($rates[$suggested]) ? $suggested : null,
             'currencies' => $rates ? collect(self::CURRENCIES)->filter(fn ($_, $c) => isset($rates[$c]))->map(fn ($n, $c) => ['code' => $c, 'name' => $n])->values()->all() : [['code' => 'USD', 'name' => 'US dollar']],
             'rates_as_of' => $rates ? self::asOf() : null,

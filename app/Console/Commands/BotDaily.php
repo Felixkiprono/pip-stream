@@ -59,7 +59,7 @@ class BotDaily extends Command
                 ? new TradeAlert('plan_ended', ($trial ? 'Your free trial' : "Your {$name} plan").' has ended',
                     'New signals are not copied until you renew. Your channels and settings are kept.')
                 : new TradeAlert('plan_ending', ($trial ? 'Your free trial' : "Your {$name} plan").' ends '.($stage === '1' ? 'tomorrow' : 'in 3 days'),
-                    'Renew in a minute (card or M-Pesa) so copying keeps going without a break.')));
+                    'Renew in a minute ('.\App\Pipstream\Locale::payPhrase(\App\Pipstream\Locale::countryOf($u)).') so copying keeps going without a break.')));
             $n++;
         }
 

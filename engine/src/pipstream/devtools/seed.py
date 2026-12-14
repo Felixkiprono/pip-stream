@@ -42,7 +42,7 @@ async def seed(pool: asyncpg.Pool, path: str, executor_public_key: str | None) -
                              "max_accounts=excluded.max_accounts, allow_live=excluded.allow_live, "
                              "price_cents=excluded.price_cents, currency=excluded.currency",
                              p["id"], p["name"], p.get("max_accounts", 1), p.get("allow_live", False),
-                             p.get("price_cents", 0), p.get("currency", "KES"))
+                             p.get("price_cents", 0), p.get("currency", "USD"))
             n("plans")
         for c in cfg.get("connectors", []):
             await db.execute("insert into connectors (name, kind, enabled, config) values ($1,$2,$3,$4) "

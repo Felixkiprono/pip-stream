@@ -151,7 +151,7 @@ function Telegram({ t }: { t: number }) {
     return (
       <>
         <H sub="Use the number of the Telegram account that is in your signal channels.">Connect your Telegram</H>
-        <Input label="Phone number" value={typed('+254 712 345 678', t, 300, 12)} caret={t < 2000} />
+        <Input label="Phone number" value={typed('+44 7700 900 123', t, 300, 12)} caret={t < 2000} />
         <Btn className="mt-2 bg-tg" pressed={tap(t, 2300)}>Send me a code</Btn>
         <p className="mt-3 text-center text-[10px] text-ink-3">or scan a QR code instead</p>
       </>

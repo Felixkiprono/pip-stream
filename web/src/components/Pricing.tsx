@@ -9,7 +9,7 @@ export function usd(n: number) {
   return `$${n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`
 }
 
-/** "≈ KES 2,450": an estimate only, never what's billed. */
+/** "≈ EUR 18": an estimate only, never what's billed. */
 export function approx(local: Plan['local']) {
   if (!local) return null
   return `≈ ${local.currency} ${local.amount.toLocaleString('en-US', { maximumFractionDigits: local.amount < 100 ? 1 : 0 })}`
@@ -64,7 +64,7 @@ export function PriceNote({ pricing, className }: { pricing: Pricing; className?
         <>
           {' '}{pricing.display_currency} amounts are estimates at today's exchange rate
           {pricing.rates_source && <> (<a className="underline" href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">rates by {pricing.rates_source}</a>)</>}
-          ; your bank or mobile money provider sets the final amount.
+          ; your bank or payment provider sets the final amount.
         </>
       )}
     </p>

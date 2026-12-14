@@ -46,7 +46,14 @@ class AuthController extends Controller
             $accounts->ensureFounding($r->user());
         }
 
-        return ['user' => self::present($r->user(), $accounts)];
+        $user = self::present($r->user(), $accounts);
+        if ($user) {
+            // for local touches (phone prefix, payment methods): Settings, else the IP; null means global
+            $user['country'] = \App\Pipstream\Locale::country($r);
+            $user['country_chosen'] = \App\Pipstream\Locale::valid($r->user()->country);
+        }
+
+        return ['user' => $user];
     }
 
     /** Public: how many founding (free-for-life) spots are left, for the landing page. */

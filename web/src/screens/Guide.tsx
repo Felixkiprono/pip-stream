@@ -143,7 +143,7 @@ export function GuideContent({ cta, inApp }: { cta: { to: string; label: string 
 
       <Part id="telegram" n={2} title="Connect your Telegram" time="2 minutes" intro="PipStream reads the signals through your own Telegram. It only reads the chats you pick. It never posts and never reads your private chats.">
         <S n={1} title="Type your phone number">
-          <p>Use the number of the Telegram account that is in your signal channels, with your country code (for example <b>+254</b>). Tap <b>Send me a code</b>.</p>
+          <p>Use the number of the Telegram account that is in your signal channels, with your country code (for example <b>+44</b> for the UK). Tap <b>Send me a code</b>.</p>
         </S>
         <S n={2} title="Type the code from the Telegram app" see="“Telegram connected”.">
           <p>The code arrives <b>inside the Telegram app</b>, as a message from “Telegram”, not by SMS. Type it into PipStream.</p>

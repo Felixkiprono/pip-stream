@@ -10,9 +10,10 @@ import { Button, Card, ErrorNote, Field, Toggle } from '../../components/ui'
 import { api, ApiError, post, put, settle } from '../../lib/api'
 import { isAdmin, signOut, useSession } from '../../lib/session'
 import type { TgStatus } from '../../lib/types'
+import { COUNTRIES, countryByCode } from '../../lib/countries'
 
 type S = {
-  name: string; email: string; alerts: { telegram: boolean; email: boolean }; bot_username: string | null; bot_ready: boolean
+  name: string; email: string; country: string | null; alerts: { telegram: boolean; email: boolean }; bot_username: string | null; bot_ready: boolean
   bot: { name: string | null; username: string | null; trade_alerts: boolean; daily_summary: boolean; blocked: boolean } | null
 }
 
@@ -121,6 +122,32 @@ export default function Settings() {
           <span className="block truncate text-sm text-ink-3">{user?.email}</span>
         </span>
       </Card>
+
+      <Section title="Region">
+        <Card className="py-0">
+          <ul>
+            <Row
+              icon={<Globe className="size-5" />}
+              title="Country"
+              sub={s.data?.country
+                ? 'Used for your phone prefix, payment options and local price estimates'
+                : user?.country ? `Not set: we use where you connect from (${countryByCode(user.country)?.name ?? user.country})` : 'Not set: prices in US dollars, card payments'}
+              right={
+                <select
+                  aria-label="Country"
+                  className="h-9 max-w-[11rem] rounded-xl border border-line bg-surface px-2 text-sm text-ink"
+                  value={s.data?.country ?? ''}
+                  disabled={!s.data}
+                  onChange={async (e) => { await set({ country: e.target.value || null }); refresh(); qc.invalidateQueries({ queryKey: ['billing'] }) }}
+                >
+                  <option value="">Automatic</option>
+                  {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.name}</option>)}
+                </select>
+              }
+            />
+          </ul>
+        </Card>
+      </Section>
 
       <Section title="Sign-in and security">
         <div className="space-y-2">

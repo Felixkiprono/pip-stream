@@ -36,7 +36,7 @@ class TelegramController extends Controller
     public function phone(Request $r)
     {
         $data = $r->validate(['phone' => ['required', 'string', 'regex:/^\+[1-9]\d{7,14}$/']],
-            ['phone.regex' => 'Use your full number with country code, like +254712345678.']);
+            ['phone.regex' => 'Use your full number with country code, starting with + (for example +44 for the UK or +1 for the US).']);
 
         return $this->link->request($this->account($r), 'send_code', ['phone' => $data['phone']]);
     }

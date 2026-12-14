@@ -40,12 +40,12 @@ return [
     'bot_token' => env('PS_TELEGRAM_BOT_TOKEN'),
     'bot_username' => env('PS_TELEGRAM_BOT_USERNAME', 'pip_stream_bot'),
     'bot_webhook_secret' => env('PS_TELEGRAM_BOT_WEBHOOK_SECRET'),
-    // When the evening summary goes out (server time, UTC): 17:00 UTC is 8 PM in Nairobi
+    // When the evening summary goes out (server time, UTC)
     'bot_daily_at' => env('PS_BOT_DAILY_AT', '17:00'),
 
     // Payments
     'paystack_secret' => env('PAYSTACK_SECRET_KEY'),
-    'paystack_currency' => env('PAYSTACK_CURRENCY', 'KES'),
+    'paystack_currency' => env('PAYSTACK_CURRENCY', 'USD'),
 
     // Prices are in US dollars and that is what's billed. A customer may choose to see an estimate in
     // their own currency, converted with live rates from fx_url (USD base, no key; cached fx_cache_minutes,

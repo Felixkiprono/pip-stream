@@ -2,7 +2,7 @@
 `tg.login.request`, see login_flow.py). Stores the session sealed to intake's key; never prints it.
 
   docker compose run --rm intake python -m pipstream.services.ingestor.login \
-      --account-id tga_spare --user-id usr_owner --phone +2547... --list-channels
+      --account-id tga_spare --user-id usr_owner --phone +4477... --list-channels
 """
 from __future__ import annotations
 

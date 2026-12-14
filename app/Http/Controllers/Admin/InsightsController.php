@@ -149,7 +149,7 @@ class InsightsController extends Controller
         $from = now()->startOfDay()->subDays($days - 1);
         $currency = strtoupper((string) (DB::table('invoices')->where('status', 'paid')->selectRaw('upper(currency) as c, count(*) as n')
             ->groupByRaw('1')->orderByDesc('n')->value('c')
-            ?? DB::table('plans')->where('price_cents', '>', 0)->orderBy('price_cents')->value('currency') ?? 'KES'));
+            ?? DB::table('plans')->where('price_cents', '>', 0)->orderBy('price_cents')->value('currency') ?? 'USD'));
 
         $series = collect(DB::select(<<<'SQL'
             with b as (select generate_series(date_trunc('day', :f::timestamptz), date_trunc('day', now()), interval '1 day') as t),

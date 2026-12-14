@@ -12,7 +12,7 @@ export type PlanInfo = {
   limits: { brokers: number; live: boolean }
   usage: { brokers: number; channels: number }
 }
-export type User = { id: string; name: string | null; email: string; role: 'superadmin' | 'admin' | 'customer'; founding?: number | null; onboarding: Onboarding; plan?: PlanInfo; beta?: boolean; legal_outstanding?: string[]; two_factor?: boolean; has_password?: boolean }
+export type User = { id: string; name: string | null; email: string; role: 'superadmin' | 'admin' | 'customer'; founding?: number | null; onboarding: Onboarding; plan?: PlanInfo; beta?: boolean; legal_outstanding?: string[]; two_factor?: boolean; has_password?: boolean; country?: string | null }
 export type Stats = {
   days: number
   series: { day: string; signals: number; ignored: number; opened: number; pnl: number }[]
@@ -64,6 +64,7 @@ export type Pricing = {
   plans: Plan[]
   display_currency: string
   country: string | null
+  payment_methods?: string[]
   suggested_currency: string | null
   currencies: { code: string; name: string }[]
   rates_as_of: string | null

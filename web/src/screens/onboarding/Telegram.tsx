@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { OtpInput } from '../../components/OtpInput'
 import { COUNTRIES, PhoneInput, toE164, type Country } from '../../components/PhoneInput'
+import { defaultCountry } from '../../lib/countries'
 import { Button, ErrorNote, Field, Step } from '../../components/ui'
 import { ApiError, api, post, settle } from '../../lib/api'
 import { useSession } from '../../lib/session'
@@ -80,12 +81,19 @@ async function tg(path: string, body: unknown): Promise<TgStatus> {
 export function TgPhone() {
   const nav = useNavigate()
   const saved = recall()
-  const [country, setCountry] = useState<Country>(() => COUNTRIES.find((c) => saved.startsWith(`+${c.dial}`)) ?? COUNTRIES[0])
+  const { user } = useSession()
+  // the number they typed before, else their country (Settings, else IP), else the US
+  const [country, setCountry] = useState<Country>(() => {
+    const home = defaultCountry(user?.country)
+    const fits = saved ? COUNTRIES.filter((c) => saved.startsWith(`+${c.dial}`)).sort((x, y) => y.dial.length - x.dial.length) : []
+    const best = fits.filter((c) => c.dial === fits[0]?.dial)
+    return best.find((c) => c.code === home.code) ?? best[0] ?? home
+  })
   const [local, setLocal] = useState(() => (saved ? saved.replace(`+${country.dial}`, '') : ''))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const digits = local.replace(/\D/g, '').replace(/^0+/, '')
-  const ready = digits.length >= Math.min(country.len, 7)
+  const ready = digits.length >= 6
 
   async function send() {
     if (!ready || busy) return

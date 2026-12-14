@@ -17,3 +17,5 @@ Schedule::command('pipstream:watchdog')->everyMinute()->withoutOverlapping(5);
 Schedule::command('pipstream:bot-daily')->dailyAt((string) config('pipstream.bot_daily_at'))->withoutOverlapping(30);
 // Retention: sign-in history, expired codes and sessions, old audit rows (see PruneSecurity)
 Schedule::command('pipstream:prune-security')->dailyAt('02:30')->withoutOverlapping(30);
+// Billing (does nothing while BILLING_ENABLED=false): retry held or failed webhooks, expire lapsed paid plans
+Schedule::command('pipstream:billing-retry')->everyFifteenMinutes()->withoutOverlapping(10);

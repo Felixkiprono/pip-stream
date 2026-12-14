@@ -17,5 +17,5 @@ class Plan extends Model
 
     public $timestamps = false;
 
-    protected $casts = ['allow_live' => 'boolean'];
+    protected $casts = ['allow_live' => 'boolean', 'hosted_mt' => 'boolean', 'public' => 'boolean', 'provider_prices' => 'array'];
 }

@@ -6,21 +6,24 @@ use App\Http\Controllers\Admin\AuditController;
 use App\Http\Controllers\Admin\BotController;
 use App\Http\Controllers\Admin\InsightsController;
 use App\Http\Controllers\Admin\MailController;
+use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BrokerController;
 use App\Http\Controllers\ChannelController;
+use App\Http\Controllers\ConsentController;
 use App\Http\Controllers\DetailController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\GoogleSignInController;
 use App\Http\Controllers\HistoryController;
-use App\Http\Controllers\HostingController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\HostingController;
 use App\Http\Controllers\SandboxController;
 use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TelegramController;
 use App\Http\Controllers\VisitController;
+use App\Pipstream\Security\Google\GoogleClient;
 use Illuminate\Support\Facades\Route;
 
 // ---------------------------------------------------------------- auth
@@ -30,6 +33,8 @@ Route::post('visit', [VisitController::class, 'store'])->middleware('throttle:vi
 // prices (USD, with an optional estimate in another currency) and "Get early access" (signed in or not)
 Route::get('pricing', [AccessRequestController::class, 'pricing']);
 Route::post('early-access', [AccessRequestController::class, 'store'])->middleware('throttle:early-access');
+// cookie banner choices (a record only; the choice itself lives in the browser)
+Route::post('consent', [ConsentController::class, 'store'])->middleware('throttle:30,1');
 Route::middleware('throttle:auth')->group(function () {
     Route::post('auth/register', [AuthController::class, 'register']);
     Route::post('auth/login', [AuthController::class, 'login']);
@@ -41,7 +46,7 @@ Route::middleware('throttle:auth')->group(function () {
     Route::get('auth/google/pending', [GoogleSignInController::class, 'pending']);
     Route::post('auth/google/complete', [GoogleSignInController::class, 'complete']);
 });
-Route::get('auth/google/enabled', fn (\App\Pipstream\Security\Google\GoogleClient $g) => ['enabled' => $g->configured()]);
+Route::get('auth/google/enabled', fn (GoogleClient $g) => ['enabled' => $g->configured()]);
 Route::post('auth/logout', [AuthController::class, 'logout'])->middleware('auth');
 
 Route::middleware(['auth', 'active'])->group(function () {
@@ -178,6 +183,10 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::put('hosting/{id}', [HostingController::class, 'update']);
             Route::get('early-access', [AccessRequestController::class, 'index']);
             Route::put('early-access/{id}', [AccessRequestController::class, 'update']);
+            // plans and prices (USD); nobody is charged while BILLING_ENABLED=false
+            Route::get('plans', [PlanController::class, 'index']);
+            Route::post('plans', [PlanController::class, 'store'])->middleware('throttle:writes');
+            Route::put('plans/{id}', [PlanController::class, 'update'])->middleware('throttle:writes');
             Route::get('insights', [InsightsController::class, 'insights']);
             Route::get('revenue', [InsightsController::class, 'revenue']);
             Route::get('brokers', [InsightsController::class, 'brokers']);

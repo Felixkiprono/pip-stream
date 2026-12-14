@@ -62,7 +62,7 @@ class AuditLog extends Model
             }, $role];
         }
 
-        return [in_array($actor, ['paystack', 'telegram', 'engine'], true) ? 'service' : 'system', null];
+        return [in_array($actor, ['paystack', 'paddle', 'polar', 'telegram', 'engine'], true) ? 'service' : 'system', null];
     }
 
     public static function redact(array $detail): array

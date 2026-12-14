@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Activity, Globe, BarChart3, Landmark, ArrowLeftRight, CheckCircle2, CircleAlert, CircleX, FlaskConical, Inbox, OctagonX, Play, Radio, ScrollText, Search, Send, Server, Users, Menu, X, ChevronRight, ArrowLeft, Crown, Mail, Award, MessageCircle, Bot, Wallet } from 'lucide-react'
+import { Activity, Globe, BarChart3, Landmark, ArrowLeftRight, CheckCircle2, CircleAlert, CircleX, FlaskConical, Inbox, OctagonX, Play, Radio, ScrollText, Search, Send, Server, Users, Menu, X, ChevronRight, ArrowLeft, Crown, Mail, Award, MessageCircle, Bot, Wallet, Tag } from 'lucide-react'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Badge, Button, Card, ErrorNote, Logo, Spinner, Toggle } from '../../components/ui'
@@ -22,6 +22,7 @@ const NAV = [
   { to: '/admin/feedback', label: 'Feedback', icon: MessageCircle },
   { to: '/admin/audit', label: 'Audit log', icon: ScrollText, superadmin: true },
   { to: '/admin/hosting', label: 'Hosting requests', icon: Server, superadmin: true },
+  { to: '/admin/plans', label: 'Plans & pricing', icon: Tag, superadmin: true },
   { to: '/admin/early-access', label: 'Early access', icon: Wallet, superadmin: true },
   { to: '/admin/system', label: 'System', icon: Server },
   { to: '/admin/insights', label: 'Insights', icon: BarChart3, superadmin: true },
@@ -551,8 +552,12 @@ export function AdminReview() {
 type AdminUserRow = {
   id: string; name: string | null; email: string; role: string; status: string; paused: boolean; plan: string | null
   founding?: number | null; billing: string | null; channels: number; open_trades: number; telegram: boolean; joined: string
-  brokers?: number; last_seen?: string | null
+  brokers?: number; last_seen?: string | null; access?: string; until?: string | null; review?: string | null
 }
+
+/** Plan access in words (App\Pipstream\Billing\Entitlements states). */
+const ACCESS: Record<string, string> = { trial: 'Trial', active: 'Paid', canceling: 'Cancelled, paid through', grace: 'Payment failed (grace)', expired: 'Ended', lifetime: 'Lifetime', none: 'No plan' }
+const until = (d?: string | null) => (d ? new Date(d).toLocaleDateString() : null)
 
 function UserBadges({ u }: { u: { role: string; status: string; paused: boolean; plan?: string | null; founding?: number | null } }) {
   return (
@@ -574,7 +579,8 @@ export function AdminUsers() {
   const [params, setParams] = useSearchParams()
   const [text, setText] = useState(params.get('q') ?? '')
   const filter = params.get('status') ?? ''
-  const qs = new URLSearchParams({ ...(params.get('q') ? { q: params.get('q')! } : {}), ...(filter ? { status: filter } : {}) }).toString()
+  const billing = params.get('billing') ?? ''
+  const qs = new URLSearchParams({ ...(params.get('q') ? { q: params.get('q')! } : {}), ...(filter ? { status: filter } : {}), ...(billing ? { billing } : {}) }).toString()
   const q = useQuery({ queryKey: ['admin', 'users', qs], queryFn: () => api<{ users: AdminUserRow[] }>(`admin/users${qs ? `?${qs}` : ''}`) })
   useEffect(() => {
     const t = setTimeout(() => {
@@ -584,9 +590,9 @@ export function AdminUsers() {
     }, 300)
     return () => clearTimeout(t)
   }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
-  const setFilter = (v: string) => {
+  const setFilter = (v: string, key = 'status') => {
     const next = new URLSearchParams(params)
-    v ? next.set('status', v) : next.delete('status')
+    v ? next.set(key, v) : next.delete(key)
     setParams(next, { replace: true })
   }
   const users = q.data?.users
@@ -601,6 +607,11 @@ export function AdminUsers() {
         <div className="grid grid-cols-3 rounded-xl bg-surface-2 p-1 text-sm font-semibold sm:w-72">
           {[['', 'All'], ['active', 'Active'], ['suspended', 'Suspended']].map(([v, l]) => (
             <button key={v} onClick={() => setFilter(v)} className={clsx('rounded-lg px-2 py-1.5', filter === v ? 'bg-surface text-ink shadow-sm' : 'text-ink-3')}>{l}</button>
+          ))}
+        </div>
+        <div className="grid grid-cols-4 rounded-xl bg-surface-2 p-1 text-sm font-semibold sm:w-80">
+          {[['', 'Any plan'], ['trialing', 'Trial'], ['active', 'Paid'], ['expired', 'Ended']].map(([v, l]) => (
+            <button key={v} onClick={() => setFilter(v, 'billing')} className={clsx('rounded-lg px-2 py-1.5', billing === v ? 'bg-surface text-ink shadow-sm' : 'text-ink-3')}>{l}</button>
           ))}
         </div>
       </div>
@@ -619,7 +630,7 @@ export function AdminUsers() {
                     <span className="flex flex-wrap items-center gap-1.5 font-semibold">{u.name || '—'} <UserBadges u={u} /></span>
                     <span className="block truncate text-sm text-ink-2">{u.email}</span>
                     <span className="mt-1 block text-xs text-ink-3">
-                      {u.plan ?? 'no plan'}{u.billing ? ` · ${u.billing}` : ''} · {u.telegram ? 'Telegram linked' : 'no Telegram'} · {u.channels} ch · {u.brokers ?? 0} broker · {u.open_trades} open{u.last_seen ? ` · seen ${ago(u.last_seen)}` : ''}
+                      {u.plan ?? 'no plan'}{u.access ? ` · ${ACCESS[u.access] ?? u.access}` : ''}{until(u.until) ? ` until ${until(u.until)}` : ''} · {u.telegram ? 'Telegram linked' : 'no Telegram'} · {u.channels} ch · {u.brokers ?? 0} broker · {u.open_trades} open{u.last_seen ? ` · seen ${ago(u.last_seen)}` : ''}
                     </span>
                   </span>
                   <ChevronRight className="size-5 shrink-0 text-ink-3" />
@@ -640,7 +651,7 @@ export function AdminUsers() {
                       <Link to={`/admin/users/${u.id}`} className="flex flex-wrap items-center gap-1.5 font-semibold" onClick={(e) => e.stopPropagation()}>{u.name || '—'} <UserBadges u={u} /></Link>
                       <span className="block text-ink-2">{u.email}</span>
                     </td>
-                    <td className="px-4 py-3">{u.plan ?? '—'} <span className="block text-ink-3">{u.billing}</span></td>
+                    <td className="px-4 py-3">{u.plan ?? '—'} <span className="block text-ink-3">{u.access ? ACCESS[u.access] ?? u.access : u.billing}{until(u.until) ? ` · until ${until(u.until)}` : ''}</span>{u.review && <Badge tone="warn">review: {u.review}</Badge>}</td>
                     <td className="px-4 py-3">{u.telegram ? <Badge tone="up">linked</Badge> : <Badge>no</Badge>}</td>
                     <td className="px-4 py-3 tabular">{u.channels}</td>
                     <td className="px-4 py-3 tabular">{u.brokers ?? 0}</td>
@@ -660,7 +671,8 @@ export function AdminUsers() {
 
 type UserDetail = {
   user: { id: string; name: string | null; email: string; role: string; founding?: number | null; status: string; paused: boolean; joined: string; last_seen?: string | null }
-  billing: { plan: string; status: string; period_end: string | null; provider: string | null } | null
+  billing: { plan: string; status: string; period_end: string | null; provider: string | null; cancel_at_period_end?: boolean; grace_until?: string | null; review?: string | null } | null
+  access?: { state: string; entitled: boolean; limits: { brokers: number; channels: number | null; live: boolean; hosted_mt: boolean } }
   telegram: { id: string; status: string; linked: boolean; phone_hint: string | null; last_error: string | null; since: string }[]
   channels: { id: string; title: string; username: string | null; active: boolean; mode: string | null; enabled: boolean | null; sizing_mode: string | null }[]
   brokers: { id: string; connector: string; label: string | null; enabled: boolean; since: string }[]
@@ -737,13 +749,15 @@ export function AdminUser() {
           ) : (
             <Button busy={act.isPending} onClick={() => run('status', { status: 'active' })}>Reactivate account</Button>
           )}
-          <Button variant="soft" busy={act.isPending} onClick={() => run('trial', { days: 7 }, 'Add 7 days to this customer\'s current period?')}>+7 days trial</Button>
           {u.role !== 'superadmin' && <Button variant="soft" busy={act.isPending} onClick={() => run('role', { role: u.role === 'admin' ? 'customer' : 'admin' }, u.role === 'admin' ? 'Remove admin access?' : 'Give this person full admin access?')}>
             {u.role === 'admin' ? 'Remove admin' : 'Make admin'}
           </Button>}
         </div>
         <div className="mt-2"><ErrorNote>{err}</ErrorNote></div>
       </Card>
+
+      {d.billing?.plan !== 'lifetime' && <TrialAccess state={d.access?.state ?? 'none'} until={d.billing?.period_end ?? null}
+        onRun={(body, confirm) => run('trial', body, confirm)} busy={act.isPending} />}
 
       <MessageCustomer userId={u.id} />
 
@@ -756,6 +770,9 @@ export function AdminUser() {
               <Row k="Status">{d.billing.status}</Row>
               <Row k="Current period ends">{d.billing.period_end ? new Date(d.billing.period_end).toLocaleDateString() : '—'}</Row>
               <Row k="Paid via">{d.billing.provider ?? '—'}</Row>
+              {d.access && <Row k="Access now">{ACCESS[d.access.state] ?? d.access.state}{d.billing.grace_until ? ` until ${until(d.billing.grace_until)}` : ''}</Row>}
+              {d.access && <Row k="Limits">{d.access.limits.brokers} broker · {d.access.limits.channels ?? 'any'} channels · live {d.access.limits.live ? 'on' : 'off'} · hosted MT {d.access.limits.hosted_mt ? 'on' : 'off'}</Row>}
+              {d.billing.review && <Row k="Needs review">{d.billing.review}</Row>}
             </div>
           ) : <p className="text-sm text-ink-3">No plan yet.</p>}
         </Card>
@@ -1029,5 +1046,28 @@ export function AdminSystem() {
         </section>
       ))}
     </>
+  )
+}
+
+/** Grant, extend or revoke trial access. Every change is in the audit log with the reason. */
+function TrialAccess({ state, until: end, onRun, busy }: { state: string; until: string | null; busy: boolean; onRun: (body: object, confirm?: string) => void }) {
+  const [days, setDays] = useState('7')
+  const [reason, setReason] = useState('')
+  const n = Math.max(1, Math.min(90, Number(days) || 7))
+  const canGrant = !['trial', 'active', 'canceling', 'grace'].includes(state)
+  return (
+    <Card className="mb-4">
+      <span className="block font-semibold">Trial access</span>
+      <p className="mt-1 text-sm text-ink-2">Now: {ACCESS[state] ?? state}{end ? ` · period ends ${until(end)}` : ''}. Revoking stops new copies only: open trades, stop losses and take profits are left as they are.</p>
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[100px_1fr]">
+        <label className="text-sm font-semibold text-ink-2">Days<input className="mt-1 w-full rounded-xl border border-line bg-surface-2 px-3 py-2" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></label>
+        <label className="text-sm font-semibold text-ink-2">Reason (required to revoke)<input className="mt-1 w-full rounded-xl border border-line bg-surface-2 px-3 py-2" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></label>
+      </div>
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <Button variant="soft" busy={busy} disabled={!canGrant} onClick={() => onRun({ action: 'grant', days: n, reason: reason || null }, `Start a ${n}-day trial for this customer?`)}>Grant trial</Button>
+        <Button variant="soft" busy={busy} disabled={state === 'none'} onClick={() => onRun({ action: 'extend', days: n, reason: reason || null }, `Add ${n} days to this customer's current period?`)}>Extend by {n} days</Button>
+        <Button variant="danger" busy={busy} disabled={state !== 'trial' || reason.trim().length < 3} onClick={() => onRun({ action: 'revoke', reason }, 'End this trial now? Open trades are not closed.')}>Revoke trial</Button>
+      </div>
+    </Card>
   )
 }

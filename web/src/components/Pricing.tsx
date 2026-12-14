@@ -23,7 +23,7 @@ export function PriceTag({ plan, big, align = 'end' }: { plan: Plan; big?: boole
   return (
     <span className={`inline-flex flex-col leading-tight ${items}`}>
       <span className={big ? 'text-3xl font-bold tabular' : 'font-bold tabular'}>
-        {usd(plan.price)}<span className="text-sm font-medium text-ink-3"> /month</span>
+        {usd(plan.price)}<span className="text-sm font-medium text-ink-3"> /{plan.interval ?? 'month'}</span>
       </span>
       {est && <span className="text-xs text-ink-3 tabular" title="Estimate at today's exchange rate. Prices are in US dollars.">{est}</span>}
     </span>

@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, CirclePlay, CreditCard, FlaskConical, Globe, History, Home, Landmark, List, LogOut, Radio, Settings, Shield, ShieldCheck } from 'lucide-react'
+import { Bell, CirclePlay, CreditCard, FlaskConical, Globe, History, Home, Info, Landmark, List, LogOut, Radio, Settings, Shield, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { FeedbackButton, FeedbackHost } from './Feedback'
 import type { ReactNode } from 'react'
@@ -82,6 +82,9 @@ export function AppShell({ badge }: { badge?: number }) {
           <Link to="/" state={{ site: true }} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold text-ink-2 hover:bg-surface-2">
             <Globe className="size-5" /> PipStream website
           </Link>
+          <Link to="/what-we-do" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold text-ink-2 hover:bg-surface-2">
+            <Info className="size-5" /> What PipStream does
+          </Link>
           <div className="mt-auto space-y-3 pt-4">
             {isAdmin(user) && side('/admin', 'Admin console', Shield)}
             <div className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5">
@@ -123,7 +126,7 @@ export function AppShell({ badge }: { badge?: number }) {
   )
 }
 
-const DOC_NAMES: Record<string, [string, string]> = { terms: ['Terms of Service', '/terms'], privacy: ['Privacy Policy', '/privacy'], risk: ['Risk Disclosure', '/risk'] }
+const DOC_NAMES: Record<string, [string, string]> = { terms: ['Terms of Service', '/terms'], licence: ['Software Licence', '/software-licence'], privacy: ['Privacy Policy', '/privacy'], risk: ['Risk Disclosure', '/risk-disclosure'] }
 
 /**
  * Updated legal documents: asks for an explicit tick, never pre-ticked. It does not block the

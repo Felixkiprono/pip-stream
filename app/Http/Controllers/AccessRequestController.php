@@ -26,7 +26,7 @@ class AccessRequestController extends Controller
     {
         $want = strtoupper((string) $r->query('currency', ''));
 
-        return Pricing::present($r, $want ?: null) + ['early_access' => ! config('pipstream.paystack_secret')];
+        return Pricing::present($r, $want ?: null) + ['early_access' => ! app(\App\Pipstream\Billing\BillingService::class)->checkoutAvailable()];
     }
 
     public function store(Request $r)

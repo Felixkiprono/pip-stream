@@ -46,7 +46,7 @@ class FeedbackAndLegalTest extends TestCase
         $this->postJson('/api/v1/auth/register', ['name' => 'A', 'email' => 'legal@example.com', 'password' => 'long-enough-1', 'accept_terms' => true])
             ->assertOk()->assertJsonPath('user.legal_outstanding', []);
         $uid = DB::table('users')->where('email', 'legal@example.com')->value('id');
-        $this->assertSame(3, DB::table('legal_acceptances')->where('user_id', $uid)->count());
+        $this->assertSame(4, DB::table('legal_acceptances')->where('user_id', $uid)->count()); // terms, licence, privacy, risk
 
         config(['pipstream.legal_versions.privacy' => '2027-01-01']);
         $this->getJson('/api/v1/auth/me')->assertJsonPath('user.legal_outstanding', ['privacy']);

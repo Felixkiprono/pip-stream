@@ -13,6 +13,7 @@ import { CurrencyPicker, EarlyAccess, PriceNote, PriceTag } from '../components/
 import type { Pricing as PricingT } from '../lib/types'
 import { api, post } from '../lib/api'
 import { legalLinks } from './Legal'
+import { CookiePreferencesLink } from '../components/CookieConsent'
 import { isAdmin, nextStep, useSession } from '../lib/session'
 
 /** "7 of 10 founding spots left": the first members are free for life. Hidden once they're gone. */
@@ -688,6 +689,7 @@ function Footer() {
         <span className="flex items-center gap-2"><Logo size={20} /> © {new Date().getFullYear()} · pips.stream</span>
         <nav className="flex flex-wrap gap-x-5 gap-y-2 font-semibold text-ink-2" aria-label="Legal">
           {legalLinks.map(([to, label]) => <Link key={to} to={to} className="hover:text-ink">{label}</Link>)}
+          <CookiePreferencesLink className="font-semibold hover:text-ink" />
         </nav>
       </div>
       <p className="mx-auto max-w-6xl px-5 pb-8 text-sm text-ink-3">

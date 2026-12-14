@@ -6,7 +6,7 @@ One repository, three parts:
 
 | Part | Where | What it does |
 |---|---|---|
-| **Laravel 13** core | repo root (`app/`, `routes/`, `database/`) | accounts, roles, JSON API, Telegram linking, brokers, copy styles, billing (Paystack: M-Pesa and card), alerts, admin, kill switch |
+| **Laravel 13** core | repo root (`app/`, `routes/`, `database/`) | accounts, roles, JSON API, Telegram linking, brokers, copy styles, billing (off during the trial, see `docs/billing.md`; Paystack wired in), plans set in Admin, alerts, admin, kill switch |
 | **React app** (installable PWA) | `web/`, built into `public/spa` | landing page, the customer app (mobile first, installs on the phone) and the admin console |
 | **Python engine**, one service | `engine/` | `intake` (Telegram reader + rule-based parser), `risk` (rules, sizing, signed intents), `executor` (paper, MT5 bridge, Deriv), run as child processes in that order and restarted if one stops |
 

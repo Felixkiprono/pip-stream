@@ -2,15 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
+use App\Models\BrokerAccount;
 use App\Models\Channel;
 use App\Models\CopyRule;
 use App\Pipstream\Accounts;
+use App\Pipstream\Billing\Entitlements;
+use App\Pipstream\Bot\Bot;
 use App\Pipstream\Bus;
 use App\Pipstream\ChannelTest;
 use App\Pipstream\LiveGate;
 use App\Pipstream\Presets;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 
 class ChannelController extends Controller
@@ -46,6 +51,13 @@ class ChannelController extends Controller
             'channels.*.tg_chat_id' => ['required', 'integer'], 'channels.*.title' => ['nullable', 'string', 'max:200'],
             'channels.*.username' => ['nullable', 'string', 'max:100']]);
         $acc = $r->user()->telegramAccounts()->where('status', 'active')->whereNotNull('session_ciphertext')->firstOrFail();
+        // a channel limit applies only when the plan sets one (Admin → Plans & pricing)
+        if (($max = app(Entitlements::class)->limit($r->user(), 'channels')) !== null) {
+            $have = DB::table('subscriptions')->where('user_id', $r->user()->id)->pluck('channel_id')->all();
+            $new = collect($data['channels'])->pluck('tg_chat_id')->map(fn ($id) => (int) $id)
+                ->diff(DB::table('channels')->whereIn('id', $have)->pluck('tg_chat_id')->map(fn ($id) => (int) $id))->count();
+            abort_if(count($have) + $new > $max, 402, "Your plan allows {$max} channel(s).");
+        }
         $out = [];
         foreach ($data['channels'] as $c) {
             $out[] = $accounts->follow($r->user(), $acc, (int) $c['tg_chat_id'], $c['title'] ?? null, $c['username'] ?? null)->id;
@@ -103,8 +115,8 @@ class ChannelController extends Controller
         $live = $wantLive && $broker->connector !== 'paper';
         $already = $rule->exists && $rule->mode === 'live' && $rule->broker_account_id === $broker->id;
         if ($live && ! $this->isDemo($broker)) {
-            $billing = $u->billing()->with('plan')->first();   // fresh: never trust a cached plan for live money
-            abort_unless($billing?->plan?->allow_live && $billing->isEntitled(), 402, 'Copying into a real-money account needs the Pro plan.');
+            // read fresh by Entitlements: never trust a cached plan for live money
+            abort_unless(app(Entitlements::class)->allows($u, 'live'), 402, 'Copying into a real-money account needs the Pro plan.');
         }
         if ($live) {
             $this->confirmLive($r, $broker, $already, (bool) ($data['confirm_live'] ?? false));
@@ -112,7 +124,7 @@ class ChannelController extends Controller
         $preset = Presets::apply($data['style'], $data);
         // "Ask me before each trade" (answered in the PipStream bot) survives a style change
         $ask = array_key_exists('confirm_first', $data) ? (bool) $data['confirm_first'] : (bool) (($rule->limits ?? [])['confirm_first'] ?? false);
-        abort_if($ask && ! \App\Pipstream\Bot\Bot::chatOf($u), 422, 'Connect Telegram alerts first (Settings): that is where PipStream asks you.');
+        abort_if($ask && ! Bot::chatOf($u), 422, 'Connect Telegram alerts first (Settings): that is where PipStream asks you.');
         if ($ask) {
             $preset['limits']['confirm_first'] = true;
         }
@@ -151,10 +163,10 @@ class ChannelController extends Controller
     {
         $this->followed($r, $channel);
         $place = (bool) ($r->validate(['place' => ['sometimes', 'boolean']])['place'] ?? false);
-        abort_unless(\Illuminate\Support\Facades\RateLimiter::attempt("channel-test:{$r->user()->id}", 10, fn () => true, 600), 429,
+        abort_unless(RateLimiter::attempt("channel-test:{$r->user()->id}", 10, fn () => true, 600), 429,
             'That is a lot of tests. Try again in a few minutes.');
         $t = $tests->start($r->user(), $channel, $place);
-        \App\Models\AuditLog::record($r->user()->id, $place ? 'channel_test_place' : 'channel_test', 'channel', $channel->id);
+        AuditLog::record($r->user()->id, $place ? 'channel_test_place' : 'channel_test', 'channel', $channel->id);
 
         return ['test' => $tests->present($t, $channel), 'sample' => $tests->sample()];
     }
@@ -196,7 +208,9 @@ class ChannelController extends Controller
                 'detail' => $engine ? null : 'Our signal reader is not answering right now. We have been alerted; try again shortly.'],
             ['id' => 'copy', 'ok' => $rule && $rule->enabled && ! $paused, 'label' => 'Copying is on for this channel',
                 'detail' => ! $rule || ! $rule->enabled ? 'Turn on "Copy this channel" below.' : ($paused ? 'You paused all copying on Home.' : null)],
-            ['id' => 'broker', 'ok' => (bool) $broker?->enabled, 'label' => $broker ? 'Trades go to '.$broker->label.match ($rule->mode) { 'live' => ' (live)', 'shadow' => ' (watch only)', default => '' } : 'A broker account is chosen',
+            ['id' => 'broker', 'ok' => (bool) $broker?->enabled, 'label' => $broker ? 'Trades go to '.$broker->label.match ($rule->mode) {
+                'live' => ' (live)', 'shadow' => ' (watch only)', default => ''
+            } : 'A broker account is chosen',
                 'detail' => $broker?->enabled ? ($rule->mode === 'shadow' ? 'Watch only: signals are recorded, no orders are placed.' : null) : 'Pick where trades go below.'],
             ['id' => 'plan', 'ok' => (bool) $billing?->isEntitled(), 'label' => 'Your plan is active',
                 'detail' => $billing?->isEntitled() ? null : 'Renew under Plan and billing to keep copying.'],
@@ -216,7 +230,7 @@ class ChannelController extends Controller
     }
 
     /** Demo broker accounts (as the terminal itself reports) can be copied into on any plan. */
-    private function isDemo(\App\Models\BrokerAccount $b): bool
+    private function isDemo(BrokerAccount $b): bool
     {
         return LiveGate::kind(LiveGate::state($b)) === 'demo';
     }
@@ -227,7 +241,7 @@ class ChannelController extends Controller
      * MetaTrader (EA): confirmed per login, so a terminal that switches to another real account
      * stops opening trades until confirmed again. Other brokers: confirmed when a channel goes live.
      */
-    private function confirmLive(Request $r, \App\Models\BrokerAccount $broker, bool $already, bool $confirmed): void
+    private function confirmLive(Request $r, BrokerAccount $broker, bool $already, bool $confirmed): void
     {
         $ask = fn (string $msg, array $account) => abort(response()->json(
             ['message' => $msg, 'needs_live_confirm' => true, 'account' => $account], 409));

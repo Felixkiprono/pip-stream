@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\BrokerAccount;
+use App\Models\CopyRule;
+use App\Pipstream\Billing\Entitlements;
 use App\Pipstream\Bus;
 use App\Pipstream\EaPing;
 use App\Pipstream\LiveGate;
 use App\Pipstream\Vault;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /** Broker passwords are sealed to the engine's executor key the moment they arrive and are
  *  never readable again by Laravel, the API or the app. */
@@ -53,7 +57,7 @@ class BrokerController extends Controller
         $kind = LiveGate::kind($state);
         $confirmed = $kind === 'real' && LiveGate::confirmedFor($b, $state);
         $live = $kind === 'real' && ! $confirmed
-            && \App\Models\CopyRule::where('broker_account_id', $b->id)->where('mode', 'live')->where('enabled', true)->exists();
+            && CopyRule::where('broker_account_id', $b->id)->where('mode', 'live')->where('enabled', true)->exists();
 
         return ['kind' => $kind, 'confirmed' => $confirmed, 'needs_confirm' => $live,
             'suffix' => is_array($state) && ($state['suffix'] ?? '') !== '' ? (string) $state['suffix'] : null];
@@ -124,13 +128,13 @@ class BrokerController extends Controller
             : null;
         abort_if(! empty($data['broker_id']) && ! $existing, 404);
         if (! $existing) {
-            $max = $u->billing?->plan?->max_accounts ?? 1;
+            $max = app(Entitlements::class)->limit($u, 'brokers') ?? PHP_INT_MAX;
             abort_if($u->brokerAccounts()->where('connector', '!=', 'paper')->where('enabled', true)->count() >= $max, 402,
                 "Your plan allows {$max} broker account(s).");
         }
         $p = EaController::claimPairing($data['code']);
         if (! $p) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['code' => 'That code is not valid or has expired. Check the code on your chart.']);
+            throw ValidationException::withMessages(['code' => 'That code is not valid or has expired. Check the code on your chart.']);
         }
         $b = $existing ?? BrokerAccount::create(['user_id' => $u->id, 'connector' => 'ea_bridge', 'label' => 'MetaTrader',
             'credentials_ciphertext' => null, 'enabled' => true, 'symbol_map' => []]);
@@ -152,7 +156,7 @@ class BrokerController extends Controller
             ? BrokerAccount::where('id', $data['broker_id'])->where('user_id', $u->id)->where('connector', 'ea_bridge')->firstOrFail()
             : null;
         if (! $b) {
-            $max = $u->billing?->plan?->max_accounts ?? 1;
+            $max = app(Entitlements::class)->limit($u, 'brokers') ?? PHP_INT_MAX;
             abort_if($u->brokerAccounts()->where('connector', '!=', 'paper')->where('enabled', true)->count() >= $max, 402,
                 "Your plan allows {$max} broker account(s).");
             $b = BrokerAccount::create(['user_id' => $u->id, 'connector' => 'ea_bridge',
@@ -185,7 +189,7 @@ class BrokerController extends Controller
         $data = $r->validate(['order' => ['sometimes', 'boolean']]);
         $order = (bool) ($data['order'] ?? false);
         if ($order) {
-            abort_unless(\Illuminate\Support\Facades\RateLimiter::attempt("test-order:{$broker->id}", 1, fn () => true, 60), 429,
+            abort_unless(RateLimiter::attempt("test-order:{$broker->id}", 1, fn () => true, 60), 429,
                 'One test order a minute, please.');
         }
         $id = Str::random(16);
@@ -199,7 +203,7 @@ class BrokerController extends Controller
     public function ping(Request $r, BrokerAccount $broker, EaPing $ping)
     {
         abort_unless($broker->user_id === $r->user()->id && $broker->enabled && $broker->connector === 'ea_bridge', 404);
-        abort_unless(\Illuminate\Support\Facades\RateLimiter::attempt("ea-ping:{$broker->id}", 1, fn () => true, 3), 429,
+        abort_unless(RateLimiter::attempt("ea-ping:{$broker->id}", 1, fn () => true, 3), 429,
             'Give it a few seconds between pings.');
 
         return ['ping' => $ping->run([$broker])[0]];
@@ -238,9 +242,9 @@ class BrokerController extends Controller
         ]);
         $u = $r->user();
         // hosted MetaTrader costs us per account, so it's a paid-plan feature; the EA stays free
-        abort_if($data['connector'] === 'metaapi' && ($u->billing?->plan?->id ?? 'trial') === 'trial', 402,
+        abort_if($data['connector'] === 'metaapi' && ! app(Entitlements::class)->allows($u, 'hosted_mt'), 402,
             'Hosted MetaTrader is part of Pro. Upgrade in Plan & billing, or use the free MetaTrader EA.');
-        $max = $u->billing?->plan?->max_accounts ?? 1;
+        $max = app(Entitlements::class)->limit($u, 'brokers') ?? PHP_INT_MAX;
         abort_if($u->brokerAccounts()->where('connector', '!=', 'paper')->count() >= $max, 402,
             "Your plan allows {$max} broker account(s).");
         if ($data['connector'] === 'ea_bridge') {

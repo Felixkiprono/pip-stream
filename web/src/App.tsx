@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { AppShell } from './components/AppShell'
+import { CookieConsent } from './components/CookieConsent'
 import { Spinner } from './components/ui'
 import { api } from './lib/api'
 import { isAdmin, useSession } from './lib/session'
@@ -44,6 +45,7 @@ const Admin = {
   Feedback: lazy(() => import('./screens/admin/Feedback')),
   Hosting: lazy(() => import('./screens/admin/Hosting')),
   EarlyAccess: lazy(() => import('./screens/admin/EarlyAccess')),
+  Plans: lazy(() => import('./screens/admin/Plans')),
   User: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminUser }))),
   System: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminSystem }))),
   Email: lazy(() => import('./screens/admin/Email')),
@@ -79,6 +81,9 @@ export default function App() {
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/risk" element={<Legal doc="risk" />} />
+        <Route path="/risk-disclosure" element={<Legal doc="risk" />} />
+        <Route path="/what-we-do" element={<Legal doc="what" />} />
+        <Route path="/software-licence" element={<Legal doc="licence" />} />
         <Route path="/founding-terms" element={<Legal doc="founding" />} />
         <Route path="/acceptable-use" element={<Legal doc="aup" />} />
         <Route path="/cookies" element={<Legal doc="cookies" />} />
@@ -132,6 +137,7 @@ export default function App() {
           <Route path="feedback" element={<Admin.Feedback />} />
           <Route path="hosting" element={<Admin.Hosting />} />
           <Route path="early-access" element={<Admin.EarlyAccess />} />
+          <Route path="plans" element={<Admin.Plans />} />
           <Route path="system" element={<Admin.System />} />
           <Route path="email" element={<Admin.Email />} />
           <Route path="bot" element={<Admin.Bot />} />
@@ -145,6 +151,7 @@ export default function App() {
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <CookieConsent />
     </Suspense>
   )
 }

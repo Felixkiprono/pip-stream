@@ -143,9 +143,11 @@ class Pricing
         $want = $want && $want !== self::BASE && isset(self::CURRENCIES[$want]) && isset($rates[$want]) ? $want : null;
         $suggested = self::currencyFor($country);
 
-        $plans = Plan::where('id', '!=', 'lifetime')->orderBy('price_cents')->get()->map(fn ($p) => [
+        // what's listed and at what price is set in Admin → Plans & pricing
+        $plans = Plan::where('id', '!=', 'lifetime')->where('public', true)->orderBy('sort_order')->orderBy('price_cents')->get()->map(fn ($p) => [
             'id' => $p->id, 'name' => $p->name, 'price' => $p->price_cents / 100, 'currency' => $p->currency,
-            'live' => $p->allow_live, 'brokers' => $p->max_accounts,
+            'interval' => $p->interval, 'description' => $p->description,
+            'live' => $p->allow_live, 'brokers' => $p->max_accounts, 'channels' => $p->max_channels, 'hosted_mt' => $p->hosted_mt,
             'local' => $want && $p->price_cents > 0 && $p->currency === self::BASE
                 ? ['currency' => $want, 'amount' => self::convert($p->price_cents / 100, $want, $rates)] : null,
         ])->all();

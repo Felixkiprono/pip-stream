@@ -120,7 +120,7 @@ function Compare({ billing, plan, onUpgrade, busy, onRequest, onWithdraw }: { bi
           {billing.can_pay ? (
             <>
               <Button block busy={busy} onClick={onUpgrade}>
-                <Smartphone className="size-4" /> Upgrade to Pro: {usd(pro.price)}/month, card or mobile money
+                <Smartphone className="size-4" /> Upgrade to Pro: {usd(pro.price)}/{pro.interval ?? 'month'}
               </Button>
               <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-ink-3"><ShieldCheck className="size-3.5" /> Cancel any time. Your practice history stays.</p>
             </>

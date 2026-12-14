@@ -4,14 +4,22 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\BillingSubscription;
 use App\Models\Channel;
 use App\Models\ParserProfile;
 use App\Models\User;
+use App\Notifications\SecurityNotice;
+use App\Pipstream\Accounts;
+use App\Pipstream\Billing\BillingService;
+use App\Pipstream\Billing\Entitlements;
+use App\Pipstream\Bot\BotSettings;
 use App\Pipstream\Bus;
 use App\Pipstream\EaPing;
+use App\Pipstream\EngineHealth;
 use App\Pipstream\KillSwitch;
 use App\Pipstream\MailSettings;
 use App\Pipstream\PublicUrl;
+use App\Pipstream\Security\LoginSessions;
 use App\Pipstream\TelegramLink;
 use App\Pipstream\Watchdog;
 use Illuminate\Http\Request;
@@ -201,7 +209,7 @@ class AdminController extends Controller
         } catch (Throwable $e) {
             $add('Infrastructure', 'Queue', 'warn', 'size unknown');
         }
-        $engine = \App\Pipstream\EngineHealth::check();
+        $engine = EngineHealth::check();
         $add('Infrastructure', 'Engine service (health check)', $engine['reachable'] ? ($engine['ok'] ? 'ok' : 'fail') : 'fail',
             $engine['reachable'] ? ($engine['ok'] ? 'all workers up · '.config('pipstream.engine_url')
                 : 'answering, but a worker is down: '.implode(', ', array_keys(array_filter($engine['workers'], fn ($w) => ! ($w['ok'] ?? false)))))
@@ -248,8 +256,8 @@ class AdminController extends Controller
         } else {
             $add('Telegram', 'Intake worker', 'fail', 'not reporting: is the engine running?');
         }
-        $bot = \App\Pipstream\Bot\BotSettings::token();
-        $add('Telegram', 'PipStream bot', $bot ? 'ok' : 'warn', $bot ? '@'.\App\Pipstream\Bot\BotSettings::username().' (Admin → Telegram bot shows the webhook check)' : 'no bot token: add it in Admin → Telegram bot. No Telegram alerts until then');
+        $bot = BotSettings::token();
+        $add('Telegram', 'PipStream bot', $bot ? 'ok' : 'warn', $bot ? '@'.BotSettings::username().' (Admin → Telegram bot shows the webhook check)' : 'no bot token: add it in Admin → Telegram bot. No Telegram alerts until then');
 
         // ---------------------------------------------------------------- web app config
         $add('Web app', 'App key', config('app.key') ? 'ok' : 'fail', config('app.key') ? 'set' : 'APP_KEY missing');
@@ -259,8 +267,10 @@ class AdminController extends Controller
             config('pipstream.intake_public_key') ? 'set' : 'PS_INTAKE_PUBLIC_KEY missing');
         $add('Web app', 'Broker credential public key', config('pipstream.executor_public_key') ? 'ok' : 'fail',
             config('pipstream.executor_public_key') ? 'set' : 'PS_EXECUTOR_PUBLIC_KEY missing');
-        $add('Web app', 'Payments (Paystack)', config('pipstream.paystack_secret') ? 'ok' : 'warn',
-            config('pipstream.paystack_secret') ? 'set ('.config('pipstream.paystack_currency').')' : 'PAYSTACK_SECRET_KEY not set');
+        $bill = app(BillingService::class);
+        $add('Web app', 'Payments', ! $bill->enabled() || $bill->checkoutAvailable() ? 'ok' : 'warn',
+            ! $bill->enabled() ? 'off (BILLING_ENABLED=false): trial mode, nothing is charged'
+                : ($bill->checkoutAvailable() ? 'on via '.config('billing.provider') : 'BILLING_ENABLED=true but '.config('billing.provider').' has no keys'));
         $mail = MailSettings::present();
         $add('Web app', 'Email (Resend)', $mail['source'] === 'none' ? 'warn' : 'ok', $mail['source'] === 'none'
             ? 'no Resend API key: set it in Admin → Email (password resets and welcome emails are not sent)'
@@ -435,7 +445,7 @@ class AdminController extends Controller
 
         return response()->json([
             'report' => 'PipStream test report', 'generated_at' => now()->toIso8601String(), 'since' => $since->toIso8601String(),
-            'channel_id' => $ch, 'engine' => \App\Pipstream\EngineHealth::check(),
+            'channel_id' => $ch, 'engine' => EngineHealth::check(),
             'counts' => ['posts' => $signals->count(), 'intents' => $intents->count(), 'positions' => $positions->count(), 'alerts' => $alerts->count()],
             'channels' => $profiles->map(fn ($p) => array_merge((array) $p, ['config' => $j($p->config)])),
             'copy_rules' => $rules->map(fn ($r) => array_merge((array) $r, ['limits' => $j($r->limits)])),
@@ -452,7 +462,7 @@ class AdminController extends Controller
         } catch (Throwable $e) {
         }
 
-        return \App\Pipstream\EngineHealth::test($r);
+        return EngineHealth::test($r);
     }
 
     /** Ask the engine how a post would parse, without storing anything. */
@@ -493,8 +503,11 @@ class AdminController extends Controller
     public function users(Request $req)
     {
         $d = $req->validate(['q' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', 'in:active,suspended'],
-            'role' => ['nullable', 'in:superadmin,admin,customer']]);
-        $q = User::query()->with('billing')->orderByDesc('created_at');
+            'role' => ['nullable', 'in:superadmin,admin,customer'], 'billing' => ['nullable', 'in:trialing,active,past_due,canceled,expired']]);
+        $q = User::query()->with('billing.plan')->orderByDesc('created_at');
+        if (! empty($d['billing'])) {
+            $q->whereHas('billing', fn ($w) => $w->where('status', $d['billing']));
+        }
         if ($s = trim($d['q'] ?? '')) {
             $q->where(fn ($w) => $w->where('email', 'ilike', "%{$s}%")->orWhere('name', 'ilike', "%{$s}%")->orWhere('id', $s));
         }
@@ -513,6 +526,7 @@ class AdminController extends Controller
         return ['users' => $users->map(fn ($u) => [
             'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'status' => $u->status,
             'paused' => (bool) $u->kill_switch, 'plan' => $u->billing?->plan_id, 'founding' => $u->founding_number, 'billing' => $u->billing?->status,
+            'access' => Entitlements::state($u->billing), 'until' => $u->billing?->current_period_end, 'review' => $u->billing?->review_reason,
             'channels' => (int) ($chan[$u->id] ?? 0), 'open_trades' => (int) ($open[$u->id] ?? 0),
             'telegram' => isset($tg[$u->id]), 'brokers' => (int) ($brokers[$u->id] ?? 0), 'joined' => $u->created_at, 'last_seen' => $u->last_seen_at])];
     }
@@ -528,7 +542,10 @@ class AdminController extends Controller
         return [
             'user' => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => $user->role, 'founding' => $user->founding_number,
                 'status' => $user->status, 'paused' => (bool) $user->kill_switch, 'joined' => $user->created_at, 'last_seen' => $user->last_seen_at],
-            'billing' => $b ? ['plan' => $b->plan_id, 'status' => $b->status, 'period_end' => $b->current_period_end, 'provider' => $b->provider] : null,
+            'billing' => $b ? ['plan' => $b->plan_id, 'status' => $b->status, 'period_end' => $b->current_period_end, 'provider' => $b->provider,
+                'cancel_at_period_end' => (bool) $b->cancel_at_period_end, 'grace_until' => $b->grace_until, 'review' => $b->review_reason] : null,
+            // what this customer can use now, and the limits that apply (App\Pipstream\Billing\Entitlements)
+            'access' => Entitlements::resolve($b),
             'telegram' => $user->telegramAccounts()->orderByDesc('created_at')->get()->map(fn ($a) => [
                 'id' => $a->id, 'status' => $a->status, 'linked' => $a->isLinked(), 'phone_hint' => $a->phone_hint,
                 'last_error' => $a->last_error, 'since' => $a->created_at]),
@@ -550,8 +567,8 @@ class AdminController extends Controller
             'audit' => AuditLog::where('subject_user_id', $user->id)->orderByDesc('seq')->limit(30)
                 ->get(['uid', 'at', 'actor', 'actor_type', 'action', 'entity', 'entity_id', 'outcome', 'reason', 'detail']),
             'security' => ['two_factor' => $user->two_factor_email_at !== null, 'two_factor_since' => $user->two_factor_email_at,
-                'sessions' => \App\Pipstream\Security\LoginSessions::active($user),
-                'history' => \App\Pipstream\Security\LoginSessions::history($user, 20)],
+                'sessions' => LoginSessions::active($user),
+                'history' => LoginSessions::history($user, 20)],
         ];
     }
 
@@ -561,7 +578,7 @@ class AdminController extends Controller
         abort_if($user->id === $req->user()->id, 422, 'You cannot suspend yourself.');
         $user->forceFill(['status' => $s])->save();
         if ($s === 'suspended') { // signed out everywhere on their next request; the engine skips their trades
-            \App\Pipstream\Security\LoginSessions::revokeAll($user, 'suspended');
+            LoginSessions::revokeAll($user, 'suspended');
         }
         AuditLog::record($req->user()->id, "user_{$s}", 'user', $user->id, reason: $req->input('reason'));
         $bus->publish('config.changed', ['entity' => 'user', 'entity_id' => $user->id]);
@@ -599,26 +616,50 @@ class AdminController extends Controller
         return ['role' => $role];
     }
 
-    /** Give a customer more trial days (support goodwill). */
-    public function userTrial(Request $req, User $user)
+    /**
+     * Trial access: grant (a new trial, or a fresh one after it ended), extend (more days), revoke (end it now).
+     * Logged with the reason. Revoking only stops new copies: open trades, stop losses and take profits
+     * are never touched, and the customer manages them in MetaTrader or their broker's app.
+     */
+    public function userTrial(Request $req, User $user, Bus $bus)
     {
-        $days = $req->validate(['days' => ['required', 'integer', 'min:1', 'max:90']])['days'];
-        $b = $user->billing;
-        abort_unless($b, 422, 'This customer has no plan yet.');
-        abort_if($b->plan_id === 'lifetime', 422, 'This customer is free for life already.');
-        $from = $b->current_period_end && $b->current_period_end->isFuture() ? $b->current_period_end : now();
-        $b->forceFill(['current_period_end' => $from->copy()->addDays($days),
-            'status' => in_array($b->status, ['canceled', 'past_due'], true) ? 'trialing' : $b->status])->save();
-        AuditLog::record($req->user()->id, 'trial_extended', 'user', $user->id, ['days' => $days]);
+        $d = $req->validate(['action' => ['sometimes', 'in:grant,extend,revoke'], 'days' => ['required_unless:action,revoke', 'nullable', 'integer', 'min:1', 'max:90'],
+            'reason' => ['required_if:action,revoke', 'nullable', 'string', 'min:3', 'max:300']]);
+        $action = $d['action'] ?? 'extend';
+        $days = (int) ($d['days'] ?? 0);
+        $b = $user->billing()->with('plan')->first();
+        abort_if($b?->plan_id === 'lifetime', 422, 'This customer is free for life already.');
+        $state = Entitlements::state($b);
+        $trialPlan = (string) config('pipstream.default_plan', 'trial');
 
-        return ['period_end' => $b->current_period_end];
+        if ($action === 'grant') {
+            abort_if($b && in_array($state, ['active', 'canceling', 'grace'], true) && ($b->plan?->price_cents ?? 0) > 0, 422,
+                'This customer has a paid plan. Extend it instead.');
+            abort_if($state === 'trial', 422, 'This customer is already on a trial. Extend it instead.');
+            $b = BillingSubscription::updateOrCreate(['user_id' => $user->id], ['plan_id' => $trialPlan, 'status' => 'trialing',
+                'provider' => $b?->provider === 'seed' ? 'seed' : null, 'current_period_end' => now()->addDays($days), 'grace_until' => null,
+                'cancel_at_period_end' => false, 'canceled_at' => null]);
+        } elseif ($action === 'extend') {
+            abort_unless($b, 422, 'This customer has no plan yet. Grant a trial instead.');
+            $from = $b->current_period_end && $b->current_period_end->isFuture() ? $b->current_period_end : now();
+            $b->forceFill(['current_period_end' => $from->copy()->addDays($days),
+                'status' => in_array($b->status, ['canceled', 'past_due', 'expired'], true) ? 'trialing' : $b->status])->save();
+        } else {
+            abort_unless($b && $state === 'trial', 422, 'Only an active trial can be revoked here.');
+            $b->forceFill(['status' => 'canceled', 'current_period_end' => now()])->save();
+        }
+        AuditLog::record($req->user()->id, ['grant' => 'trial_granted', 'extend' => 'trial_extended', 'revoke' => 'trial_revoked'][$action],
+            'user', $user->id, array_filter(['days' => $days ?: null, 'until' => $b->current_period_end?->toIso8601String()]), reason: $d['reason'] ?? null);
+        Accounts::safely(fn () => $bus->publish('billing.changed', ['user_id' => $user->id, 'plan_id' => $b->plan_id, 'status' => $b->status]));
+
+        return ['period_end' => $b->current_period_end, 'status' => $b->status, 'state' => Entitlements::state($b->fresh())];
     }
 
     /** Support: sign a customer out of every device (e.g. they lost a phone). A reason is required. */
     public function userSignOut(Request $req, User $user)
     {
         $reason = $req->validate(['reason' => ['required', 'string', 'min:3', 'max:300']])['reason'];
-        $n = \App\Pipstream\Security\LoginSessions::revokeAll($user, 'revoked_by_support');
+        $n = LoginSessions::revokeAll($user, 'revoked_by_support');
         AuditLog::record($req->user()->id, 'admin_sessions_revoked', 'user', $user->id, ['count' => $n], reason: $reason);
 
         return ['revoked' => $n];
@@ -630,9 +671,9 @@ class AdminController extends Controller
         $reason = $req->validate(['reason' => ['required', 'string', 'min:3', 'max:300']])['reason'];
         abort_unless($user->two_factor_email_at, 422, 'Two-step sign-in is already off for this customer.');
         $user->forceFill(['two_factor_email_at' => null])->save();
-        \App\Pipstream\Security\LoginSessions::revokeAll($user, 'revoked_by_support');
+        LoginSessions::revokeAll($user, 'revoked_by_support');
         AuditLog::record($req->user()->id, 'admin_two_factor_reset', 'user', $user->id, reason: $reason);
-        \App\Pipstream\Accounts::mailNow($user, new \App\Notifications\SecurityNotice('two_factor_reset'));
+        Accounts::mailNow($user, new SecurityNotice('two_factor_reset'));
 
         return ['ok' => true];
     }

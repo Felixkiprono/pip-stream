@@ -419,7 +419,7 @@ class BotScreens
                 $lines[] = 'Pro: US$'.self::n($usd).' a month'.($local ? " (≈ {$u->price_currency} ".number_format($local, $local < 100 ? 1 : 0).')' : '');
             }
             // paid plans open to new members in stages until payments are switched on
-            $buttons = [[(config('pipstream.paystack_secret') ? '⭐ Upgrade to Pro in the app' : '⭐ Get early access to Pro') => Bot::app('/app/billing')]];
+            $buttons = [[(app(\App\Pipstream\Billing\BillingService::class)->checkoutAvailable() ? '⭐ Upgrade to Pro in the app' : '⭐ Get early access to Pro') => Bot::app('/app/billing')]];
         }
         $lines[] = '';
         $lines[] = 'Live trading with real money: '.($p['limits']['live'] ? '✅ Included' : 'Pro only');

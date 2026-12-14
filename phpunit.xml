@@ -26,6 +26,7 @@
         <env name="PS_TELEGRAM_WAIT_SECONDS" value="0.3"/>
         <env name="PS_TELEGRAM_BOT_WEBHOOK_SECRET" value="test-bot-secret"/>
         <env name="PAYSTACK_SECRET_KEY" value="sk_test_secret"/>
+        <env name="BILLING_ENABLED" value="true"/>
         <env name="PS_FX_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="PS_FOUNDING_SLOTS" value="0"/>

@@ -1,13 +1,16 @@
 import clsx from 'clsx'
 import { TriangleAlert } from 'lucide-react'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
+import { CookiePreferencesLink } from '../components/CookieConsent'
 import { ThemeButton } from '../components/Plan'
 import { Logo } from '../components/ui'
 
 /**
- * Terms of Service, Privacy Policy, Risk Disclosure, Founding Member Offer, Acceptable Use, Cookies
- * and "How PipStream works". Written for PipStream's real behaviour, in plain language.
+ * What PipStream does and doesn't do, Terms of Service, Software Licence, Privacy Policy, Risk Disclosure,
+ * Cookie Policy, Acceptable Use, Founding Member Offer and "How PipStream works". Written for PipStream's
+ * real behaviour, in plain language. Text in <Ph> is a placeholder that must be confirmed (legal entity,
+ * address, governing law, providers) before commercial launch: never fill it with invented details.
  * NOT YET REVIEWED BY COUNSEL: have a qualified lawyer for each market PipStream serves review it
  * before relying on it (notably liability limits, governing law, consumer rights, data transfers).
  * When the text changes in a way customers must agree to again, bump LEGAL_UPDATED here and
@@ -15,18 +18,29 @@ import { Logo } from '../components/ui'
  */
 export const LEGAL_UPDATED = '14 December 2026'
 const CONTACT = 'support@pips.stream'
+const PRIVACY = 'privacy@pips.stream'
 
-export type LegalDoc = 'terms' | 'privacy' | 'risk' | 'founding' | 'aup' | 'cookies' | 'how'
+export type LegalDoc = 'what' | 'terms' | 'licence' | 'privacy' | 'risk' | 'founding' | 'aup' | 'cookies' | 'how'
 
 const TITLES: Record<LegalDoc, string> = {
-  terms: 'Terms of Service', privacy: 'Privacy Policy', risk: 'Risk Disclosure', founding: 'Founding Member Offer',
-  aup: 'Acceptable Use Policy', cookies: 'Cookies and Storage', how: 'How PipStream Works',
+  what: "What PipStream Does and Doesn't Do", terms: 'Terms of Service', licence: 'Software Licence Agreement', privacy: 'Privacy Policy',
+  risk: 'Trading Risk Disclosure', founding: 'Founding Member Offer', aup: 'Acceptable Use Policy', cookies: 'Cookie Policy', how: 'How PipStream Works',
 }
-const PATHS: Record<LegalDoc, string> = { terms: '/terms', privacy: '/privacy', risk: '/risk', founding: '/founding-terms', aup: '/acceptable-use', cookies: '/cookies', how: '/how-it-works' }
+const PATHS: Record<LegalDoc, string> = {
+  what: '/what-we-do', terms: '/terms', licence: '/software-licence', privacy: '/privacy', risk: '/risk-disclosure',
+  founding: '/founding-terms', aup: '/acceptable-use', cookies: '/cookies', how: '/how-it-works',
+}
+const ORDER: LegalDoc[] = ['what', 'how', 'terms', 'licence', 'privacy', 'risk', 'cookies', 'aup', 'founding']
 
-export const legalLinks: [string, string][] = [['/how-it-works', 'How it works'], ['/terms', 'Terms'], ['/privacy', 'Privacy'], ['/risk', 'Risk Disclosure'], ['/founding-terms', 'Founding offer'], ['/cookies', 'Cookies']]
+export const legalLinks: [string, string][] = [['/what-we-do', 'What we do'], ['/how-it-works', 'How it works'], ['/terms', 'Terms'],
+  ['/software-licence', 'Software licence'], ['/privacy', 'Privacy'], ['/risk-disclosure', 'Risk disclosure'], ['/cookies', 'Cookies'], ['/founding-terms', 'Founding offer']]
 
 export default function Legal({ doc }: { doc: LegalDoc }) {
+  const body = useRef<HTMLDivElement>(null)
+  const [toc, setToc] = useState<{ id: string; title: string }[]>([])
+  useEffect(() => {
+    setToc([...(body.current?.querySelectorAll('h2[id]') ?? [])].map((h) => ({ id: h.id, title: h.textContent ?? '' })))
+  }, [doc])
   useEffect(() => {
     document.title = `${TITLES[doc]} · PipStream`
     window.scrollTo(0, 0)
@@ -47,7 +61,7 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
 
       <main className="mx-auto max-w-3xl px-5 pt-8 pb-20">
         <nav className="flex flex-wrap gap-2" aria-label="Legal documents">
-          {(['how', 'terms', 'privacy', 'risk', 'founding', 'aup', 'cookies'] as LegalDoc[]).map((d) => (
+          {ORDER.map((d) => (
             <NavLink key={d} to={PATHS[d]}
               className={({ isActive }) => clsx('rounded-full border px-3.5 py-1.5 text-sm font-semibold', isActive ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-2 hover:text-ink')}>
               {TITLES[d]}
@@ -56,25 +70,41 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
         </nav>
         <h1 className="mt-8 text-[32px] leading-tight font-bold tracking-tight md:text-[40px]">{TITLES[doc]}</h1>
         <p className="mt-2 text-sm text-ink-3">Last updated {LEGAL_UPDATED}</p>
-        <div className="mt-8 space-y-8 text-[16px] leading-relaxed text-ink-2">
-          {doc === 'terms' ? <Terms /> : doc === 'privacy' ? <Privacy /> : doc === 'risk' ? <Risk /> : doc === 'founding' ? <Founding />
-            : doc === 'aup' ? <Aup /> : doc === 'cookies' ? <Cookies /> : <How />}
+        {toc.length >= 4 && (
+          <nav aria-label="On this page" className="mt-6 rounded-2xl border border-line bg-surface p-4">
+            <p className="text-sm font-semibold text-ink">On this page</p>
+            <ol className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+              {toc.map((t) => <li key={t.id}><a className="text-ink-2 hover:text-brand" href={`#${t.id}`}>{t.title}</a></li>)}
+            </ol>
+          </nav>
+        )}
+        <div ref={body} className="mt-8 space-y-8 text-[16px] leading-relaxed text-ink-2">
+          {doc === 'what' ? <What /> : doc === 'terms' ? <Terms /> : doc === 'licence' ? <Licence /> : doc === 'privacy' ? <Privacy /> : doc === 'risk' ? <Risk />
+            : doc === 'founding' ? <Founding /> : doc === 'aup' ? <Aup /> : doc === 'cookies' ? <Cookies /> : <How />}
         </div>
         <p className="mt-12 border-t border-line pt-6 text-sm text-ink-3">
           Questions about this page? Email <a className="font-semibold text-brand" href={`mailto:${CONTACT}`}>{CONTACT}</a>.
+          {' '}<CookiePreferencesLink className="font-semibold text-brand" />
         </p>
       </main>
     </div>
   )
 }
 
+const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
 function S({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-3">
-      <h2 className="text-[20px] font-bold tracking-tight text-ink">{title}</h2>
+    <section className="scroll-mt-20 space-y-3">
+      <h2 id={slug(title)} className="scroll-mt-20 text-[20px] font-bold tracking-tight text-ink">{title}</h2>
       {children}
     </section>
   )
+}
+
+/** A detail that must be confirmed before launch (legal review). Shown as a visible placeholder, never invented. */
+function Ph({ children }: { children: ReactNode }) {
+  return <mark className="rounded bg-warn-soft px-1 font-semibold text-warn">[{children}]</mark>
 }
 
 function L({ children }: { children: ReactNode }) {
@@ -101,8 +131,14 @@ function Terms() {
       <p>
         These Terms of Service (the “Terms”) are an agreement between you and PipStream (“PipStream”, “we”, “us”) for your use of the website at
         pips.stream, the PipStream web app, the PipStream Expert Advisor for MetaTrader and any related service (together, the “Service”).
-        By creating an account or using the Service you agree to these Terms, our <Link className="font-semibold text-brand" to="/privacy">Privacy Policy</Link> and
-        our <Link className="font-semibold text-brand" to="/risk">Risk Disclosure</Link>. If you do not agree, do not use the Service.
+        By creating an account or using the Service you agree to these Terms, the <Link className="font-semibold text-brand" to="/software-licence">Software Licence Agreement</Link>,
+        our <Link className="font-semibold text-brand" to="/privacy">Privacy Policy</Link> and
+        our <Link className="font-semibold text-brand" to="/risk-disclosure">Risk Disclosure</Link>. If you do not agree, do not use the Service.
+      </p>
+      <p>
+        PipStream is operated by <Ph>legal entity name and registration number: to be confirmed</Ph>, <Ph>registered address: to be confirmed</Ph>.
+        PipStream is a software product in a trial stage. It does not hold a licence from the Capital Markets Authority of Kenya or any other
+        financial regulator, and nothing in these Terms says that one is not required. <Link className="font-semibold text-brand" to="/what-we-do">What PipStream does and doesn't do</Link> explains the product in plain language.
       </p>
       <RiskBox />
 
@@ -186,11 +222,11 @@ function Terms() {
         </p>
       </S>
 
-      <S title="8. Plans, trials and payments">
+      <S title="8. Trial access, plans and payments">
         <L>
-          <li>Some features need a paid plan. Prices, limits and what each plan includes are shown in the app before you pay.</li>
-          <li>Payments are handled by our payment provider (Paystack). We do not see or store your full card or mobile-money details.</li>
-          <li>Paid plans renew for the period shown unless you cancel before the renewal date. Cancelling stops future charges; it does not refund the current period unless the law requires it.</li>
+          <li><b>Trial access.</b> PipStream is currently offered as a trial. We do not collect payment and do not ask for card or mobile-money details during the trial. Trial access may be limited (for example the number of channels or connected accounts, or which features are available), changed or withdrawn, and is not a promise of permanent free access.</li>
+          <li><b>Paid plans.</b> Prices are shown in US dollars on the website and in the app. Paid plans are not open for purchase yet; where you see “Get early access”, asking costs nothing and commits you to nothing.</li>
+          <li><b>When paid plans open</b>, payments will be handled by a payment provider named at checkout <Ph>provider to be confirmed</Ph>. We will not store your full card or mobile-money details. A plan starts only when the provider confirms your payment to us, renews for the period shown unless you cancel, and cancelling stops future charges while keeping your plan until the end of the period you paid for. Refunds follow the law that applies to you and the terms shown at checkout <Ph>refund policy to be confirmed</Ph>.</li>
           <li>Free trials and lifetime offers can be changed or ended for new sign-ups at any time, but we will honour what you already have. Founding membership is covered by the <Link className="font-semibold text-brand" to="/founding-terms">Founding Member Offer</Link>.</li>
           <li>We may change prices with notice. A new price applies from your next billing period.</li>
         </L>
@@ -231,7 +267,12 @@ function Terms() {
         <p>
           You can stop using PipStream and ask us to delete your account at any time. We may suspend or close your account, or pause copying, if you
           break these Terms, if we need to protect you, other users or the Service, or if the law requires it. Where it is reasonable, we will tell
-          you first. Sections 2, 7, 10, 11 and 14 continue after your account ends.
+          you first and give you a chance to fix the problem.
+        </p>
+        <p>
+          <b>Suspension, the end of a trial or plan, or closing an account never closes your open trades or removes their stop losses or take
+          profits.</b> PipStream stops sending new orders; positions already at your broker stay there, and you remain responsible for them in
+          MetaTrader or your broker's app. Sections 2, 7, 10, 11 and 14 continue after your account ends.
         </p>
       </S>
 
@@ -243,10 +284,15 @@ function Terms() {
         </p>
       </S>
 
-      <S title="14. Law and disputes">
+      <S title="14. Complaints, law and disputes">
         <p>
-          These Terms are governed by the laws of Kenya. If a dispute arises, please contact us first so we can try to solve it informally. If we
-          cannot, the courts of Kenya will have jurisdiction, unless the law of the country you live in gives you the right to bring a claim there.
+          <b>Complaints.</b> Email {CONTACT} with your account email and what went wrong (for a trade, the trace id from Activity helps). We will
+          acknowledge your complaint, look into it and reply with what we found and what we will do <Ph>response timeframes to be confirmed</Ph>.
+        </p>
+        <p>
+          <b>Law and disputes.</b> If a dispute arises, please contact us first so we can try to solve it informally. These Terms are governed by
+          the laws of <Ph>governing law and courts to be confirmed by legal review; intended: Kenya</Ph>. Nothing in these Terms removes rights that
+          the consumer protection law of the country you live in gives you, including the right to bring a claim there.
         </p>
       </S>
 
@@ -271,7 +317,13 @@ function Privacy() {
     <>
       <p>
         This Privacy Policy explains what personal data PipStream (“we”, “us”) collects when you visit pips.stream or use the PipStream app,
-        why we use it, who we share it with and the choices you have. We keep the data we collect to what the Service needs.
+        why we use it, who we share it with and the choices you have. We keep the data we collect to what the Service needs. It is written with
+        Kenya's Data Protection Act, 2019 in mind; other privacy laws may also apply depending on where you live.
+      </p>
+      <p>
+        <b>Who is responsible for your data (data controller):</b> <Ph>legal entity name: to be confirmed</Ph>, <Ph>address: to be confirmed</Ph>.
+        Registration with the Office of the Data Protection Commissioner (ODPC): <Ph>status to be confirmed</Ph>. Privacy questions and requests:{' '}
+        <a className="font-semibold text-brand" href={`mailto:${PRIVACY}`}>{PRIVACY}</a>.
       </p>
 
       <S title="1. Data we collect">
@@ -281,7 +333,11 @@ function Privacy() {
           <li>your approximate location (country, region and city) worked out from your IP address, using Cloudflare (which sits in front of our website) or ipinfo.io;</li>
           <li>your browser and device type, the page you landed on, the site that sent you (referrer) and any campaign tags in the link (UTM tags).</li>
         </L>
-        <p>If you then create an account, this visit record is linked to your account so we can see how people find PipStream.</p>
+        <p>
+          We count website visits on our own server for operating PipStream (capacity, abuse and security, and knowing how people find us). This
+          does not use a cookie or any third-party analytics script. To avoid counting the same page twice, your browser keeps a short note for
+          the current tab only. If you then create an account, this visit record is linked to your account.
+        </p>
 
         <p className="pt-2"><b>When you create an account</b></p>
         <L>
@@ -324,8 +380,12 @@ function Privacy() {
           <li>your settings (risk, copy style, limits, alerts), the signals we read, the trades we place and their results, and alerts we send you;</li>
           <li>if you link the PipStream Telegram bot for alerts, your Telegram chat id;</li>
           <li>when you last used the app, and records of important account actions for security and support;</li>
-          <li>if you pay, your plan and payment status from our payment provider. We do not receive your full card or mobile-money details.</li>
+          <li>your plan, trial dates and access status. During the trial no payment details are collected. When paid plans open, we will receive your plan, payment status, amounts, dates, refunds and the provider's reference ids from the payment provider, never your full card or mobile-money details;</li>
+          <li>if you ask for early access to a paid plan or hosted MetaTrader: your email, the plan, any note you add and the currency you were looking at.</li>
         </L>
+
+        <p className="pt-2"><b>Support</b></p>
+        <p>What you write to us by email or to the PipStream bot on Telegram, and our replies, so we can help you and follow up.</p>
 
         <p className="pt-2"><b>When you sign in (account security)</b></p>
         <L>
@@ -354,7 +414,9 @@ function Privacy() {
         <p className="pt-2"><b>Cookies and browser storage</b></p>
         <p>
           We use a session cookie to keep you signed in and a security (CSRF) cookie. We store small preferences in your browser, such as light or
-          dark mode, and a note that this visit was already counted. We do not use advertising or third-party tracking cookies. See <Link className="font-semibold text-brand" to="/cookies">Cookies and Storage</Link>.
+          dark mode, and your cookie choice. When you make a cookie choice we keep a record of it (a random id, the categories you chose, the
+          policy version and the time) as proof of your choice; it is separate from accepting these documents. We do not use advertising or
+          third-party tracking cookies. See the <Link className="font-semibold text-brand" to="/cookies">Cookie Policy</Link>.
         </p>
       </S>
 
@@ -379,7 +441,7 @@ function Privacy() {
           <li><b>Telegram</b>, to read the channels you selected through your linked session;</li>
           <li><b>Google</b>, only if you choose Sign in with Google, to confirm who you are (see section 1);</li>
           <li><b>your broker</b>, and where you use it, <b>MetaApi</b> (a MetaTrader connection service), to place and manage your trades;</li>
-          <li><b>Paystack</b>, to take payments;</li>
+          <li>a <b>payment provider</b>, only once paid plans open (not during the trial) <Ph>provider to be confirmed; Paystack is integrated but switched off</Ph>;</li>
           <li><b>Resend</b>, to send emails;</li>
           <li><b>Cloudflare</b> and <b>ipinfo.io</b>, for hosting, security and working out approximate location from an IP address;</li>
           <li>our hosting and infrastructure providers, who store data on our behalf.</li>
@@ -387,7 +449,7 @@ function Privacy() {
         <p>
           We may also share data if the law requires it, to protect our rights or users’ safety, or as part of a sale or merger of the business (in
           which case this policy will continue to apply). Some providers are outside your country; when data moves abroad we rely on their
-          safeguards and contracts.
+          safeguards and contracts <Ph>transfer safeguards and processor agreements to be confirmed</Ph>.
         </p>
       </S>
 
@@ -400,7 +462,9 @@ function Privacy() {
           <li>Records of account and staff actions (the audit log): 2 years, unless we must keep a record longer for a legal claim or investigation.</li>
           <li>Feedback: while your account is open, so we can follow up.</li>
           <li>Exports of your history: created when you click and never stored on our side.</li>
-          <li>Payment records: as long as tax and accounting law requires.</li>
+          <li>Payment records (once paid plans open): as long as tax and accounting law requires.</li>
+          <li>Cookie choice records: while they are needed to show what you chose <Ph>retention period to be confirmed</Ph>.</li>
+          <li>Support messages: while your account is open, so we can follow up.</li>
         </L>
       </S>
 
@@ -421,15 +485,27 @@ function Privacy() {
           <li>object to how we use it, or withdraw consent you gave;</li>
           <li>complain to your data protection authority.</li>
         </L>
-        <p>To use these rights, email {CONTACT}. We may need to confirm it is you before we act.</p>
+        <p>
+          To use these rights, email <a className="font-semibold text-brand" href={`mailto:${PRIVACY}`}>{PRIVACY}</a>. We may need to confirm it is you before we act.
+          In Kenya you can complain to the Office of the Data Protection Commissioner (odpc.go.ke).
+        </p>
       </S>
 
-      <S title="7. Children">
+      <S title="7. Deleting your account">
+        <L>
+          <li>Email {PRIVACY} from the address on your account and ask for deletion. We confirm it is you before acting.</li>
+          <li>Before deletion we end your Telegram session and remove your broker connections. <b>Open trades are not closed</b>: they stay at your broker and are yours to manage.</li>
+          <li>We then delete or anonymise your account data, except what the law requires us to keep (for example payment records) or what we need for an open dispute, and tell you when it is done <Ph>completion timeframe to be confirmed</Ph>.</li>
+          <li>You can also end PipStream's Telegram access yourself at any time in Telegram → Settings → Devices.</li>
+        </L>
+      </S>
+
+      <S title="8. Children">
         <p>PipStream is for adults only. We do not knowingly collect data from anyone under 18; if we learn we have, we will delete it.</p>
       </S>
 
-      <S title="8. Changes">
-        <p>We may update this policy. If the changes are significant we will tell you by email or in the app. The date at the top shows the latest version.</p>
+      <S title="9. Changes">
+        <p>We may update this policy. If the changes are significant we will tell you by email or in the app and ask you to review it. The date at the top shows the latest version.</p>
       </S>
     </>
   )
@@ -452,6 +528,7 @@ function Risk() {
           <li>Depending on your broker and where you live, you may even owe more than your deposit.</li>
           <li>Prices can jump (gap) past your stop loss, especially around news, weekends and market opens. A stop loss does not guarantee your loss is limited.</li>
           <li>Spreads, commissions, swaps and slippage add to your costs and can turn a winning trade into a losing one.</li>
+          <li>Leverage magnifies gains and losses alike.</li>
           <li>Most retail traders who trade leveraged products lose money.</li>
         </L>
       </S>
@@ -497,7 +574,15 @@ function Risk() {
         </L>
       </S>
 
-      <S title="6. Your decision, your responsibility">
+      <S title="6. Regulatory status">
+        <p>
+          PipStream is software in a trial stage. It is not licensed, approved or supervised by the Capital Markets Authority of Kenya or any other
+          financial regulator, and it is not a broker. This disclosure explains risks; it is not a statement about whether any authorisation is
+          required, and it does not replace one. <Ph>regulatory position under review by counsel</Ph>
+        </p>
+      </S>
+
+      <S title="7. Your decision, your responsibility">
         <p>
           PipStream is a tool that does what you configure it to do. It is <b>not financial advice</b>. You are solely responsible for the channels you
           follow, the accounts you connect, your settings and every trade placed on your account. To the fullest extent the law allows, PipStream is
@@ -591,22 +676,42 @@ function Aup() {
 function Cookies() {
   return (
     <>
-      <p>PipStream uses only what it needs to work. There are no advertising, analytics-vendor or social-media tracking cookies, so there is nothing to opt in to.</p>
-      <S title="Cookies">
+      <p>
+        This policy lists the cookies and browser storage PipStream uses. Today PipStream uses only what it needs to work. There are no
+        advertising, retargeting or third-party analytics tools, so the optional categories below are off and empty.
+      </p>
+      <S title="Strictly necessary">
+        <p>These run without asking, because the Service can't work without them.</p>
         <L>
-          <li><b>Session cookie</b>: keeps you signed in. Ends when you sign out, or after 30 days without use.</li>
-          <li><b>Remember-me cookie</b>: keeps you signed in on this device. Stops working when you sign out everywhere or change your password.</li>
+          <li><b>Session cookie</b> (pipstream-session): keeps you signed in. Ends when you sign out, or after 30 days without use.</li>
+          <li><b>Remember-me cookie</b> (remember_web_…): keeps you signed in on this device. Stops working when you sign out everywhere or change your password.</li>
           <li><b>XSRF-TOKEN</b>: protects forms against cross-site request forgery.</li>
+          <li><b>Your cookie choice</b> (ps.consent, in browser storage): remembers what you chose here, so we don't ask on every page.</li>
+          <li><b>Settings you pick</b> (browser storage): light or dark mode (ps.theme), the currency you chose to see prices in (ps_price_currency), and whether you hid a notice (ps.beta.hidden, ps.sandbox.*).</li>
+          <li><b>App files</b>: the installable app (PWA) caches PipStream's own files so it opens quickly. It does not cache your trading data.</li>
         </L>
       </S>
-      <S title="Storage in your browser">
+      <S title="Website visit counting">
+        <p>
+          We count visits to the website on our own server to operate PipStream: capacity, spotting abuse, and knowing how people find us. This
+          is not a cookie and uses no third-party analytics script. Your browser keeps a short note for the current tab only (ps_visit_sent) so the
+          same page is not counted twice. What the visit record holds (IP address, approximate location, browser, referrer, campaign tags) is in
+          the <Link className="font-semibold text-brand" to="/privacy">Privacy Policy</Link>.
+        </p>
+      </S>
+      <S title="Analytics (optional)">
+        <p>Off by default and not in use today. If we add a product-analytics tool, it will be listed here and will not load unless you turn this on.</p>
+      </S>
+      <S title="Marketing and advertising (optional)">
+        <p>Off by default and not in use today. Advertising pixels or retargeting tools, if ever added, will be listed here and will not load unless you turn this on.</p>
+      </S>
+      <S title="Your choice">
         <L>
-          <li>Theme (light or dark), whether you hid the beta note, and whether this visit to the website was already counted.</li>
-          <li>The installable app (PWA) caches the app's own files so it opens quickly. It does not cache your trading data.</li>
+          <li>The banner offers <b>Accept all</b>, <b>Reject optional</b> and <b>Manage preferences</b>. Continuing to browse is not consent.</li>
+          <li>Change or withdraw your choice any time with <CookiePreferencesLink className="font-semibold text-brand" /> at the bottom of the website.</li>
+          <li>We keep a record of each choice (a random id, the categories, this policy's version and the time), separate from accepting the Terms.</li>
+          <li>If this policy changes in a way that matters, we ask again.</li>
         </L>
-      </S>
-      <S title="Website visits">
-        <p>When you visit the website we record the visit on our own server (see the <Link className="font-semibold text-brand" to="/privacy">Privacy Policy</Link>). This does not use a third-party cookie.</p>
       </S>
     </>
   )
@@ -668,6 +773,189 @@ function How() {
       </S>
       <S title="Help">
         <p>In the app: <b>Send feedback</b> in the menu, or <b>Report a problem</b> on any signal in Activity (it includes the trace id support needs). Or email {CONTACT}, or message the PipStream bot on Telegram.</p>
+      </S>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ What PipStream does and doesn't do */
+
+function What() {
+  return (
+    <>
+      <p>
+        PipStream is software that helps you automate the execution of trading instructions you receive in Telegram. This page explains, in plain
+        language, what it does, what it does not do, and what stays your responsibility. It is meant to set honest expectations, not to hide
+        anything behind small print.
+      </p>
+      <S title="What PipStream does">
+        <p>Depending on how you set it up and which integrations you use, PipStream:</p>
+        <L>
+          <li>connects to the Telegram channels and groups that <b>you</b> select, through your own Telegram account, read-only;</li>
+          <li>reads posts in those sources and recognises the signal formats it supports (symbol, buy or sell, entry, stop loss, take profits, and follow-ups such as “close half” or “move SL to entry”);</li>
+          <li>turns supported instructions into structured trading commands;</li>
+          <li>sends eligible commands to the trading environment <b>you</b> connected: the PipStream Practice account, or your MetaTrader 4/5 terminal through the PipStream Expert Advisor;</li>
+          <li>applies the execution and risk settings <b>you</b> configured, such as lot size or risk per trade, limits on open trades and daily loss, and filters;</li>
+          <li>records each signal it processed and what happened to it, and shows your execution history and current status;</li>
+          <li>notifies you about outcomes and failures (in the app, by email or through the PipStream Telegram bot);</li>
+          <li>helps you monitor the automation: whether copying is on or paused, which channels are posting, and whether orders are being filled, refused or unanswered.</li>
+        </L>
+        <p>What it actually does for you depends on your configuration and on the integrations that are supported at the time.</p>
+      </S>
+      <S title="What PipStream does not do">
+        <L>
+          <li>It does not give investment advice or personalised financial recommendations.</li>
+          <li>It does not recommend which currency pairs, instruments or positions you should trade, or which channels to follow.</li>
+          <li>It does not create or publish trading signals.</li>
+          <li>It does not guarantee profitable trades or any return.</li>
+          <li>It does not guarantee that a third-party signal is accurate, honest or suitable for you.</li>
+          <li>It does not manage your funds or hold deposits. Your money stays with your broker.</li>
+          <li>It is not a broker, and it does not trade at its own discretion as a money manager. It only acts on the sources and settings you chose.</li>
+          <li>It does not take ownership or control of your trading account. You can disconnect it at any time.</li>
+          <li>It does not guarantee that every signal will be executed. Some will be skipped, refused or fail.</li>
+          <li>It does not remove trading risk, slippage, broker delays, outages or losses.</li>
+        </L>
+      </S>
+      <S title="What stays your responsibility">
+        <L>
+          <li>You choose your Telegram signal sources, and you decide whether to follow them.</li>
+          <li>You configure your own trading parameters and risk limits.</li>
+          <li>You choose and maintain your broker accounts, and follow your broker's terms.</li>
+          <li>You need to understand the risks of forex and CFD trading. Read the <Link className="font-semibold text-brand" to="/risk-disclosure">Risk Disclosure</Link>.</li>
+          <li>You should test your setup on the Practice account or a demo account before you consider live execution.</li>
+          <li>You remain responsible for monitoring your trading accounts and open positions.</li>
+        </L>
+      </S>
+      <S title="Technical limits">
+        <p>
+          Execution depends on services outside PipStream's control: Telegram, your broker, MetaTrader, your computer or VPS, our hosting
+          infrastructure and the internet in between. Any of them can be slow or unavailable.
+        </p>
+        <L>
+          <li>Signals can be malformed, ambiguous, delayed, duplicated, edited or deleted. PipStream skips what it can't read with confidence, and shows why.</li>
+          <li>Orders can be rejected by your broker, partly filled, or filled at a different price than expected (slippage).</li>
+          <li>If PipStream, your terminal or a connection is down, signals posted in that time may be missed, and open trades are not managed by PipStream until it is back.</li>
+        </L>
+      </S>
+      <S title="Regulatory status">
+        <p>
+          PipStream is a software product in a trial stage. It does not hold a licence from the Capital Markets Authority of Kenya or any other financial
+          regulator, and we do not claim that it is exempt from regulation. <Ph>regulatory position under review by counsel</Ph>
+        </p>
+      </S>
+      <S title="If something goes wrong">
+        <p>
+          Every signal's steps, times and outcome are in <b>Activity</b> in the app. Pause copying on Home to stop new trades straight away; trades
+          already open stay open until you close them at your broker. For help, email {CONTACT} or use <b>Send feedback</b> in the app.
+          More detail: <Link className="font-semibold text-brand" to="/how-it-works">How PipStream works</Link>, the <Link className="font-semibold text-brand" to="/terms">Terms of Service</Link> and
+          the <Link className="font-semibold text-brand" to="/software-licence">Software Licence</Link>.
+        </p>
+      </S>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ Software Licence Agreement */
+
+function Licence() {
+  return (
+    <>
+      <p>
+        This Software Licence Agreement (the “Licence”) sets out your right to use the PipStream software: the website and web app at pips.stream,
+        the PipStream Expert Advisor for MetaTrader, the PipStream Telegram bot and their documentation (the “Software”). It is between you and{' '}
+        <Ph>legal entity name and registration number: to be confirmed</Ph>, <Ph>registered address: to be confirmed</Ph> (“PipStream”, “we”).
+        It works together with the <Link className="font-semibold text-brand" to="/terms">Terms of Service</Link>.
+      </p>
+      <p>
+        <b>This is a software usage licence. It is not a licence, approval or authorisation from the Capital Markets Authority of Kenya or any
+        other regulator</b>, and it says nothing about PipStream's regulatory status.
+      </p>
+      <S title="1. Grant of licence">
+        <p>
+          Subject to this Licence and to your trial or plan, we grant you a limited, non-exclusive, non-transferable, revocable right to access and
+          use the Software for your own legitimate purposes, through your own account.
+        </p>
+      </S>
+      <S title="2. Restrictions">
+        <p>You must not:</p>
+        <L>
+          <li>resell, sublicense or redistribute access to the Software without our written permission;</li>
+          <li>share your account or credentials in a way that gets around account or plan limits;</li>
+          <li>reverse engineer, decompile or try to extract the source code, except where the law expressly allows it;</li>
+          <li>get around licensing, subscription or usage limits;</li>
+          <li>abuse, overload or interfere with the Software or the systems it runs on;</li>
+          <li>use the Software for anything unlawful;</li>
+          <li>try to access another user's account or trading environment without permission.</li>
+        </L>
+        <p>The <Link className="font-semibold text-brand" to="/acceptable-use">Acceptable Use Policy</Link> gives more detail.</p>
+      </S>
+      <S title="3. Ownership">
+        <p>
+          PipStream keeps all rights in the Software, its source code, the PipStream name and branding, the interface, the documentation and
+          related intellectual property. This Licence does not transfer any of them to you.
+        </p>
+        <p>
+          You keep ownership of your trading accounts, your configurations and your data. We use your data only as described in the{' '}
+          <Link className="font-semibold text-brand" to="/privacy">Privacy Policy</Link> and as the law allows.
+        </p>
+      </S>
+      <S title="4. Trial access">
+        <p>
+          PipStream is currently offered as a trial. Trial access may be limited, changed or withdrawn. We may limit, for example, the number of
+          Telegram sources, connected trading accounts, features or usage. Trial access is not a promise of permanent free access. Founding
+          members are covered by the <Link className="font-semibold text-brand" to="/founding-terms">Founding Member Offer</Link>.
+        </p>
+      </S>
+      <S title="5. Paid plans">
+        <p>
+          Paid plans are not on sale yet. When they are, the plan you buy sets which features and limits apply, and the
+          <Link className="font-semibold text-brand" to="/terms"> Terms of Service</Link> cover payment, renewal and cancellation.
+        </p>
+      </S>
+      <S title="6. Suspension and termination">
+        <p>
+          We may suspend or end your access for abuse, security threats, unlawful activity, non-payment where a paid plan applies, or a breach of
+          this Licence or the Terms. Where we reasonably can, we will tell you first and give you a chance to fix the problem. You can stop using
+          the Software and close your account at any time.
+        </p>
+        <p>
+          <b>Suspension or termination never automatically closes your open positions or removes their stop losses or take profits.</b> PipStream
+          stops sending new orders. You remain responsible for your trading environment and any positions in it.
+        </p>
+      </S>
+      <S title="7. Availability and third-party services">
+        <p>
+          The Software is provided subject to availability. It depends on services we do not control, including Telegram, brokers, MetaTrader,
+          hosting providers and internet connections, and these can affect how it performs. We may change, update or remove features.
+        </p>
+      </S>
+      <S title="8. Warranty">
+        <p>
+          We will provide the Software with reasonable care and skill. Beyond that, and to the extent the law allows, the Software is provided
+          “as is”: we do not promise it will be uninterrupted, error-free or suitable for a particular purpose, or that it will produce any
+          trading result.
+        </p>
+      </S>
+      <S title="9. Limitation of liability">
+        <p>
+          To the extent the law allows, we are not liable for trading losses, lost profits or indirect or consequential loss, and our total
+          liability to you is limited to the amount you paid us for the Software in the 3 months before the claim arose. These limits do not apply
+          to liability that cannot be limited or excluded by law, including under consumer protection law that applies to you, or to our fraud,
+          gross negligence or wilful misconduct. <Ph>limitation wording to be confirmed by legal review</Ph>
+        </p>
+      </S>
+      <S title="10. Changes to this Licence">
+        <p>
+          We may update this Licence. Each version shows its effective date at the top. If a change is material we will tell you by email or in
+          the app before it takes effect and ask you to accept the new version; the version you accepted and when are recorded on your account.
+          If you don't accept a change, you can stop using the Software.
+        </p>
+      </S>
+      <S title="11. Law and contact">
+        <p>
+          Governing law and courts: <Ph>to be confirmed by legal review</Ph>. This does not remove rights the law of your country gives you.
+          Questions about this Licence: {CONTACT}.
+        </p>
       </S>
     </>
   )

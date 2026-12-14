@@ -106,13 +106,14 @@ export default function Auth({ mode }: { mode: 'signup' | 'login' }) {
           required
         />
         {signup && <RiskSummary />}
+        {signup && <p className="text-[13px] text-ink-3">Before you start: <LegalLink to="/what-we-do">what PipStream does and doesn't do</LegalLink>.</p>}
         {signup && (
           <label className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-3.5 text-[14px] leading-snug text-ink-2">
             <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--brand)]" checked={f.accept_terms}
               onChange={(e) => setF({ ...f, accept_terms: e.target.checked })} required />
             <span>
-              I am 18 or older and I accept the <LegalLink to="/terms">Terms of Service</LegalLink>, <LegalLink to="/privacy">Privacy Policy</LegalLink> and{' '}
-              <LegalLink to="/risk">Risk Disclosure</LegalLink>. I understand forex trading is high risk and PipStream is not financial advice.
+              I am 18 or older and I accept the <LegalLink to="/terms">Terms of Service</LegalLink>, <LegalLink to="/software-licence">Software Licence</LegalLink>, <LegalLink to="/privacy">Privacy Policy</LegalLink> and{' '}
+              <LegalLink to="/risk-disclosure">Risk Disclosure</LegalLink>. I understand forex trading is high risk and PipStream is not financial advice.
               {err?.field('accept_terms') && <span className="mt-1.5 block text-down">{err.field('accept_terms')}</span>}
             </span>
           </label>
@@ -188,8 +189,8 @@ function GoogleFinish({ onBack }: { onBack: () => void }) {
       <label className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-3.5 text-[14px] leading-snug text-ink-2">
         <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--brand)]" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
         <span>
-          I am 18 or older and I accept the <LegalLink to="/terms">Terms of Service</LegalLink>, <LegalLink to="/privacy">Privacy Policy</LegalLink> and{' '}
-          <LegalLink to="/risk">Risk Disclosure</LegalLink>. I understand forex trading is high risk and PipStream is not financial advice.
+          I am 18 or older and I accept the <LegalLink to="/terms">Terms of Service</LegalLink>, <LegalLink to="/software-licence">Software Licence</LegalLink>, <LegalLink to="/privacy">Privacy Policy</LegalLink> and{' '}
+          <LegalLink to="/risk-disclosure">Risk Disclosure</LegalLink>. I understand forex trading is high risk and PipStream is not financial advice.
         </span>
       </label>
       {err && <ErrorNote>{err.field('accept_terms') ?? err.field('google') ?? err.message}</ErrorNote>}

@@ -58,7 +58,8 @@ export type Broker = { id: string; connector: 'paper' | 'ea_bridge' | 'metaapi' 
 export type BrokerMoney = { kind: 'demo' | 'real' | 'unknown'; confirmed: boolean; needs_confirm: boolean; suffix: string | null }
 export type Style = { id: Rule['style']; label: string; blurb: string }
 /** `price` is the real price, in `currency` (US dollars). `local` is only an estimate in the currency the customer chose. */
-export type Plan = { id: string; name: string; price: number; currency: string; live: boolean; brokers: number; local?: { currency: string; amount: number } | null }
+export type Plan = { id: string; name: string; price: number; currency: string; live: boolean; brokers: number; local?: { currency: string; amount: number } | null
+  interval?: 'month' | 'year'; description?: string | null; channels?: number | null; hosted_mt?: boolean }
 export type Pricing = {
   plans: Plan[]
   display_currency: string

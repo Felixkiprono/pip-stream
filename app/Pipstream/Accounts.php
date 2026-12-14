@@ -10,6 +10,7 @@ use App\Models\CopyRule;
 use App\Models\TelegramAccount;
 use App\Models\User;
 use App\Notifications\Welcome;
+use App\Pipstream\Billing\Entitlements;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -161,10 +162,7 @@ class Accounts
             'founding_member' => (bool) $user->founding_number,
             'until' => $b?->current_period_end,
             'days_left' => $b?->current_period_end ? max(0, (int) ceil(now()->diffInDays($b->current_period_end, false))) : null,
-            'limits' => [
-                'brokers' => (int) ($p?->max_accounts ?? 1),
-                'live' => (bool) ($p?->allow_live ?? false),
-            ],
+            'limits' => Entitlements::resolve($b)['limits'],
             'usage' => [
                 'brokers' => $user->brokerAccounts()->where('connector', '!=', 'paper')->count(),
                 'channels' => DB::table('subscriptions')->where('user_id', $user->id)->count(),

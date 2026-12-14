@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPrefixedId;
+use App\Pipstream\Billing\Entitlements;
 use Illuminate\Database\Eloquent\Model;
 
 class BillingSubscription extends Model
@@ -17,16 +18,17 @@ class BillingSubscription extends Model
 
     public const CREATED_AT = null;
 
-    protected $casts = ['current_period_end' => 'datetime'];
+    protected $casts = ['current_period_end' => 'datetime', 'grace_until' => 'datetime', 'canceled_at' => 'datetime',
+        'last_event_at' => 'datetime', 'cancel_at_period_end' => 'boolean'];
 
     public function plan()
     {
         return $this->belongsTo(Plan::class);
     }
 
+    /** Rules in App\Pipstream\Billing\Entitlements. */
     public function isEntitled(): bool
     {
-        return in_array($this->status, ['trialing', 'active'], true)
-            && ($this->current_period_end === null || $this->current_period_end->isFuture());
+        return in_array(Entitlements::state($this), ['lifetime', 'trial', 'active', 'canceling', 'grace'], true);
     }
 }

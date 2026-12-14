@@ -64,7 +64,7 @@ class AuthController extends Controller
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
             'password' => ['required', Password::min(8)],
             'accept_terms' => ['accepted'],
-        ], ['accept_terms.accepted' => 'Please accept the Terms, Privacy Policy and Risk Disclosure to continue.']);
+        ], ['accept_terms.accepted' => 'Please accept the Terms, Software Licence, Privacy Policy and Risk Disclosure to continue.']);
         unset($data['accept_terms']);
         $data['email'] = strtolower($data['email']);
         $user = User::create($data + ['role' => 'customer']);

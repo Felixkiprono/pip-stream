@@ -43,7 +43,7 @@ final class Inbox
     public static function welcome(User $user): void
     {
         $user->notify(new InboxMessage('Welcome to PipStream',
-            "Here's the short version of getting set up:\n\n1. Connect your Telegram so PipStream can read the channels you follow.\n2. Pick a channel and a copy style.\n3. Try it on the practice account first, then add your broker when you're ready.\n\nThe setup guide walks through each step in about two minutes. Messages from the PipStream team land here too.",
+            "Connect Telegram, pick a channel, try it on practice, then add your broker. The guide takes two minutes.",
             '/app/guide', 'Open the setup guide', false, null, 'notice'));
     }
 }

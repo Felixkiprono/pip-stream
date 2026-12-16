@@ -25,9 +25,9 @@ const ICON: Record<string, [any, string]> = {
   notice: [Mail, 'text-brand bg-brand-soft'],
 }
 const MESSAGE_KINDS = ['message', 'notice']
-type Filter = 'all' | 'messages' | 'problems' | 'trades'
-const FILTERS: [Filter, string][] = [['all', 'All'], ['messages', 'Messages'], ['problems', 'Problems'], ['trades', 'Trades']]
-type Resp = { alerts: Alert[]; page: number; pages: number; total: number; unread: number; unread_by: Record<Exclude<Filter, 'all'>, number> }
+type Filter = 'all' | 'messages' | 'problems'
+const FILTERS: [Filter, string][] = [['all', 'All'], ['messages', 'Messages'], ['problems', 'Problems']]
+type Resp = { alerts: Alert[]; page: number; pages: number; total: number; unread: number; unread_by: Record<'messages' | 'problems' | 'trades', number> }
 
 /**
  * The Inbox: messages from the PipStream team and system notices, with every trade alert,
@@ -100,8 +100,7 @@ export default function Alerts() {
                       <span className={clsx('font-semibold', !a.read && 'text-brand')}>{a.title}</span>
                       <span className="shrink-0 text-xs text-ink-3">{ago(a.at)}</span>
                     </span>
-                    {isMsg && <span className="block text-xs font-semibold text-ink-3">From {a.from ?? 'PipStream'}</span>}
-                    <span className={clsx('block text-sm text-ink-2 tabular', isMsg && 'line-clamp-2')}>{a.body}</span>
+                    <span className="line-clamp-2 text-sm text-ink-2 tabular">{a.body}</span>
                   </span>
                   <ChevronRight className="size-5 shrink-0 text-ink-3" />
                   </Link>
@@ -123,9 +122,7 @@ export default function Alerts() {
         </Card>
       ) : (
         <p className="rounded-3xl bg-surface-2 p-6 text-center text-ink-2">
-          {filter === 'messages' ? 'Messages and guides from the PipStream team show up here.'
-            : filter === 'problems' ? 'No problems. Failed or skipped signals and MetaTrader going offline would show up here.'
-            : 'Messages from the team, every copied trade, close and skipped signal show up here.'}
+          {filter === 'messages' ? 'No messages yet.' : filter === 'problems' ? 'No problems. All good.' : 'Nothing here yet.'}
         </p>
       )}
     </Page>

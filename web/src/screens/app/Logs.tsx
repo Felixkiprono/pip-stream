@@ -152,7 +152,7 @@ export function SignalLog() {
 
 /* ------------------------------------------------------------------ Parsing log */
 
-const PARSE_TABS: [string, string][] = [['missed', 'Missed signals'], ['chatter', 'Chat & promos'], ['', 'All']]
+const PARSE_TABS: [string, string][] = [['missed', 'Missed signals'], ['chatter', 'Chat & promos']]
 
 /**
  * Posts from your channels that PipStream did not copy, each with the reason in plain words and
@@ -160,7 +160,7 @@ const PARSE_TABS: [string, string][] = [['missed', 'Missed signals'], ['chatter'
  */
 export function ParsingLog() {
   const [params, setParams] = useSearchParams()
-  const tab = params.get('show') ?? 'missed'
+  const tab = params.get('show') === 'chatter' ? 'chatter' : 'missed'
   const [channel, setChannel] = useParam('channel')
   const qs = new URLSearchParams(Object.entries({ status: 'ignored', ignored: tab, channel }).filter(([, v]) => v)).toString()
   const q = useInfiniteQuery({
@@ -189,10 +189,7 @@ export function ParsingLog() {
   }
   return (
     <Page title="Parsing log">
-      <p className="text-[15px] text-ink-2">
-        Posts from your channels that PipStream read but didn't copy, and why. Channels post lots that isn't a trade, and PipStream only copies a post when it is clear and safe to.
-        Think one was a real signal? <b className="text-ink">Try it</b> in the parser to see exactly how it reads, or <b className="text-ink">Report</b> it and we'll teach PipStream that format.
-      </p>
+      <p className="text-[15px] text-ink-2">Posts from your channels that weren't copied, and why.</p>
       <Chips label="Show" value={tab} onChange={setTab} items={PARSE_TABS.filter(([k]) => !(hidden && k === 'chatter')).map(([k, l]) => [k, l, counts[k]])} />
       {first && (hidden ? (
         <p className="text-sm text-ink-3">Chat & promo posts are hidden. <button disabled={busy} className="font-semibold text-brand" onClick={() => setNoise(false)}>Show them again</button></p>
@@ -203,7 +200,7 @@ export function ParsingLog() {
         <Chips label="Channel" value={channel} onChange={setChannel} items={[['', 'All channels'], ...first.channels.map((c) => [c.id, c.title] as [string, string])]} />
       )}
       {!first ? <Spinner /> : !rows.length ? (
-        <Card><p className="py-6 text-center text-ink-3">{tab === 'missed' ? 'No missed signals. Every post that looked like a trade was copied or handled by your rules.' : 'Nothing here yet.'}</p></Card>
+        <Card><p className="py-6 text-center text-ink-3">{tab === 'missed' ? 'No missed signals.' : 'Nothing here yet.'}</p></Card>
       ) : (
         <div className="space-y-3">
           {rows.map((r, i) => (
@@ -223,7 +220,7 @@ function MissedPost({ r }: { r: SignalRow }) {
   const i = r.ignored
   const [open, setOpen] = useState(false)
   const text = (r.text ?? '').trim()
-  const long = text.split('\n').length > 6 || text.length > 320
+  const long = text.split('\n').length > 4 || text.length > 220
   // a post with only media carries a note like "(a sticker)" in place of text: nothing to try
   const note = /^\(.*\)$/.test(text)
   const tryIt = `/app/sandbox?${new URLSearchParams({ text: text.slice(0, 2000), channel: r.channel_id }).toString()}`
@@ -237,7 +234,7 @@ function MissedPost({ r }: { r: SignalRow }) {
       </div>
       {text ? (
         <div>
-          <pre className={clsx('rounded-xl bg-surface-2 p-3 font-mono text-[13px] whitespace-pre-wrap break-words text-ink-2', !open && long && 'max-h-36 overflow-hidden')}>{text}</pre>
+          <pre className={clsx('rounded-xl bg-surface-2 p-3 font-mono text-[13px] whitespace-pre-wrap break-words text-ink-2', !open && long && 'max-h-24 overflow-hidden')}>{text}</pre>
           {long && <button className="mt-1 text-xs font-semibold text-brand" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show the whole post'}</button>}
         </div>
       ) : <p className="rounded-xl bg-surface-2 p-3 text-sm text-ink-3">No text in this post.</p>}
@@ -248,7 +245,7 @@ function MissedPost({ r }: { r: SignalRow }) {
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {text && !note && <Link to={tryIt} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand-soft px-3 text-sm font-semibold text-brand"><FlaskConical className="size-4" /> Try it in the parser</Link>}
+        {text && !note && <Link to={tryIt} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand-soft px-3 text-sm font-semibold text-brand"><FlaskConical className="size-4" /> Try it</Link>}
         {!i?.not_a_trade && (
           <button className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-surface-2 px-3 text-sm font-semibold text-ink-2"
             onClick={() => openFeedback({ category: 'signals', kind: 'problem', signalId: r.id, prompt: 'This post was a real signal but wasn\'t copied. Tell us what it should have done.' })}>

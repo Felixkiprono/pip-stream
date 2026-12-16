@@ -11,11 +11,9 @@ export const RELEASES: Release[] = [
     date: '2026-12-16',
     title: 'See every post, and why',
     items: [
-      'New Parsing log: see the posts from your channels that were not copied, and a simple reason for each one.',
-      'When a post is skipped, we now tell you why in plain words and what you can do about it.',
-      'You can hide chat, promo and result posts so you only see the signals that matter.',
-      'We now catch more signals, like "BUYING", "SELLING", "Buy-Limit" and posts that only show arrows or emojis.',
-      'Screenshots of Telegram or MetaTrader are read more cleanly.',
+      'New Parsing log: posts that were not copied, and why.',
+      'Hide chat and promo posts so you only see what matters.',
+      'More signal styles and screenshots are read correctly.',
     ],
   },
   {

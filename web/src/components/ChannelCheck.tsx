@@ -229,7 +229,7 @@ export function TestSteps({ t }: { t: SelfTest }) {
       ) : (
         <>
           <Line ok title="Post arrived" detail={t.arrived?.seconds != null ? `${t.arrived.seconds} s after you posted it${t.arrived.edited ? ' (edited post)' : ''}.` : null} />
-          {t.parse && <Line ok={t.parse.status !== 'rejected'} title={t.parse.status === 'parsed' ? 'Read as a signal' : t.parse.status === 'ping' ? 'Delivery works' : 'Not read as a signal'} detail={t.parse.text} />}
+          {t.parse && <Line ok={t.parse.status !== 'rejected'} title={t.parse.status === 'parsed' ? 'Read as a signal' : t.parse.status === 'ping' ? 'Delivery works' : 'Not copied'} detail={t.parse.text} />}
           {t.parse?.status === 'parsed' && !t.plan && <Line wait title="Working out what would be copied…" />}
           {t.plan && (
             <Line

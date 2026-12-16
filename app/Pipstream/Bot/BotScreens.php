@@ -509,7 +509,7 @@ class BotScreens
         foreach ($stages as $st) {
             $lines[] = ($icon[$st['status']] ?? '•').' '.$st['label'].(isset($st['ms']) && $st['ms'] !== null ? ' ('.self::ms((int) $st['ms']).')' : '');
             if (! empty($st['detail'])) {
-                $lines[] = '    '.self::short((string) $st['detail'], 160);
+                $lines[] = '    '.self::short((string) $st['detail'], 260);
             }
         }
         $lines[] = '';

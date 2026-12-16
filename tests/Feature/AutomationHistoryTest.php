@@ -96,12 +96,12 @@ class AutomationHistoryTest extends TestCase
         $this->assertArrayNotHasKey($before, $rows->all());
         $this->assertArrayNotHasKey($hidden, $rows->all());
 
-        $this->getJson('/api/v1/history?status=ignored')->assertJsonPath('rows.0.id', $chat);
+        $this->getJson('/api/v1/history?status=ignored')->assertJsonPath('rows.0.id', $chat)->assertJsonPath('rows.0.ignored.title', 'Not copied');
         $this->getJson('/api/v1/history?status=failed')->assertJsonCount(1, 'rows');
 
         // outcome tabs: counts under the same filters, never counting other customers' signals
         $counts = $this->getJson('/api/v1/history')->json('counts');
-        $this->assertSame(['all' => 4, 'executed' => 1, 'failed' => 1, 'skipped' => 0, 'submitted' => 1, 'no_action' => 1], $counts);
+        $this->assertSame(['all' => 4, 'executed' => 1, 'failed' => 1, 'skipped' => 0, 'submitted' => 1, 'no_action' => 1, 'ignored' => 1, 'missed' => 1, 'chatter' => 0], $counts);
         $this->assertSame(0, $this->getJson('/api/v1/history?symbol=EURUSD')->json('counts.all'));
         // a filled signal links to the trade it opened
         $this->assertSame(['open' => 1, 'closed' => 0, 'open_profit' => null], $rows[$filled]['positions']);

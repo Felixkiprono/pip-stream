@@ -127,7 +127,7 @@ class ChannelTest
                 'status' => $parse['status'], 'confidence' => $parse['confidence'] ?? null,
                 'text' => match ($parse['status']) {
                     'ping' => 'Only the code was posted, so there was no signal to read. That is fine for a delivery check.',
-                    'rejected' => 'Not read as a signal: '.self::reason($parse['reason'] ?? '').'.',
+                    'rejected' => 'Not copied: '.self::reason($parse['reason'] ?? ''),
                     default => 'Read as: '.self::summary($parse['signal'] ?? []),
                 },
                 'signal' => $parse['signal'] ?? null,
@@ -193,29 +193,10 @@ class ChannelTest
         return self::n($total).' lots of '.$legs[0]['symbol'].(count($legs) > 1 ? ' in '.count($legs).' trades, one per TP' : '');
     }
 
+    /** Why a post was not copied, in plain words: "Title. Why. What you can do". */
     public static function reason(string $r): string
     {
-        // a signal sent as a picture: its text was read from the photo
-        if (str_ends_with($r, ':from_photo')) {
-            $base = substr($r, 0, -strlen(':from_photo'));
-
-            return match ($base) {
-                'missing_sl', 'low_confidence' => 'it was read from a photo, and photo signals need a clear stop-loss',
-                default => self::reason($base).' (read from the photo)',
-            };
-        }
-
-        return match ($r) {
-            'empty' => 'the post had no text',
-            'media_only' => 'the post was only a picture with no text we could read',
-            'ignored_pattern' => 'it matches this channel\'s ignore list (promos, adverts)',
-            'info_update', 'noise_prefilter' => 'there is no buy/sell with a price in it',
-            'no_symbol' => 'no instrument we know (like XAUUSD or EURUSD)',
-            'conflicting_sides' => 'it says both buy and sell',
-            'missing_sl' => 'it has no stop-loss, which this channel requires',
-            'unclassified' => 'it was not clear enough to trade safely',
-            default => str_replace('_', ' ', $r) ?: 'unclear',
-        };
+        return IgnoredPost::line($r);
     }
 
     public static function limit(string $l, string $detail = ''): string

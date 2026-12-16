@@ -33,7 +33,7 @@ class History
         'order request' => 'An instruction PipStream sent to your trading account (attempted, not yet a trade).',
         'broker response' => 'What your MetaTrader terminal or broker answered: filled, refused, or nothing.',
         'confirmed on account' => 'A position PipStream later saw open on your account with the broker\'s ticket.',
-        'ignored' => 'Not read as a trading instruction (chat, news, an unclear message).',
+        'ignored' => 'Not copied. Each one says why in plain words: chat or results, no stop loss, or not clear enough to trade safely.',
         'no_action' => 'Understood, but none of your copy rules acted on it (rule off, filters, observe-only mode).',
         'skipped' => 'Stopped by a safety rule or one of your limits. The reason is shown.',
         'submitted' => 'Order request sent, no answer recorded yet.',
@@ -82,7 +82,8 @@ class History
             $q->whereExists(fn ($q2) => $intents($q2)->where('i.broker_account_id', $f['account']));
         }
         match ($f['status'] ?? null) {
-            'ignored' => $q->where('s.status', 'rejected'),
+            'ignored' => $q->where('s.status', 'rejected')->when(in_array($f['ignored'] ?? null, ['missed', 'chatter'], true), fn ($q) => $f['ignored'] === 'chatter'
+                ? $q->whereIn('s.reason', IgnoredPost::chatterCodes()) : $q->where(fn ($w) => $w->whereNull('s.reason')->orWhereNotIn('s.reason', IgnoredPost::chatterCodes()))),
             'executed' => $q->whereExists(fn ($q2) => $orders($q2, ['executed'])),
             'failed' => $q->whereExists(fn ($q2) => $orders($q2, ['failed', 'rejected'])),
             'skipped' => $q->whereExists($skips),
@@ -141,6 +142,11 @@ class History
                 'edit' => (int) $s->edit_version, 'kind' => $s->kind, 'symbol' => $s->symbol, 'side' => $s->side,
                 'entry' => $p['entry'] ?? null, 'sl' => $p['sl'] ?? null, 'tps' => $p['tps'] ?? [],
                 'parser' => $s->status, 'parser_reason' => $s->status === 'rejected' ? $s->reason : null,
+                // why a post wasn't copied, in plain words (title, why, what you can do)
+                'ignored' => $s->status === 'rejected' ? array_diff_key(IgnoredPost::explain($s->reason), ['code' => 1]) : null,
+                // the post as received (or as read from its picture), so a missed post can be checked and tried again
+                'text' => $s->status === 'rejected' ? mb_substr((string) ($p['raw_text'] ?? ''), 0, 1500) : null,
+                'ocr_confidence' => $s->status === 'rejected' ? ($p['ocr_confidence'] ?? null) : null,
                 'outcome' => $outcome, 'reason' => $skip['body'] ?? ($bad ? $os->whereIn('status', ['failed', 'rejected'])->first()->error : null),
                 'legs' => $mine->count(), 'filled' => $ok, 'failed' => $bad,
                 'latency_ms' => $os->where('status', 'executed')->min('latency_ms'),
@@ -177,8 +183,8 @@ class History
             'label' => 'Post received from '.($story['channel']['title'] ?? 'the channel'), 'detail' => $posted ? null : 'Channel post time not recorded; PipStream\'s receive time shown.'];
         $out[] = ['stage' => 'parsed', 'record' => 'recorded', 'status' => $s->status === 'parsed' ? 'done' : 'stopped', 'at' => $iso($s->created_at),
             'ms' => $ms($posted, $s->created_at),
-            'label' => $s->status === 'parsed' ? 'Read as '.strtoupper((string) $s->kind).' '.($s->symbol ?? '').' '.strtoupper((string) $s->side) : 'Not read as a trading instruction',
-            'detail' => $s->status === 'parsed' ? null : $s->reason];
+            'label' => $s->status === 'parsed' ? 'Read as '.strtoupper((string) $s->kind).' '.($s->symbol ?? '').' '.strtoupper((string) $s->side) : 'Not copied: '.IgnoredPost::explain($s->reason)['title'],
+            'detail' => $s->status === 'parsed' ? null : trim(IgnoredPost::explain($s->reason)['why'].' '.(IgnoredPost::explain($s->reason)['tip'] ?? ''))];
         if ($s->status !== 'parsed') {
             return $out;
         }

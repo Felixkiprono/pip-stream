@@ -776,8 +776,8 @@ class BotUpdates
 
             return;
         }
-        $why = str_replace('_', ' ', (string) ($res['reason'] ?? 'not a signal'));
-        $this->api->send($chatId, "🤔 PipStream doesn't see a trade signal in this post{$from} ({$why}), so nothing would be copied.\n\n"
+        $e = \App\Pipstream\IgnoredPost::explain((string) ($res['reason'] ?? ''));
+        $this->api->send($chatId, "🤔 This post{$from} wouldn't be copied: {$e['title']}.\n\n{$e['why']}".($e['tip'] ? "\n\n💡 {$e['tip']}" : '')."\n\n"
             .'If it is a signal, tap below and our team will teach PipStream to read it.', [['🚩 It is a signal, tell the team' => 'rp']]);
     }
 

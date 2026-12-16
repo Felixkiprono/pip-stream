@@ -14,6 +14,8 @@ import { Chips } from './Logs'
 export type Row = {
   id: string; at: string; channel: string | null; channel_id: string; message_id: number; edit: number; kind: string | null; symbol: string | null; side: string | null
   entry: unknown; sl: number | null; tps: number[]; parser: string; parser_reason: string | null; outcome: string; reason: string | null
+  ignored?: { title: string; why: string; tip: string | null; not_a_trade: boolean; from_photo: boolean } | null
+  text?: string | null; ocr_confidence?: number | null
   legs: number; filled: number; failed: number; latency_ms: number | null; tickets: string[]; accounts: { label: string; kind: string }[]; trace_id: string | null
   closed_profit: number | null; positions?: { open: number; closed: number; open_profit: number | null }
 }
@@ -27,13 +29,13 @@ export const OUTCOMES: Record<string, [string, 'up' | 'down' | 'warn' | 'neutral
   submitted: ['Sent, waiting', 'brand'],
   skipped: ['Skipped by a rule', 'warn'],
   no_action: ['No action', 'neutral'],
-  ignored: ['Not a signal', 'neutral'],
+  ignored: ['Not copied', 'neutral'],
 }
 
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /** Outcome tabs: the outcomes a customer acts on, each with its count under the other filters. */
-export const OUTCOME_TABS: [string, string][] = [['', 'All'], ['executed', 'Filled'], ['failed', 'Refused'], ['skipped', 'Skipped'], ['submitted', 'Waiting'], ['no_action', 'No action']]
+export const OUTCOME_TABS: [string, string][] = [['', 'All'], ['executed', 'Filled'], ['failed', 'Refused'], ['skipped', 'Skipped'], ['submitted', 'Waiting'], ['no_action', 'No action'], ['ignored', 'Not copied']]
 
 /** "Today", "Yesterday" or "Fri 11 Dec", in the browser's time zone. */
 export function dayLabel(iso: string): string {
@@ -59,6 +61,26 @@ function TradesLink({ r }: { r: Row }) {
   )
 }
 
+/** Why a post wasn't copied: a short title, and the calm reason on hover / for screen readers. */
+export function IgnoredWhy({ i }: { i: NonNullable<Row['ignored']> }) {
+  return (
+    <span className="mt-0.5 block max-w-[260px] text-xs" title={[i.why, i.tip].filter(Boolean).join(' ')}>
+      <span className="font-semibold text-ink-2">{i.title}</span>
+      <span className="block text-ink-3">{i.why}</span>
+    </span>
+  )
+}
+
+/** Shown above the "Not copied" list: what it is, without alarm. */
+export function IgnoredNote() {
+  return (
+    <p className="rounded-2xl bg-surface-2 p-3 text-sm text-ink-2">
+      Channels post plenty that isn't a trade: greetings, promos, results. PipStream only copies a post when it is clear and safe to,
+      so each one here says why it was left alone. If a real signal ended up here, open it and tap <b>Report</b>, and we'll teach PipStream to read it.
+    </p>
+  )
+}
+
 /** Automation history: every signal from the channels you follow and what PipStream did with it. */
 export default function History() {
   const [f, setF] = useState({ status: '', channel: '', account: '', symbol: '', from: '', to: '' })
@@ -77,7 +99,8 @@ export default function History() {
       </span>
     }>
       <p className="text-[15px] text-ink-2">Every signal from the channels you follow, and exactly what PipStream did with it. Open one to see each step with its time.</p>
-      <Chips label="Outcome" value={f.status} onChange={(v) => set('status', v)} items={[...OUTCOME_TABS.map(([k, l]) => [k, l, d?.counts?.[k || 'all']] as [string, string, number?]), ...(f.status === 'ignored' ? [['ignored', 'Not a signal'] as [string, string]] : [])]} />
+      <Chips label="Outcome" value={f.status} onChange={(v) => set('status', v)} items={OUTCOME_TABS.map(([k, l]) => [k, l, d?.counts?.[k || 'all']] as [string, string, number?])} />
+      {f.status === 'ignored' && <IgnoredNote />}
       <Card className="grid grid-cols-2 gap-2 p-3 md:grid-cols-5">
         <Select label="Channel" value={f.channel} onChange={(v) => set('channel', v)} options={[['', 'All channels'], ...(d?.channels ?? []).map((c) => [c.id, c.title] as [string, string])]} />
         <Select label="Account" value={f.account} onChange={(v) => set('account', v)} options={[['', 'All accounts'], ...(d?.accounts ?? []).map((a) => [a.id, `${a.label} (${a.kind})`] as [string, string])]} />
@@ -113,7 +136,7 @@ export default function History() {
                         <span className="block text-xs text-ink-3 tabular">{r.kind}{r.sl != null ? ` · SL ${price(r.sl)}` : ''}{r.tps?.length ? ` · TP ${r.tps.map(price).join('/')}` : ''}{r.edit ? ' · edit' : ''}</span>
                       </td>
                       <td className="p-3 text-xs">{r.accounts.map((a) => <span key={a.label} className="mr-1 inline-block"><Badge tone={a.kind === 'practice' ? 'neutral' : 'brand'}>{a.label}</Badge></span>)}</td>
-                      <td className="p-3"><Badge tone={tone}>{label}</Badge>{r.reason && <span className="mt-0.5 block max-w-[220px] truncate text-xs text-ink-3" title={r.reason}>{r.reason}</span>}<TradesLink r={r} /></td>
+                      <td className="p-3"><Badge tone={tone}>{label}</Badge>{r.ignored ? <IgnoredWhy i={r.ignored} /> : r.reason && <span className="mt-0.5 block max-w-[220px] truncate text-xs text-ink-3" title={r.reason}>{r.reason}</span>}<TradesLink r={r} /></td>
                       <td className="p-3 text-right"><Link to={`/app/activity/${r.id}`} className="inline-flex items-center gap-1 font-semibold text-brand">Inspect <ChevronRight className="size-4" /></Link></td>
                     </tr>
                     </Fragment>

@@ -224,7 +224,7 @@ class ChannelController extends Controller
 
                 return ['id' => $s->id, 'status' => $s->status, 'at' => $s->created_at,
                     'posted_at' => $pl['source']['posted_at'] ?? null, 'text' => mb_strimwidth($pl['raw_text'] ?? '', 0, 140, '…'),
-                    'read_as' => $s->status === 'parsed' ? ChannelTest::summary($pl) : 'Not a signal: '.ChannelTest::reason((string) $s->reason)];
+                    'read_as' => $s->status === 'parsed' ? ChannelTest::summary($pl) : 'Not copied: '.\App\Pipstream\IgnoredPost::explain((string) $s->reason)['title']];
             });
 
         return ['checks' => $checks, 'ok' => collect($checks)->every('ok'), 'last_post_at' => $last, 'recent' => $recent,

@@ -69,7 +69,7 @@ class ChannelTestTest extends TestCase
         $res = $this->getJson("/api/v1/channels/{$ch}/check")->assertOk()
             ->assertJsonPath('checks.0.ok', true)->assertJsonPath('checks.1.ok', true)
             ->assertJsonPath('checks.2.ok', false)   // no engine heartbeat in tests
-            ->assertJsonPath('recent.0.read_as', 'Not a signal: there is no buy/sell with a price in it')
+            ->assertJsonPath('recent.0.read_as', 'Not copied: Not a trade signal')
             ->assertJsonPath('can_place', true);
         $this->assertSame('Trades go to Practice account', $res->json('checks.4.label'));
 

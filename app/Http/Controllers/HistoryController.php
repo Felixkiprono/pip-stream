@@ -23,6 +23,7 @@ class HistoryController extends Controller
             'from' => ['nullable', 'date'], 'to' => ['nullable', 'date'], 'channel' => ['nullable', 'string', 'max:40'],
             'account' => ['nullable', 'string', 'max:40'], 'symbol' => ['nullable', 'string', 'max:20'],
             'status' => ['nullable', 'in:'.implode(',', History::OUTCOMES)], 'include_ignored' => ['nullable', 'boolean'],
+            'ignored' => ['nullable', 'in:missed,chatter'],
             'page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'tz' => ['nullable', 'timezone:all'],
             'format' => ['nullable', 'in:csv,json'],
         ]);
@@ -41,8 +42,11 @@ class HistoryController extends Controller
         return [
             'rows' => History::rows($u->id, $signals->take($per)),
             // signals per outcome under the same filters, for the outcome tabs
-            'counts' => collect(['all' => null, 'executed' => 'executed', 'failed' => 'failed', 'skipped' => 'skipped', 'submitted' => 'submitted', 'no_action' => 'no_action'])
-                ->map(fn ($st) => History::filtered($u->id, ['status' => $st] + $f)->count()),
+            'counts' => collect(['all' => null, 'executed' => 'executed', 'failed' => 'failed', 'skipped' => 'skipped', 'submitted' => 'submitted', 'no_action' => 'no_action', 'ignored' => 'ignored'])
+                ->map(fn ($st) => History::filtered($u->id, ['status' => $st] + array_diff_key($f, ['ignored' => 1]))->count())
+                // the parsing log's tabs: missed signals vs chat and promos
+                ->put('missed', History::filtered($u->id, ['status' => 'ignored', 'ignored' => 'missed'] + $f)->count())
+                ->put('chatter', History::filtered($u->id, ['status' => 'ignored', 'ignored' => 'chatter'] + $f)->count()),
             'page' => $page, 'more' => $signals->count() > $per,
             'channels' => DB::table('subscriptions')->join('channels', 'channels.id', '=', 'subscriptions.channel_id')
                 ->where('subscriptions.user_id', $u->id)->orderBy('channels.title')->get(['channels.id', 'channels.title']),
@@ -115,7 +119,7 @@ class HistoryController extends Controller
 
             return [$row['at'], $at->copy()->setTimezone($tz)->format('Y-m-d H:i:s'), $row['channel'], $row['message_id'], $row['edit'], $row['kind'],
                 $row['symbol'], $row['side'], is_array($row['entry']) ? json_encode($row['entry']) : $row['entry'], $row['sl'],
-                implode(' ', (array) $row['tps']), $row['parser'], $row['outcome'], $row['reason'], $row['legs'], $row['filled'], $row['failed'],
+                implode(' ', (array) $row['tps']), $row['parser'], $row['outcome'], $row['reason'] ?? ($row['ignored'] ? $row['ignored']['title'] : null), $row['legs'], $row['filled'], $row['failed'],
                 $row['latency_ms'], implode(' ', $row['tickets']->all()), collect($row['accounts'])->map(fn ($a) => $a['label'].' ('.$a['kind'].')')->implode('; '),
                 $row['closed_profit'], $row['trace_id']];
         };

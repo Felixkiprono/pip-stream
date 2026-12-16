@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { CheckCircle2, CircleAlert, FlaskConical, ShieldCheck } from 'lucide-react'
-import { Fragment, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { Page, Section } from '../../components/AppShell'
 import { openFeedback } from '../../components/Feedback'
 import { Badge, Button, Card, ErrorNote } from '../../components/ui'
@@ -12,7 +12,7 @@ import type { Broker, MyChannel } from '../../lib/types'
 
 type Decoded =
   | { status: 'parsed'; line: string; signal: Record<string, any>; confidence: number | null }
-  | { status: 'rejected'; reason: string; confidence: number | null }
+  | { status: 'rejected'; reason: string; title?: string; why?: string; tip?: string | null; confidence: number | null }
 
 const EXAMPLES: [string, string][] = [
   ['Gold buy', 'XAUUSD BUY 2348-2350\nSL 2340\nTP 2360 / 2375'],
@@ -36,12 +36,16 @@ export default function Sandbox() {
 }
 
 function TrySignal() {
-  const [text, setText] = useState(EXAMPLES[0][1])
-  const [channel, setChannel] = useState('')
+  // opened from the Parsing log: ?text=<the post>&channel=<its channel>
+  const [params] = useSearchParams()
+  const [text, setText] = useState(params.get('text') || EXAMPLES[0][1])
+  const [channel, setChannel] = useState(params.get('channel') ?? '')
   const [res, setRes] = useState<Decoded | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const chq = useQuery({ queryKey: ['channels'], queryFn: () => api<{ channels: MyChannel[] }>('channels') })
+  // a post opened from the Parsing log is read straight away
+  useEffect(() => { if (params.get('text')) run() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function run() {
     if (!text.trim()) return
@@ -90,8 +94,10 @@ function Result({ res }: { res: Decoded }) {
   if (res.status === 'rejected') {
     return (
       <div className="rounded-2xl bg-surface-2 p-4 text-sm">
-        <div className="flex items-center gap-2 font-semibold"><CircleAlert className="size-4 text-warn" /> Not read as a signal ({res.reason})</div>
-        <p className="mt-1 text-ink-2">PipStream would not copy this post. If it is a signal, <button className="font-semibold text-brand" onClick={() => openFeedback({ category: 'signals', kind: 'problem', prompt: 'This post was not read as a signal. Paste it here and tell us what it should do.' })}>tell us</button> and we'll teach PipStream to read it.</p>
+        <div className="flex items-center gap-2 font-semibold"><CircleAlert className="size-4 text-warn" /> Not copied: {res.title ?? res.reason}</div>
+        {res.why && <p className="mt-1 text-ink-2">{res.why}</p>}
+        {res.tip && !res.tip.includes('Report') && <p className="mt-1 text-ink-2">{res.tip}</p>}
+        <p className="mt-1 text-ink-3">If it is a signal, <button className="font-semibold text-brand" onClick={() => openFeedback({ category: 'signals', kind: 'problem', prompt: 'This post was not read as a signal. Paste it here and tell us what it should do.' })}>tell us</button> and we'll teach PipStream to read it.</p>
       </div>
     )
   }

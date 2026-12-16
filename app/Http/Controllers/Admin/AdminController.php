@@ -129,7 +129,7 @@ class AdminController extends Controller
         $feed = collect()
             ->merge(DB::table('signals')->orderByDesc('created_at')->limit(12)->get(['status', 'kind', 'symbol', 'side', 'channel_id', 'reason', 'created_at'])
                 ->map(fn ($s) => ['type' => $s->status === 'parsed' ? 'signal' : 'rejected', 'at' => $s->created_at,
-                    'text' => $s->status !== 'parsed' ? 'Post ignored ('.str_replace('_', ' ', (string) $s->reason).')'
+                    'text' => $s->status !== 'parsed' ? 'Post ignored: '.\App\Pipstream\IgnoredPost::explain($s->reason)['title'].' ('.str_replace('_', ' ', (string) $s->reason).')'
                         : match ($s->kind) {
                             'open' => 'Signal: '.strtoupper((string) $s->side).' '.$s->symbol,
                             'modify' => 'Follow-up: modify'.($s->symbol ? " {$s->symbol}" : ''),

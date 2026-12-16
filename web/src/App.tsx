@@ -32,7 +32,7 @@ import HistoryScreen, { HistoryDetail } from './screens/app/History'
 import SecurityScreen from './screens/app/Security'
 import SandboxScreen from './screens/app/Sandbox'
 import HostingScreen from './screens/app/Hosting'
-import { PositionLog, SignalLog, TradeLog } from './screens/app/Logs'
+import { ParsingLog, PositionLog, SignalLog, TradeLog } from './screens/app/Logs'
 
 // The admin console is only for staff: keep it out of the customer download.
 const Admin = {
@@ -132,6 +132,7 @@ export default function App() {
           <Route path="signal-log" element={<SignalLog />} />
           <Route path="trade-log" element={<TradeLog />} />
           <Route path="position-log" element={<PositionLog />} />
+          <Route path="parsing-log" element={<ParsingLog />} />
           <Route path="activity" element={<HistoryScreen />} />
           <Route path="activity/:id" element={<HistoryDetail />} />
           <Route path="security" element={<SecurityScreen />} />

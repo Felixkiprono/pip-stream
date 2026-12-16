@@ -1,20 +1,22 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ChevronDown, ChevronRight, Triangle } from 'lucide-react'
+import { ChevronDown, ChevronRight, FlaskConical, Flag, Image, Triangle } from 'lucide-react'
 import { Fragment, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Page } from '../../components/AppShell'
+import { openFeedback } from '../../components/Feedback'
 import { Badge, Button, Card, Spinner } from '../../components/ui'
 import { api } from '../../lib/api'
 import { money, price, toDate } from '../../lib/format'
 import type { Position, TradeAccount, TradeList } from '../../lib/types'
-import { dayLabel, OUTCOME_TABS, OUTCOMES, type List as HistoryList, type Row as SignalRow } from './History'
+import { dayLabel, IgnoredNote, IgnoredWhy, OUTCOME_TABS, OUTCOMES, type List as HistoryList, type Row as SignalRow } from './History'
 
 /**
  * Three compact logs over the data PipStream already records:
  *   Signal log   every signal and its outcome     (GET history, the Activity query)
  *   Trade log    one row per trade, day totals    (GET trades, the Trades query)
  *   Position log trades grouped by their signal   (GET positions)
+ *   Parsing log  posts that were NOT copied, why, and "try it"  (GET history?status=ignored)
  * Each row opens the existing detail: a signal's step-by-step trace or a trade's story.
  */
 
@@ -110,6 +112,7 @@ export function SignalLog() {
       <p className="text-[15px] text-ink-2">Every signal PipStream read from your channels and what happened to it. Open one for its step-by-step trace.</p>
       <AccountChips accounts={first?.accounts.map((a) => ({ id: a.id, label: a.label, practice: a.kind === 'practice' }))} value={account} onChange={setAccount} />
       <Chips label="Outcome" value={status} onChange={setStatus} items={OUTCOME_TABS.map(([k, l]) => [k, l, first?.counts?.[k || 'all']])} />
+      {status === 'ignored' && <IgnoredNote />}
       {!first ? <Spinner /> : !rows.length ? (
         <Card><p className="py-6 text-center text-ink-3">{status || account ? 'No signals here.' : 'No signals yet. Follow a channel, or send a test signal from Channels → Test.'}</p></Card>
       ) : (
@@ -133,7 +136,7 @@ export function SignalLog() {
                         {r.tps?.length ? <b>{r.tps.length} TP</b> : <span className="text-ink-3">no TP</span>}
                         <span className="text-ink-3"> · {r.sl != null ? `SL ${price(r.sl)}` : 'no SL'}</span>
                       </td>
-                      <td className="p-3 whitespace-nowrap"><Badge tone={tone}>{label}</Badge></td>
+                      <td className="p-3"><Badge tone={tone}>{label}</Badge>{r.ignored && <IgnoredWhy i={r.ignored} />}</td>
                     </tr>
                   </Fragment>
                 )
@@ -144,6 +147,97 @@ export function SignalLog() {
       )}
       <Older q={q} />
     </Page>
+  )
+}
+
+/* ------------------------------------------------------------------ Parsing log */
+
+const PARSE_TABS: [string, string][] = [['missed', 'Missed signals'], ['chatter', 'Chat & promos'], ['', 'All']]
+
+/**
+ * Posts from your channels that PipStream did not copy, each with the reason in plain words and
+ * the text it read. "Try it" opens the post in the Sandbox parser (nothing is traded there).
+ */
+export function ParsingLog() {
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('show') ?? 'missed'
+  const [channel, setChannel] = useParam('channel')
+  const qs = new URLSearchParams(Object.entries({ status: 'ignored', ignored: tab, channel }).filter(([, v]) => v)).toString()
+  const q = useInfiniteQuery({
+    queryKey: ['history', 'parsing', qs],
+    queryFn: ({ pageParam }) => api<HistoryList>(`history?${qs}&page=${pageParam}`),
+    initialPageParam: 1,
+    getNextPageParam: (l) => (l.more ? l.page + 1 : undefined),
+    placeholderData: (p) => p,
+  })
+  const first = q.data?.pages[0]
+  const rows: SignalRow[] = q.data?.pages.flatMap((p) => p.rows) ?? []
+  const counts: Record<string, number | undefined> = { missed: first?.counts?.missed, chatter: first?.counts?.chatter, '': first?.counts?.ignored }
+  const setTab = (v: string) => { const n = new URLSearchParams(params); n.set('show', v); setParams(n, { replace: true }) }
+  return (
+    <Page title="Parsing log">
+      <p className="text-[15px] text-ink-2">
+        Posts from your channels that PipStream read but didn't copy, and why. Channels post lots that isn't a trade, and PipStream only copies a post when it is clear and safe to.
+        Think one was a real signal? <b className="text-ink">Try it</b> in the parser to see exactly how it reads, or <b className="text-ink">Report</b> it and we'll teach PipStream that format.
+      </p>
+      <Chips label="Show" value={tab} onChange={setTab} items={PARSE_TABS.map(([k, l]) => [k, l, counts[k]])} />
+      {!!first?.channels.length && first.channels.length > 1 && (
+        <Chips label="Channel" value={channel} onChange={setChannel} items={[['', 'All channels'], ...first.channels.map((c) => [c.id, c.title] as [string, string])]} />
+      )}
+      {!first ? <Spinner /> : !rows.length ? (
+        <Card><p className="py-6 text-center text-ink-3">{tab === 'missed' ? 'No missed signals. Every post that looked like a trade was copied or handled by your rules.' : 'Nothing here yet.'}</p></Card>
+      ) : (
+        <div className="space-y-3">
+          {rows.map((r, i) => (
+            <Fragment key={r.id}>
+              {(i === 0 || dayKey(rows[i - 1].at) !== dayKey(r.at)) && <h3 className="px-1 pt-1 text-xs font-semibold tracking-wide text-ink-3 uppercase">{dayLabel(r.at)}</h3>}
+              <MissedPost r={r} />
+            </Fragment>
+          ))}
+        </div>
+      )}
+      <Older q={q} />
+    </Page>
+  )
+}
+
+function MissedPost({ r }: { r: SignalRow }) {
+  const i = r.ignored
+  const [open, setOpen] = useState(false)
+  const text = (r.text ?? '').trim()
+  const long = text.split('\n').length > 6 || text.length > 320
+  const tryIt = `/app/sandbox?${new URLSearchParams({ text: text.slice(0, 2000), channel: r.channel_id }).toString()}`
+  return (
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <span className="font-semibold">{r.channel ?? 'Channel'}</span>
+        <span className="text-ink-3 tabular">{time(r.at)}</span>
+        {i?.from_photo && <Badge tone="neutral"><Image className="-mt-0.5 mr-1 inline size-3.5" />From a picture</Badge>}
+        <span className="ml-auto"><Badge tone={i?.not_a_trade ? 'neutral' : 'warn'}>{i?.title ?? 'Not copied'}</Badge></span>
+      </div>
+      {text ? (
+        <div>
+          <pre className={clsx('rounded-xl bg-surface-2 p-3 font-mono text-[13px] whitespace-pre-wrap break-words text-ink-2', !open && long && 'max-h-36 overflow-hidden')}>{text}</pre>
+          {long && <button className="mt-1 text-xs font-semibold text-brand" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show the whole post'}</button>}
+        </div>
+      ) : <p className="rounded-xl bg-surface-2 p-3 text-sm text-ink-3">No text in this post.</p>}
+      {i && (
+        <div className="text-sm">
+          <p className="text-ink-2">{i.why}</p>
+          {i.tip && <p className="mt-1 text-ink-3">{i.tip}</p>}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {text && <Link to={tryIt} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand-soft px-3 text-sm font-semibold text-brand"><FlaskConical className="size-4" /> Try it in the parser</Link>}
+        {!i?.not_a_trade && (
+          <button className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-surface-2 px-3 text-sm font-semibold text-ink-2"
+            onClick={() => openFeedback({ category: 'signals', kind: 'problem', signalId: r.id, prompt: 'This post was a real signal but wasn\'t copied. Tell us what it should have done.' })}>
+            <Flag className="size-4" /> Report
+          </button>
+        )}
+        <Link to={`/app/activity/${r.id}`} className="inline-flex h-9 items-center gap-0.5 px-1 text-sm font-semibold text-ink-3">Details <ChevronRight className="size-4" /></Link>
+      </div>
+    </Card>
   )
 }
 

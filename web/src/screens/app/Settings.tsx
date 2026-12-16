@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, CirclePlay, CreditCard, FlaskConical, Globe, History, KeyRound, Layers, LogOut, RadioTower, ScrollText, Mail, Send, Shield, ShieldCheck, Wallet } from 'lucide-react'
+import { ChevronRight, CirclePlay, CreditCard, FileSearch, FlaskConical, Globe, History, KeyRound, Layers, LogOut, RadioTower, ScrollText, Mail, Send, Shield, ShieldCheck, Wallet } from 'lucide-react'
 import { FeedbackButton, MyFeedback } from '../../components/Feedback'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -155,6 +155,7 @@ export default function Settings() {
             <Row icon={<RadioTower className="size-5" />} title="Signal log" sub="Every signal and its outcome, by day" to="/app/signal-log" />
             <Row icon={<ScrollText className="size-5" />} title="Trade log" sub="Every trade with entry, exit and P&L, day totals" to="/app/trade-log" />
             <Row icon={<Layers className="size-5" />} title="Position log" sub="Positions grouped by the signal that opened them" to="/app/position-log" />
+            <Row icon={<FileSearch className="size-5" />} title="Parsing log" sub="Posts that weren't copied, why, and try them yourself" to="/app/parsing-log" />
           </ul>
         </Card>
       </Section>

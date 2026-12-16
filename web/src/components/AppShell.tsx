@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, CirclePlay, CreditCard, FlaskConical, Globe, History, Home, Info, Landmark, Layers, List, LogOut, Radio, RadioTower, ScrollText, Settings, Shield, ShieldCheck } from 'lucide-react'
+import { Bell, CirclePlay, CreditCard, FileSearch, FlaskConical, Globe, History, Home, Info, Landmark, Layers, List, LogOut, Radio, RadioTower, ScrollText, Settings, Shield, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { FeedbackButton, FeedbackHost } from './Feedback'
 import type { ReactNode } from 'react'
@@ -18,11 +18,12 @@ const TABS = [
   { to: '/app/alerts', label: 'Alerts', icon: Bell },
   { to: '/app/settings', label: 'Settings', icon: Settings },
 ]
-// The three logs; on phones they are reached from Settings.
+// The logs; on phones they are reached from Settings.
 export const LOGS = [
   { to: '/app/signal-log', label: 'Signal log', icon: RadioTower },
   { to: '/app/trade-log', label: 'Trade log', icon: ScrollText },
   { to: '/app/position-log', label: 'Position log', icon: Layers },
+  { to: '/app/parsing-log', label: 'Parsing log', icon: FileSearch },
 ]
 // Reached from Settings on phones; listed in the sidebar on bigger screens.
 const MORE = [

@@ -40,7 +40,10 @@ class SandboxController extends Controller
                 'confidence' => isset($s['confidence']) ? (float) $s['confidence'] : null, 'traded' => false];
         }
 
+        $e = \App\Pipstream\IgnoredPost::explain((string) ($res->json('reason') ?? ''));
+
         return ['status' => 'rejected', 'reason' => str_replace('_', ' ', (string) ($res->json('reason') ?? 'not a signal')),
+            'title' => $e['title'], 'why' => $e['why'], 'tip' => $e['tip'],
             'confidence' => $res->json('confidence'), 'traded' => false];
     }
 }

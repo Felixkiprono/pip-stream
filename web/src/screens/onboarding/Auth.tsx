@@ -1,15 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { OtpInput } from '../../components/OtpInput'
 import { Button, ErrorNote, Field, Spinner, Step } from '../../components/ui'
 import { api, ApiError, post } from '../../lib/api'
-import { afterSignOut, isAdmin, nextStep, useSession } from '../../lib/session'
+import { afterSignOut, confirmSignedIn, isAdmin, nextStep } from '../../lib/session'
 import type { User } from '../../lib/types'
 
 export default function Auth({ mode }: { mode: 'signup' | 'login' }) {
   const nav = useNavigate()
-  const { refresh } = useSession()
+  const qc = useQueryClient()
   const [f, setF] = useState({ name: '', email: '', password: '', accept_terms: false })
   const [err, setErr] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState(false)
@@ -45,8 +45,7 @@ export default function Auth({ mode }: { mode: 'signup' | 'login' }) {
       await afterSignOut() // a sign-out still finishing must not end this new session
       const res = await post<{ user: User | null; two_factor?: { email: string; minutes: number } }>(signup ? 'auth/register' : 'auth/login', signup ? f : { email: f.email, password: f.password })
       if (!res.user && res.two_factor) return setTwoStep(res.two_factor)
-      const user = res.user!
-      await refresh()
+      const user = await confirmSignedIn(qc)
       nav(isAdmin(user) ? '/admin' : nextStep(user), { replace: true })
     } catch (e) {
       setErr(e as ApiError)
@@ -155,7 +154,7 @@ export function GoogleButton({ onClick, label = 'Continue with Google' }: { onCl
 /** Back from Google with no PipStream account yet: the same risks and consent as the signup form. */
 function GoogleFinish({ onBack }: { onBack: () => void }) {
   const nav = useNavigate()
-  const { refresh } = useSession()
+  const qc = useQueryClient()
   const q = useQuery({ queryKey: ['google-pending'], queryFn: () => api<{ google: { email: string; name: string } | null }>('auth/google/pending') })
   const [accept, setAccept] = useState(false)
   const [err, setErr] = useState<ApiError | null>(null)
@@ -166,8 +165,8 @@ function GoogleFinish({ onBack }: { onBack: () => void }) {
     setBusy(true)
     setErr(null)
     try {
-      const { user } = await post<{ user: User }>('auth/google/complete', { accept_terms: accept })
-      await refresh()
+      await post<{ user: User }>('auth/google/complete', { accept_terms: accept })
+      const user = await confirmSignedIn(qc)
       nav(nextStep(user), { replace: true })
     } catch (e) {
       setErr(e as ApiError)
@@ -218,7 +217,7 @@ export function RiskSummary() {
 /** Second step of sign-in: the code we emailed. */
 function CodeStep({ info, onBack }: { info: { email: string; minutes: number }; onBack: () => void }) {
   const nav = useNavigate()
-  const { refresh } = useSession()
+  const qc = useQueryClient()
   const [code, setCode] = useState('')
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
@@ -229,8 +228,8 @@ function CodeStep({ info, onBack }: { info: { email: string; minutes: number }; 
     setBusy(true)
     setErr('')
     try {
-      const { user } = await post<{ user: User }>('auth/2fa', { code: c })
-      await refresh()
+      await post<{ user: User }>('auth/2fa', { code: c })
+      const user = await confirmSignedIn(qc)
       nav(isAdmin(user) ? '/admin' : nextStep(user), { replace: true })
     } catch (e) {
       setErr((e as ApiError).field('code') ?? (e as ApiError).message)

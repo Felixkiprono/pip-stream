@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Pipstream\MailSettings;
 use App\Pipstream\PublicUrl;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Events\MigrationsEnded;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
@@ -26,6 +28,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // After `migrate`: create (or promote) the superadmin when PS_SUPERADMIN_PASSWORD is set and that email
+        // isn't a superadmin yet. An existing superadmin is left alone; rerun SuperadminSeeder to reset its password.
+        Event::listen(MigrationsEnded::class, function (MigrationsEnded $e) {
+            $email = strtolower(trim((string) config('pipstream.superadmin_email')));
+            if ($e->method === 'up' && $email !== '' && (string) config('pipstream.superadmin_password') !== ''
+                && ! \App\Models\User::where('email', $email)->where('role', 'superadmin')->exists()) {
+                (new \Database\Seeders\SuperadminSeeder)->run();
+            }
+        });
         // Named limiters: plain throttle:N,1 shares one counter per IP across routes, so an EA syncing
         // every second from a customer's PC would use up that customer's login and setup budget.
         $per = fn (string $name, int $n) => RateLimiter::for($name, fn (Request $r) => Limit::perMinute($n)->by($name.'|'.$r->ip()));

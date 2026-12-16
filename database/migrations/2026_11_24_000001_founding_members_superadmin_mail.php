@@ -1,7 +1,6 @@
 <?php
 
 use App\Pipstream\Ids;
-use Database\Seeders\SuperadminSeeder;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -39,8 +38,9 @@ return new class extends Migration
                 'entity_id' => $id, 'detail' => json_encode(['number' => $i + 1])]);
         }
 
-        // Superadmin from PS_SUPERADMIN_EMAIL / PS_SUPERADMIN_PASSWORD, when set (safe to rerun as a seeder).
-        (new SuperadminSeeder)->run();
+        // The superadmin (PS_SUPERADMIN_EMAIL / PS_SUPERADMIN_PASSWORD) is created once every migration has
+        // run (AppServiceProvider, on MigrationsEnded): the seeder uses today's models, which need columns
+        // that later migrations add, so running it here broke `migrate` on a fresh database.
     }
 
     private function lifetime(string $userId): void

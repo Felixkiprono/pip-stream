@@ -3,7 +3,7 @@ import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { AppShell } from './components/AppShell'
 import { CookieConsent } from './components/CookieConsent'
-import { Spinner } from './components/ui'
+import { ErrorNote, Spinner } from './components/ui'
 import { api } from './lib/api'
 import { isAdmin, useSession } from './lib/session'
 import type { Home } from './lib/types'
@@ -61,9 +61,18 @@ const Admin = {
 }
 
 function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode }) {
-  const { user, loading } = useSession()
+  const { user, loading, error, refresh } = useSession()
   const loc = useLocation()
   if (loading) return <Spinner />
+  // the sign-in check itself failed: say so, rather than sending a signed-in person to /login
+  if (!user && error) {
+    return (
+      <div className="mx-auto max-w-md space-y-3 px-5 py-16 text-center">
+        <ErrorNote>We couldn't check your sign-in: {error.message}</ErrorNote>
+        <button type="button" className="font-semibold text-brand" onClick={() => refresh()}>Try again</button>
+      </div>
+    )
+  }
   if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />
   if (admin && !isAdmin(user)) return <Navigate to="/app" replace />
   return <>{children}</>

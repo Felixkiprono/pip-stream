@@ -1,25 +1,57 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { createContext, useContext, type ReactNode } from 'react'
-import { api, post } from './api'
+import { api, ApiError, post } from './api'
 import type { User } from './types'
 
-const Ctx = createContext<{ user: User | null; loading: boolean; refresh: () => Promise<unknown> }>({
+type Session = { user: User | null; loading: boolean; error: Error | null; refresh: () => Promise<User | null> }
+const Ctx = createContext<Session>({
   user: null,
   loading: true,
-  refresh: async () => {},
+  error: null,
+  refresh: async () => null,
 })
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['me'], queryFn: () => api<{ user: User | null }>('auth/me'), staleTime: 30_000 })
   return (
-    <Ctx.Provider value={{ user: q.data?.user ?? null, loading: q.isLoading, refresh: () => qc.invalidateQueries({ queryKey: ['me'] }) }}>
+    <Ctx.Provider
+      value={{
+        user: q.data?.user ?? null,
+        loading: q.isLoading,
+        // auth/me failed (server error, network) and we have no answer: not the same as signed out
+        error: q.data ? null : q.error,
+        // re-asks the server and returns who it says is signed in (null: this browser has no session)
+        refresh: async () => {
+          await qc.invalidateQueries({ queryKey: ['me'] })
+          return qc.getQueryData<{ user: User | null }>(['me'])?.user ?? null
+        },
+      }}
+    >
       {children}
     </Ctx.Provider>
   )
 }
 
 export const useSession = () => useContext(Ctx)
+
+/**
+ * After a sign-in answered OK: ask the server again who is signed in, so a session the browser
+ * didn't keep (cookie refused: plain http with secure cookies, wrong cookie domain) or a failing
+ * auth/me shows an error here instead of a silent bounce from the next page back to /login.
+ */
+export async function confirmSignedIn(qc: QueryClient): Promise<User> {
+  await qc.invalidateQueries({ queryKey: ['me'] })
+  const st = qc.getQueryState<{ user: User | null }, Error>(['me'])
+  if (st?.error && st.errorUpdatedAt >= st.dataUpdatedAt) {
+    throw new ApiError((st.error as ApiError).status ?? 0, `Signed in, but checking your session failed: ${st.error.message}`)
+  }
+  const user = st?.data?.user
+  if (!user) {
+    throw new ApiError(0, "Signed in, but this browser didn't keep the session. Open the site's https:// address with cookies allowed, then sign in again.")
+  }
+  return user
+}
 
 /** Admins and the superadmin both see the admin console. */
 export const isAdmin = (u?: User | null) => u?.role === 'admin' || u?.role === 'superadmin'

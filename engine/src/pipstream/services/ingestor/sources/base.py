@@ -16,6 +16,7 @@ class RawPost:
     has_media: bool
     posted_at: datetime
     is_delete: bool = False  # the channel deleted this post (text is empty)
+    media_kind: str = ""  # photo, video, gif, sticker, voice, audio, file, poll, link... ("" = none)
     # a photo on the post: an id that changes when the picture does, and how to download it (only called
     # for channels this reader copies, so untracked chats are never downloaded)
     photo_key: str = ""

@@ -172,8 +172,8 @@ class IngestorService:
         ocr_text, ocr_conf = await self._read_photo(post, channel_id)
         msg = TgMessage(telegram_account_id=account_id, channel_id=channel_id, tg_chat_id=post.tg_chat_id,
                         message_id=post.message_id, reply_to_id=post.reply_to_id, edit_version=version,
-                        text=post.text, has_media=post.has_media, posted_at=post.posted_at,
-                        ocr_text=ocr_text, ocr_confidence=ocr_conf)
+                        text=post.text, has_media=post.has_media, media_kind=post.media_kind,
+                        posted_at=post.posted_at, ocr_text=ocr_text, ocr_confidence=ocr_conf)
         topic = Topic.TG_MESSAGE_EDITED if post.is_edit else Topic.TG_MESSAGE_NEW
         ev = await self.c.bus.publish(topic, msg, trace_id=new_id("tr"))
         self.c.log.info("post ingested", extra=ctx(trace_id=ev.trace_id, channel_id=channel_id,

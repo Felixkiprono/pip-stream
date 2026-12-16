@@ -316,3 +316,48 @@ cases:
   src: telegram
   text: "EURUSD SELL 1.0850 SL 1.0880 TP 1.0900"
   expect: {rejected: true}
+# ---------------------------------------------------------------- Dec 16 audit: formats the prefilter used to drop
+- id: tg-gold-buying-verb
+  src: telegram
+  text: "BUYING GOLD 4310\nSL 4300\nTP 4320"
+  expect: {kind: open, symbol: XAUUSD, side: buy, price: 4310, sl: 4300, tps: [4320]}
+- id: tg-gold-selling-verb
+  src: telegram
+  text: "SELLING XAUUSD @ 4330\nSL 4340\nTP 4320"
+  expect: {kind: open, symbol: XAUUSD, side: sell, price: 4330, sl: 4340, tps: [4320]}
+- id: ea-gold-joined-buystop
+  src: telegram
+  text: "XAUUSD BUYSTOP 4310 SL 4300 TP 4320"
+  expect: {kind: open, symbol: XAUUSD, side: buy, entry: stop, price: 4310, sl: 4300, tps: [4320]}
+- id: ea-gold-joined-selllimit
+  src: telegram
+  text: "XAUUSD SELLLIMIT 4330 SL 4340 TP 4320"
+  expect: {kind: open, symbol: XAUUSD, side: sell, entry: limit, price: 4330, sl: 4340, tps: [4320]}
+- id: tg-gold-hyphen-buy-limit
+  src: telegram
+  text: "XAUUSD\nBuy-Limit 4310\nSL 4300\nTP 4320"
+  expect: {kind: open, symbol: XAUUSD, side: buy, entry: limit, price: 4310, sl: 4300, tps: [4320]}
+- id: tg-gold-emoji-side-buy
+  src: telegram
+  text: "XAUUSD ⬆️ 4310\nSL 4300\nTP 4320\nTP 4330"
+  expect: {kind: open, symbol: XAUUSD, side: buy, price: 4310, sl: 4300, tps: [4320, 4330]}
+- id: tg-gold-emoji-side-sell
+  src: telegram
+  text: "GOLD 🔴 4330 | SL 4340 | TP 4320"
+  expect: {kind: open, symbol: XAUUSD, side: sell, price: 4330, sl: 4340, tps: [4320]}
+- id: ea-order-opened-lots
+  src: telegram
+  text: "New order opened: XAUUSD BUY 0.10 lots at 4310.25, SL 4300.00, TP 4320.00"
+  expect: {kind: open, symbol: XAUUSD, side: buy, sl: 4300, tps: [4320], lots: 0.1}
+- id: noise-emoji-levels-disagree
+  src: telegram
+  text: "XAUUSD 4310 SL 4320 TP 4330"
+  expect: {rejected: true}
+- id: noise-pips-brag
+  src: telegram
+  text: "ALWAYS TRADING WITH THE BEST, what an entry\n\nAlhamdulillah\n++400 pips 💯💯💯"
+  expect: {rejected: true, reason: info_update}
+- id: noise-selling-brag
+  src: telegram
+  text: "What a beautiful selling @ 3-54"
+  expect: {rejected: true}

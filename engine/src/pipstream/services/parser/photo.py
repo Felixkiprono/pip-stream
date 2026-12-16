@@ -16,13 +16,29 @@ shows in Admin -> Review with the text that was read, next to the parser's other
 """
 from __future__ import annotations
 
+import re
+
 from ...common.events import SignalRejected, SignalSource
 from .engine import ParseResult, ParserProfile, SignalParser
+
+# Lines that are an app's own buttons, not the post: the Telegram long-press menu in a screenshot
+# of a chat (Reply / Copy / Pin / Forward / Delete / Select) and the MetaTrader mobile tab bar
+# (Quotes / Chart / Trade / History / Settings). Only whole lines, so "Trade closed" stays.
+_APP_CHROME = re.compile(
+    r"^\W*(?:REPLY|COPY|COPY\s+LINK|COPY\s+TEXT|PIN|UNPIN|FORWARD|DELETE|SELECT|EDIT|REPORT|TRANSLATE|SAVE|SHARE|"
+    r"SAVE\s+TO\s+(?:GALLERY|DOWNLOADS)|QUOTES|CHART|TRADE|HISTORY|SETTINGS|MESSAGES|NEWS|MAILBOX|JOURNAL)\W*$",
+    re.I)
+
+
+def drop_app_chrome(text: str) -> str:
+    """The text read from a screenshot without the app's own menu and tab-bar lines."""
+    return "\n".join(ln for ln in text.splitlines() if not _APP_CHROME.match(ln.strip()))
 
 
 def parse_post(parser: SignalParser, text: str, *, ocr_text: str | None, ocr_confidence: float | None,
                channel_id: str, source: SignalSource, profile: ParserProfile,
                default_min_confidence: float = 0.75) -> ParseResult:
+    ocr_text = drop_app_chrome(ocr_text) if ocr_text else ocr_text
     if not ocr_text or not profile.read_photos:
         return parser.parse(text, channel_id=channel_id, source=source, profile=profile)
     caption = text.strip()

@@ -32,6 +32,7 @@ const NAV = [
   { to: '/admin/activity', label: 'Copy activity', icon: ArrowLeftRight, superadmin: true },
   { to: '/admin/visitors', label: 'Visitors', icon: Globe, superadmin: true },
   { to: '/admin/email', label: 'Email & sign-in', icon: Mail, superadmin: true },
+  { to: '/admin/inbox', label: 'Inbox messages', icon: Mail, superadmin: true },
   { to: '/admin/bot', label: 'Telegram bot', icon: Bot, superadmin: true },
 ]
 

@@ -108,4 +108,4 @@ export type Home = {
   signals: SignalRow[]
   unread: number
 }
-export type Alert = { id: string; kind: string; title: string; body: string; read: boolean; at: string; trace_id?: string }
+export type Alert = { id: string; kind: string; title: string; body: string; read: boolean; at: string; trace_id?: string; link_url?: string | null; link_label?: string | null; from?: string }

@@ -4,6 +4,7 @@ use App\Http\Controllers\AccessRequestController;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\AuditController;
 use App\Http\Controllers\Admin\BotController;
+use App\Http\Controllers\Admin\InboxController;
 use App\Http\Controllers\Admin\InsightsController;
 use App\Http\Controllers\Admin\MailController;
 use App\Http\Controllers\Admin\PlanController;
@@ -207,6 +208,9 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('bot/test', [BotController::class, 'test'])->middleware('throttle:admin-test');
             Route::get('bot/segments', [BotController::class, 'segments']);
             Route::post('bot/broadcast', [BotController::class, 'broadcast']);
+            // in-app Inbox messages to one customer, a group, or everyone
+            Route::get('inbox', [InboxController::class, 'index']);
+            Route::post('inbox', [InboxController::class, 'store'])->middleware('throttle:writes');
         });
     });
 });

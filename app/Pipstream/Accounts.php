@@ -42,6 +42,7 @@ class Accounts
         if (! $quiet) {
             self::mailNow($user, new Welcome($founding));
         }
+        Inbox::welcome($user);
     }
 
     /** Founding members: the first `founding_slots` customers to sign up, numbered 1..N, get the

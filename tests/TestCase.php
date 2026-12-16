@@ -26,10 +26,16 @@ abstract class TestCase extends BaseTestCase
         }
     }
 
+    /** New accounts get a welcome notice in their Inbox; tests about alerts start with an empty one. */
+    protected bool $keepWelcome = false;
+
     protected function customer(array $attrs = []): User
     {
         $u = User::create($attrs + ['name' => 'Wanjiru', 'email' => 'w'.uniqid().'@example.com', 'password' => 'secret-pass-1']);
         app(Accounts::class)->onboard($u);
+        if (! $this->keepWelcome) {
+            $u->notifications()->delete();
+        }
 
         return $u;
     }

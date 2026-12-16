@@ -19,7 +19,7 @@ export type Row = {
   legs: number; filled: number; failed: number; latency_ms: number | null; tickets: string[]; accounts: { label: string; kind: string }[]; trace_id: string | null
   closed_profit: number | null; positions?: { open: number; closed: number; open_profit: number | null }
 }
-export type List = { rows: Row[]; page: number; more: boolean; counts?: Record<string, number>; channels: { id: string; title: string }[]; accounts: { id: string; label: string; kind: string }[]; definitions: Record<string, string> }
+export type List = { rows: Row[]; page: number; more: boolean; counts?: Record<string, number>; channels: { id: string; title: string }[]; accounts: { id: string; label: string; kind: string }[]; definitions: Record<string, string>; hide_noise?: boolean }
 
 export const OUTCOMES: Record<string, [string, 'up' | 'down' | 'warn' | 'neutral' | 'brand']> = {
   executed: ['Filled', 'up'],

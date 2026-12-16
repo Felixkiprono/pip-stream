@@ -32,6 +32,7 @@ import HistoryScreen, { HistoryDetail } from './screens/app/History'
 import SecurityScreen from './screens/app/Security'
 import SandboxScreen from './screens/app/Sandbox'
 import HostingScreen from './screens/app/Hosting'
+import WhatsNewScreen from './screens/app/WhatsNew'
 import { ParsingLog, PositionLog, SignalLog, TradeLog } from './screens/app/Logs'
 
 // The admin console is only for staff: keep it out of the customer download.
@@ -41,6 +42,7 @@ const Admin = {
   Channels: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminChannels }))),
   Parser: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminParser }))),
   Review: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminReview }))),
+  Skipped: lazy(() => import('./screens/admin/Skipped')),
   Users: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminUsers }))),
   Audit: lazy(() => import('./screens/admin/Audit')),
   Feedback: lazy(() => import('./screens/admin/Feedback')),
@@ -140,6 +142,7 @@ export default function App() {
           <Route path="security" element={<SecurityScreen />} />
           <Route path="sandbox" element={<SandboxScreen />} />
           <Route path="hosting" element={<HostingScreen />} />
+          <Route path="whats-new" element={<WhatsNewScreen />} />
         </Route>
 
         <Route path="/admin" element={<RequireUser admin><Admin.Layout /></RequireUser>}>
@@ -147,6 +150,7 @@ export default function App() {
           <Route path="channels" element={<Admin.Channels />} />
           <Route path="parser" element={<Admin.Parser />} />
           <Route path="review" element={<Admin.Review />} />
+          <Route path="skipped" element={<Admin.Skipped />} />
           <Route path="users" element={<Admin.Users />} />
           <Route path="users/:id" element={<Admin.User />} />
           <Route path="audit" element={<Admin.Audit />} />

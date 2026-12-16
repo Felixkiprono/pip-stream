@@ -159,6 +159,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('parser-profiles/{profile}', [AdminController::class, 'updateProfile']);
         Route::post('parse-preview', [AdminController::class, 'parsePreview']);
         Route::get('review', [AdminController::class, 'review']);
+        Route::get('skipped', [AdminController::class, 'skipped']);
         Route::get('feedback', [FeedbackController::class, 'inbox']);
         Route::put('feedback/{id}', [FeedbackController::class, 'update']);
         Route::get('users', [AdminController::class, 'users']);

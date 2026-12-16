@@ -22,7 +22,7 @@ class User extends Authenticatable
 
     protected function casts(): array
     {
-        return ['email_verified_at' => 'datetime', 'password' => 'hashed', 'kill_switch' => 'boolean', 'founding_number' => 'integer', 'last_seen_at' => 'datetime', 'terms_accepted_at' => 'datetime', 'sessions_revoked_at' => 'datetime', 'has_password' => 'boolean'];
+        return ['email_verified_at' => 'datetime', 'password' => 'hashed', 'kill_switch' => 'boolean', 'founding_number' => 'integer', 'last_seen_at' => 'datetime', 'terms_accepted_at' => 'datetime', 'sessions_revoked_at' => 'datetime', 'has_password' => 'boolean', 'hide_noise' => 'boolean'];
     }
 
     public function isAdmin(): bool

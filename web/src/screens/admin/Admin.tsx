@@ -18,6 +18,7 @@ const NAV = [
   { to: '/admin/channels', label: 'Channels', icon: Radio },
   { to: '/admin/parser', label: 'Parser lab', icon: FlaskConical },
   { to: '/admin/review', label: 'Review', icon: Inbox },
+  { to: '/admin/skipped', label: 'Skipped signals', icon: OctagonX },
   { to: '/admin/users', label: 'Customers', icon: Users },
   { to: '/admin/support', label: 'Support', icon: MessageCircle },
   { to: '/admin/feedback', label: 'Feedback', icon: MessageCircle },

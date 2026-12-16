@@ -52,6 +52,7 @@ class IgnoredPost
         'no_entry_price' => 'no entry price was given',
         'no_reply_anchor' => 'it wasn\'t a reply to the trade it updates',
         'options_on_non_synthetic' => 'an options trade on an instrument that doesn\'t support it',
+        'side_from_levels' => 'there was no buy or sell word, so the direction had to be guessed from the levels',
         'levels_to_follow' => 'the stop loss and take profit were still to follow',
     ];
 

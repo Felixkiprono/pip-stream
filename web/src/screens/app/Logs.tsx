@@ -206,6 +206,8 @@ function MissedPost({ r }: { r: SignalRow }) {
   const [open, setOpen] = useState(false)
   const text = (r.text ?? '').trim()
   const long = text.split('\n').length > 6 || text.length > 320
+  // a post with only media carries a note like "(a sticker)" in place of text: nothing to try
+  const note = /^\(.*\)$/.test(text)
   const tryIt = `/app/sandbox?${new URLSearchParams({ text: text.slice(0, 2000), channel: r.channel_id }).toString()}`
   return (
     <Card className="space-y-3">
@@ -228,7 +230,7 @@ function MissedPost({ r }: { r: SignalRow }) {
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {text && <Link to={tryIt} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand-soft px-3 text-sm font-semibold text-brand"><FlaskConical className="size-4" /> Try it in the parser</Link>}
+        {text && !note && <Link to={tryIt} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand-soft px-3 text-sm font-semibold text-brand"><FlaskConical className="size-4" /> Try it in the parser</Link>}
         {!i?.not_a_trade && (
           <button className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-surface-2 px-3 text-sm font-semibold text-ink-2"
             onClick={() => openFeedback({ category: 'signals', kind: 'problem', signalId: r.id, prompt: 'This post was a real signal but wasn\'t copied. Tell us what it should have done.' })}>

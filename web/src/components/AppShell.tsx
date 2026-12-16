@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, CirclePlay, CreditCard, FileSearch, FlaskConical, Globe, History, Home, Info, Landmark, Layers, List, LogOut, Radio, RadioTower, ScrollText, Settings, Shield, ShieldCheck } from 'lucide-react'
+import { Bell, CirclePlay, CreditCard, FileSearch, FlaskConical, Globe, History, Home, Info, Landmark, Layers, List, LogOut, Radio, RadioTower, ScrollText, Settings, Shield, ShieldCheck, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { FeedbackButton, FeedbackHost } from './Feedback'
 import type { ReactNode } from 'react'
@@ -33,6 +33,7 @@ const MORE = [
   { to: '/app/security', label: 'Security', icon: ShieldCheck },
   { to: '/app/billing', label: 'Plan & billing', icon: CreditCard },
   { to: '/app/guide', label: 'Setup guide', icon: CirclePlay },
+  { to: '/app/whats-new', label: "What's new", icon: Sparkles },
 ]
 
 /** Sign out and land on the home page. Used by the app and the admin console. */

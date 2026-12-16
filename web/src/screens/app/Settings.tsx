@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, CirclePlay, CreditCard, FileSearch, FlaskConical, Globe, History, KeyRound, Layers, LogOut, RadioTower, ScrollText, Mail, Send, Shield, ShieldCheck, Wallet } from 'lucide-react'
+import { ChevronRight, CirclePlay, CreditCard, FileSearch, FlaskConical, Globe, History, KeyRound, Layers, LogOut, RadioTower, ScrollText, Mail, Send, Shield, ShieldCheck, Sparkles, Wallet } from 'lucide-react'
 import { FeedbackButton, MyFeedback } from '../../components/Feedback'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -242,6 +242,7 @@ export default function Settings() {
             <Row icon={<CreditCard className="size-5" />} title="Plan and billing" to="/app/billing" />
             <Row icon={<FlaskConical className="size-5" />} title="Sandbox" sub="Try signals and practice with your own channel, no real money" to="/app/sandbox" />
             <Row icon={<CirclePlay className="size-5" />} title="Setup guide" sub="1-minute video, steps and test signals" to="/app/guide" />
+            <Row icon={<Sparkles className="size-5" />} title="What's new" sub="The latest improvements to PipStream" to="/app/whats-new" />
             <Row icon={<Globe className="size-5" />} title="PipStream website" sub="Back to the home page" to="/" site />
             <Row icon={<Shield className="size-5" />} title="How PipStream works" sub="What is automated, what stays with you, what we store" to="/how-it-works" site />
           </ul>

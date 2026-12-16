@@ -32,6 +32,7 @@ import HistoryScreen, { HistoryDetail } from './screens/app/History'
 import SecurityScreen from './screens/app/Security'
 import SandboxScreen from './screens/app/Sandbox'
 import HostingScreen from './screens/app/Hosting'
+import WhatsNewScreen from './screens/app/WhatsNew'
 import { ParsingLog, PositionLog, SignalLog, TradeLog } from './screens/app/Logs'
 
 // The admin console is only for staff: keep it out of the customer download.
@@ -139,6 +140,7 @@ export default function App() {
           <Route path="security" element={<SecurityScreen />} />
           <Route path="sandbox" element={<SandboxScreen />} />
           <Route path="hosting" element={<HostingScreen />} />
+          <Route path="whats-new" element={<WhatsNewScreen />} />
         </Route>
 
         <Route path="/admin" element={<RequireUser admin><Admin.Layout /></RequireUser>}>

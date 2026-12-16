@@ -81,6 +81,9 @@ class History
         if (! empty($f['account'])) {
             $q->whereExists(fn ($q2) => $intents($q2)->where('i.broker_account_id', $f['account']));
         }
+        if (! empty($f['hide_noise'])) {   // the customer turned noise off: never list chat/promo posts
+            $q->where(fn ($w) => $w->where('s.status', '<>', 'rejected')->orWhereNull('s.reason')->orWhereNotIn('s.reason', IgnoredPost::chatterCodes()));
+        }
         match ($f['status'] ?? null) {
             'ignored' => $q->where('s.status', 'rejected')->when(in_array($f['ignored'] ?? null, ['missed', 'chatter'], true), fn ($q) => $f['ignored'] === 'chatter'
                 ? $q->whereIn('s.reason', IgnoredPost::chatterCodes()) : $q->where(fn ($w) => $w->whereNull('s.reason')->orWhereNotIn('s.reason', IgnoredPost::chatterCodes()))),

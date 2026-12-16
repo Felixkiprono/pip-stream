@@ -62,6 +62,20 @@ class IgnoredPost
         return [...self::NOT_A_TRADE, ...array_map(fn ($c) => 'photo:'.$c, self::NOT_A_TRADE)];
     }
 
+    /** The main code without "photo:" or the details: "photo:low_confidence:x,y" -> "low_confidence". */
+    public static function base(?string $code): string
+    {
+        $c = (string) $code;
+        if (str_starts_with($c, 'photo:')) {
+            $c = substr($c, 6);
+        }
+        if (str_ends_with($c, ':from_photo')) {
+            $c = substr($c, 0, -11);
+        }
+
+        return explode(':', $c, 2)[0];
+    }
+
     /**
      * @return array{title: string, why: string, tip: ?string, code: string, not_a_trade: bool, from_photo: bool}
      */

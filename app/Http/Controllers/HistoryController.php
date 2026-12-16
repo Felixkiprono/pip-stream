@@ -32,7 +32,7 @@ class HistoryController extends Controller
     public function index(Request $r)
     {
         $u = $r->user();
-        $f = $this->filters($r);
+        $f = $this->filters($r) + ['hide_noise' => (bool) $u->hide_noise];
         $per = 25;
         $page = (int) ($f['page'] ?? 1);
         $q = History::filtered($u->id, $f);
@@ -53,6 +53,7 @@ class HistoryController extends Controller
             'accounts' => DB::table('broker_accounts')->where('user_id', $u->id)->get(['id', 'label', 'connector'])
                 ->map(fn ($a) => ['id' => $a->id, 'label' => $a->label, 'kind' => $a->connector === 'paper' ? 'practice' : 'broker']),
             'definitions' => History::DEFINITIONS,
+            'hide_noise' => (bool) $u->hide_noise,
         ];
     }
 

@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ChevronDown, ChevronRight, FlaskConical, Flag, Image, Triangle } from 'lucide-react'
 import { Fragment, useState, type ReactNode } from 'react'
@@ -6,7 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Page } from '../../components/AppShell'
 import { openFeedback } from '../../components/Feedback'
 import { Badge, Button, Card, Spinner } from '../../components/ui'
-import { api } from '../../lib/api'
+import { api, put } from '../../lib/api'
 import { money, price, toDate } from '../../lib/format'
 import type { Position, TradeAccount, TradeList } from '../../lib/types'
 import { dayLabel, IgnoredNote, IgnoredWhy, OUTCOME_TABS, OUTCOMES, type List as HistoryList, type Row as SignalRow } from './History'
@@ -174,13 +174,31 @@ export function ParsingLog() {
   const rows: SignalRow[] = q.data?.pages.flatMap((p) => p.rows) ?? []
   const counts: Record<string, number | undefined> = { missed: first?.counts?.missed, chatter: first?.counts?.chatter, '': first?.counts?.ignored }
   const setTab = (v: string) => { const n = new URLSearchParams(params); n.set('show', v); setParams(n, { replace: true }) }
+  // "turn off noise": chat, promo and result posts stay out of the logs (Settings → Logs too)
+  const qc = useQueryClient()
+  const hidden = !!first?.hide_noise
+  const [busy, setBusy] = useState(false)
+  const setNoise = async (hide: boolean) => {
+    setBusy(true)
+    try {
+      await put('settings', { hide_noise: hide })
+      await qc.invalidateQueries({ queryKey: ['history'] })
+      qc.invalidateQueries({ queryKey: ['settings'] })
+      if (hide && tab === 'chatter') setTab('missed')
+    } finally { setBusy(false) }
+  }
   return (
     <Page title="Parsing log">
       <p className="text-[15px] text-ink-2">
         Posts from your channels that PipStream read but didn't copy, and why. Channels post lots that isn't a trade, and PipStream only copies a post when it is clear and safe to.
         Think one was a real signal? <b className="text-ink">Try it</b> in the parser to see exactly how it reads, or <b className="text-ink">Report</b> it and we'll teach PipStream that format.
       </p>
-      <Chips label="Show" value={tab} onChange={setTab} items={PARSE_TABS.map(([k, l]) => [k, l, counts[k]])} />
+      <Chips label="Show" value={tab} onChange={setTab} items={PARSE_TABS.filter(([k]) => !(hidden && k === 'chatter')).map(([k, l]) => [k, l, counts[k]])} />
+      {first && (hidden ? (
+        <p className="text-sm text-ink-3">Chat & promo posts are hidden. <button disabled={busy} className="font-semibold text-brand" onClick={() => setNoise(false)}>Show them again</button></p>
+      ) : tab === 'chatter' && (
+        <p className="text-sm text-ink-3">Don't need these? <button disabled={busy} className="font-semibold text-brand" onClick={() => setNoise(true)}>Hide chat & promo posts</button> from your logs. Missed signals are always shown.</p>
+      ))}
       {!!first?.channels.length && first.channels.length > 1 && (
         <Chips label="Channel" value={channel} onChange={setChannel} items={[['', 'All channels'], ...first.channels.map((c) => [c.id, c.title] as [string, string])]} />
       )}

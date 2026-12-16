@@ -41,6 +41,7 @@ const Admin = {
   Channels: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminChannels }))),
   Parser: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminParser }))),
   Review: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminReview }))),
+  Skipped: lazy(() => import('./screens/admin/Skipped')),
   Users: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminUsers }))),
   Audit: lazy(() => import('./screens/admin/Audit')),
   Feedback: lazy(() => import('./screens/admin/Feedback')),
@@ -145,6 +146,7 @@ export default function App() {
           <Route path="channels" element={<Admin.Channels />} />
           <Route path="parser" element={<Admin.Parser />} />
           <Route path="review" element={<Admin.Review />} />
+          <Route path="skipped" element={<Admin.Skipped />} />
           <Route path="users" element={<Admin.Users />} />
           <Route path="users/:id" element={<Admin.User />} />
           <Route path="audit" element={<Admin.Audit />} />

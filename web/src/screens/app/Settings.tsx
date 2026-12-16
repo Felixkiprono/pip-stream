@@ -13,7 +13,7 @@ import type { TgStatus } from '../../lib/types'
 import { COUNTRIES, countryByCode } from '../../lib/countries'
 
 type S = {
-  name: string; email: string; country: string | null; alerts: { telegram: boolean; email: boolean }; bot_username: string | null; bot_ready: boolean
+  name: string; email: string; country: string | null; hide_noise?: boolean; alerts: { telegram: boolean; email: boolean }; bot_username: string | null; bot_ready: boolean
   bot: { name: string | null; username: string | null; trade_alerts: boolean; daily_summary: boolean; blocked: boolean } | null
 }
 
@@ -156,6 +156,7 @@ export default function Settings() {
             <Row icon={<ScrollText className="size-5" />} title="Trade log" sub="Every trade with entry, exit and P&L, day totals" to="/app/trade-log" />
             <Row icon={<Layers className="size-5" />} title="Position log" sub="Positions grouped by the signal that opened them" to="/app/position-log" />
             <Row icon={<FileSearch className="size-5" />} title="Parsing log" sub="Posts that weren't copied, why, and try them yourself" to="/app/parsing-log" />
+            <li className="flex items-center gap-3 py-3 pl-[52px]"><span className="min-w-0 flex-1"><span className="block font-semibold">Hide chat & promo posts</span><span className="block text-sm text-ink-3">Greetings, adverts and result posts stay out of your logs. Missed signals are always shown.</span></span><Toggle label="Hide chat and promo posts" on={!!s.data?.hide_noise} onChange={(on) => { set({ hide_noise: on }).then(() => qc.invalidateQueries({ queryKey: ['history'] })) }} /></li>
           </ul>
         </Card>
       </Section>

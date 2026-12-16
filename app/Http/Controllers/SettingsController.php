@@ -18,7 +18,7 @@ class SettingsController extends Controller
     {
         $prefs = DB::table('notification_prefs')->where('user_id', $r->user()->id)->pluck('address', 'channel');
 
-        return ['name' => $r->user()->name, 'email' => $r->user()->email, 'price_currency' => $r->user()->price_currency, 'country' => $r->user()->country,
+        return ['name' => $r->user()->name, 'email' => $r->user()->email, 'price_currency' => $r->user()->price_currency, 'country' => $r->user()->country, 'hide_noise' => (bool) $r->user()->hide_noise,
             'alerts' => ['telegram' => (bool) ($prefs['telegram_bot'] ?? null), 'email' => $prefs->has('email')],
             'bot_username' => BotSettings::username(), 'bot_ready' => (bool) BotSettings::token(),
             'bot' => $this->botChat($prefs['telegram_bot'] ?? null)];
@@ -38,7 +38,7 @@ class SettingsController extends Controller
             'telegram_alerts' => ['sometimes', 'boolean'], 'bot_trade_alerts' => ['sometimes', 'boolean'],
             'bot_daily_summary' => ['sometimes', 'boolean'],
             'price_currency' => ['sometimes', 'nullable', 'string', 'in:'.implode(',', array_keys(\App\Pipstream\Pricing::CURRENCIES))],
-            'country' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Za-z]{2}$/']]);
+            'country' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Za-z]{2}$/'], 'hide_noise' => ['sometimes', 'boolean']]);
         $u = $r->user();
         if (isset($d['name'])) {
             $u->update(['name' => $d['name']]);
@@ -50,6 +50,10 @@ class SettingsController extends Controller
         if (array_key_exists('country', $d)) {
             // null: follow where they connect from (IP); a country: local touches for that country
             $u->forceFill(['country' => $d['country'] ? strtoupper($d['country']) : null])->save();
+        }
+        if (array_key_exists('hide_noise', $d)) {
+            // hide chat, promo and result posts from the Parsing log and Activity
+            $u->forceFill(['hide_noise' => (bool) $d['hide_noise']])->save();
         }
         if (array_key_exists('email_alerts', $d)) {
             $d['email_alerts']

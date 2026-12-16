@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Pipstream\IgnoredPost;
+use App\Pipstream\ChannelTest;
+
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\BillingSubscription;
@@ -484,6 +487,80 @@ class AdminController extends Controller
         abort_unless($res->successful(), 503, 'The engine is not reachable right now.');
 
         return $res->json();
+    }
+
+    /**
+     * Skipped-signals log: every post that wasn't copied, with counts by reason, channel and day,
+     * plus the per-customer rule skips (limits, plan, pause). Raw codes stay next to the
+     * customer wording (IgnoredPost) so the parser can be tuned.
+     */
+    public function skipped(Request $req)
+    {
+        $d = $req->validate(['days' => ['nullable', 'integer', 'in:1,7,30,90'], 'channel' => ['nullable', 'string', 'max:40'],
+            'group' => ['nullable', 'in:missed,chatter'], 'reason' => ['nullable', 'string', 'max:60']]);
+        $days = (int) ($d['days'] ?? 7);
+        $from = now()->subDays($days);
+        $chatter = IgnoredPost::chatterCodes();
+        $base = DB::table('signals')->where('created_at', '>=', $from)->when($d['channel'] ?? null, fn ($q, $c) => $q->where('channel_id', $c));
+        $rej = (clone $base)->where('status', 'rejected');
+
+        // by reason: grouped on the main code (photo:/details folded in), with the customer title
+        $byReason = (clone $rej)->selectRaw('reason, count(*) n')->groupBy('reason')->get()
+            ->groupBy(fn ($r) => IgnoredPost::base($r->reason))
+            ->map(function ($rows, $code) {
+                $e = IgnoredPost::explain($code);
+
+                return ['code' => $code, 'title' => $e['title'], 'not_a_trade' => $e['not_a_trade'], 'n' => (int) $rows->sum('n'),
+                    'photo' => (int) $rows->filter(fn ($r) => IgnoredPost::explain($r->reason)['from_photo'])->sum('n')];
+            })->sortByDesc('n')->values();
+
+        $titles = DB::table('channels')->pluck('title', 'id');
+        $byChannel = (clone $base)->selectRaw("channel_id, count(*) posts, count(*) filter (where status = 'parsed') parsed,
+                count(*) filter (where status = 'rejected') rejected,
+                count(*) filter (where status = 'rejected' and reason = any(?)) chatter", ['{'.implode(',', $chatter).'}'])
+            ->groupBy('channel_id')->orderByDesc('rejected')->limit(20)->get()
+            ->map(fn ($c) => ['id' => $c->channel_id, 'title' => $titles[$c->channel_id] ?? $c->channel_id, 'posts' => (int) $c->posts,
+                'parsed' => (int) $c->parsed, 'missed' => (int) $c->rejected - (int) $c->chatter, 'chatter' => (int) $c->chatter,
+                'rate' => $c->posts ? (int) round(100 * $c->parsed / $c->posts) : null]);
+
+        $series = (clone $rej)->selectRaw("date_trunc('day', created_at)::date as day, count(*) n,
+                count(*) filter (where reason = any(?)) chatter", ['{'.implode(',', $chatter).'}'])
+            ->groupBy('day')->orderBy('day')->get()
+            ->map(fn ($r) => ['day' => (string) $r->day, 'missed' => (int) $r->n - (int) $r->chatter, 'chatter' => (int) $r->chatter]);
+
+        // per-customer skips after a post WAS read (limits, plan, paused, no price to size)
+        $ruleSkips = DB::table('notifications')->where('created_at', '>=', $from)->whereRaw("data->>'kind' = 'signal_skipped'")
+            ->when($d['channel'] ?? null, fn ($q, $c) => $q->whereRaw("data->>'channel_id' = ?", [$c]))
+            ->selectRaw("coalesce(data->>'limit', 'other') as lim, count(*) n, count(distinct notifiable_id) users")
+            ->groupBy('lim')->orderByDesc('n')->get()
+            ->map(fn ($r) => ['code' => $r->lim, 'title' => ucfirst(ChannelTest::limit($r->lim)), 'n' => (int) $r->n, 'users' => (int) $r->users]);
+
+        $list = (clone $rej)
+            ->when(($d['group'] ?? null) === 'chatter', fn ($q) => $q->whereIn('reason', $chatter))
+            ->when(($d['group'] ?? null) === 'missed', fn ($q) => $q->where(fn ($w) => $w->whereNull('reason')->orWhereNotIn('reason', $chatter)))
+            ->when($d['reason'] ?? null, fn ($q, $code) => $q->where(fn ($w) => $w->where('reason', $code)->orWhere('reason', 'like', $code.':%')
+                ->orWhere('reason', 'photo:'.$code)->orWhere('reason', 'like', 'photo:'.$code.':%')))
+            ->orderByDesc('created_at')->limit(150)->get(['id', 'channel_id', 'message_id', 'reason', 'confidence', 'payload', 'created_at'])
+            ->map(function ($s) use ($titles) {
+                $p = json_decode($s->payload, true) ?: [];
+                $e = IgnoredPost::explain($s->reason);
+
+                return ['id' => $s->id, 'channel_id' => $s->channel_id, 'channel' => $titles[$s->channel_id] ?? null, 'message_id' => $s->message_id,
+                    'reason' => $s->reason, 'title' => $e['title'], 'why' => $e['why'], 'not_a_trade' => $e['not_a_trade'],
+                    'confidence' => $s->confidence, 'text' => $p['raw_text'] ?? '', 'at' => $s->created_at,
+                    'photo' => (bool) ($p['from_photo'] ?? false), 'ocr_confidence' => $p['ocr_confidence'] ?? null];
+            });
+
+        $posts = (clone $base)->count();
+        $rejected = (clone $rej)->count();
+        $chat = (clone $rej)->whereIn('reason', $chatter)->count();
+
+        return ['days' => $days,
+            'totals' => ['posts' => $posts, 'parsed' => $posts - $rejected, 'not_copied' => $rejected, 'missed' => $rejected - $chat,
+                'chatter' => $chat, 'rule_skips' => (int) $ruleSkips->sum('n')],
+            'by_reason' => $byReason, 'by_channel' => $byChannel, 'series' => $series, 'rule_skips' => $ruleSkips,
+            'channels' => DB::table('channels')->orderBy('title')->get(['id', 'title']),
+            'rows' => $list];
     }
 
     public function review()

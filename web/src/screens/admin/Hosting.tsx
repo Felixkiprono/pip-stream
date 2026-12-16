@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { Badge, Button, Card, Spinner } from '../../components/ui'
 import { api, put } from '../../lib/api'
 import { H } from './Admin'
+import { A } from '../../lib/admin'
 
 type Req = {
   id: string; user_id: string; email: string; name: string | null; platform: string | null; broker: string | null; note: string | null
@@ -59,7 +60,7 @@ function Item({ r, current }: { r: Req; current: string }) {
   return (
     <Card className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <Link className="font-semibold text-brand" to={`/admin/users/${r.user_id}`}>{r.name || r.email}</Link>
+        <Link className="font-semibold text-brand" to={`${A}/users/${r.user_id}`}>{r.name || r.email}</Link>
         {r.name && <span className="text-ink-3 break-all">{r.email}</span>}
         <Badge tone={r.status === 'pending' ? 'warn' : r.status === 'invited' ? 'up' : r.status === 'declined' || r.status === 'withdrawn' ? 'neutral' : 'brand'}>{LABEL[r.status] ?? r.status}</Badge>
         <span className="ml-auto text-ink-3">Requested {new Date(r.created_at).toLocaleString()}</span>

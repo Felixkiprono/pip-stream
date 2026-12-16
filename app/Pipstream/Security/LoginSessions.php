@@ -50,7 +50,7 @@ class LoginSessions
     {
         $who ??= self::who($r);
         DB::table('login_attempts')->insert(['user_id' => $u->id, 'outcome' => $outcome, 'login_session_id' => $sessionId, 'created_at' => now()] + $who);
-        if ($u->isAdmin()) { // staff sign-ins and failures belong in the admin audit log too
+        if ($u->isStaff()) { // staff sign-ins and failures belong in the admin audit log too
             AuditLog::record($u->id, 'staff_sign_in_'.$outcome, 'user', $u->id, ['ip' => $who['ip']],
                 outcome: $outcome === 'success' ? 'success' : ($outcome === 'challenged' ? 'partial' : 'failure'));
         }

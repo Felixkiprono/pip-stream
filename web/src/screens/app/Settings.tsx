@@ -299,7 +299,7 @@ export default function Settings() {
 
       <Card className="py-0">
         <ul className="divide-y divide-line">
-          {isAdmin(user) && <Row icon={<Shield className="size-5" />} title="Admin console" to="/admin" />}
+          {isAdmin(user) && user?.admin_path && <Row icon={<Shield className="size-5" />} title="Admin console" to={user.admin_path} />}
           <li>
             <button
               className="flex w-full items-center gap-3 py-3 font-semibold text-down"

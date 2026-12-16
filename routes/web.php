@@ -13,5 +13,9 @@ Route::get('/ea/install/{token}.{ext}', [EaController::class, 'installScript'])-
 Route::get('/auth/google', [\App\Http\Controllers\GoogleSignInController::class, 'start'])->middleware('throttle:20,1');
 Route::get('/auth/google/callback', [\App\Http\Controllers\GoogleSignInController::class, 'callback'])->middleware('throttle:20,1');
 
+// The admin console at its hidden path (PS_ADMIN_PATH); the obvious paths answer a plain 404.
+Route::get('/'.\App\Pipstream\AdminPath::segment().'/{path?}', [SpaController::class, 'admin'])->where('path', '.*');
+Route::any('/{hidden}/{path?}', fn () => abort(404))->where('hidden', 'admin|superadmin|administrator|wp-admin|dashboard')->where('path', '.*');
+
 // Everything that isn't /api, /webhooks or /up is the React app (public/spa), like NanoDeploi.
 Route::get('/{path?}', SpaController::class)->where('path', '^(?!api/|webhooks/|up$).*$');

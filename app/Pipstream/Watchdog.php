@@ -222,7 +222,7 @@ class Watchdog
         }
         // operators on Telegram too (admins who linked @pip_stream_bot), when turned on in Admin → Telegram bot
         Bot\Bot::quietly(fn () => Bot\Bot::toOperators(($recovered ? "✅ Recovered: {$title}\n" : "🚨 {$title}\n").$detail,
-            [['Open System' => PublicUrl::to('/admin/system')]]));
+            [['Open System' => AdminPath::url('system')]]));
         foreach (self::operators() as $email) {
             try {
                 MailSettings::apply();

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Button, ErrorNote, Field, Step } from '../../components/ui'
 import { ApiError, post } from '../../lib/api'
-import { isAdmin, nextStep, useSession } from '../../lib/session'
+import { homeFor, useSession } from '../../lib/session'
 import type { User } from '../../lib/types'
 
 /** "Forgot password": emails a reset link. Same answer whether or not the email has an account. */
@@ -69,7 +69,7 @@ export function ResetPassword() {
     try {
       const { user, two_factor } = await post<{ user: User | null; two_factor?: boolean }>('auth/reset-password', { token, email, password })
       await refresh()
-      nav(user ? (isAdmin(user) ? '/admin' : nextStep(user)) : '/login', { replace: true, state: two_factor ? { notice: 'Password changed. Sign in with it and the code we email you.' } : undefined })
+      nav(user ? homeFor(user) : '/login', { replace: true, state: two_factor ? { notice: 'Password changed. Sign in with it and the code we email you.' } : undefined })
     } catch (e) {
       setErr(e as ApiError)
     } finally {

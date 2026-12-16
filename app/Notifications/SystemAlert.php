@@ -26,7 +26,7 @@ class SystemAlert extends Notification
             ->subject(($this->recovered ? '✅ Recovered: ' : '🚨 ').$this->title)
             ->greeting($this->recovered ? 'Back to normal' : 'PipStream needs a look')
             ->line($this->detail)
-            ->action('Open System', PublicUrl::to('/admin/system'))
+            ->action('Open System', \App\Pipstream\AdminPath::url('system'))
             ->salutation('PipStream watchdog');
     }
 }

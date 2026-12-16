@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { Badge, Button, Card, Spinner } from '../../components/ui'
 import { api, put } from '../../lib/api'
 import { H } from './Admin'
+import { A } from '../../lib/admin'
 
 type Fb = {
   id: string; reference: string; user_id: string; email: string; name: string | null; category: string; kind: string; message: string; page: string | null
@@ -56,7 +57,7 @@ function Item({ f }: { f: Fb }) {
     <Card className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <b>{f.reference}</b><Badge tone={f.kind === 'problem' ? 'down' : f.kind === 'praise' ? 'up' : 'brand'}>{f.kind}</Badge><Badge>{f.category}</Badge>
-        <Link className="font-semibold text-brand" to={`/admin/users/${f.user_id}`}>{f.name || f.email}</Link>
+        <Link className="font-semibold text-brand" to={`${A}/users/${f.user_id}`}>{f.name || f.email}</Link>
         <span className="ml-auto text-ink-3">{new Date(f.created_at).toLocaleString()}{f.page ? ` · ${f.page}` : ''}</span>
       </div>
       <p className="whitespace-pre-wrap text-ink">{f.message}</p>

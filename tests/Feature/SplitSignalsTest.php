@@ -62,10 +62,10 @@ class SplitSignalsTest extends TestCase
     {
         $p = ParserProfile::firstOrCreate(['id' => 'pp_default'], ['name' => 'Default', 'config' => []]);
         $v = $p->version;
-        $this->actingAs($this->customer())->putJson("/api/v1/admin/parser-profiles/{$p->id}", ['close_words' => ['x']])
-            ->assertForbidden();
+        $this->actingAs($this->customer())->putJson("/api/v1/ops-test-console-path/parser-profiles/{$p->id}", ['close_words' => ['x']])
+            ->assertNotFound();
         $admin = $this->customer(['role' => 'admin']);
-        $this->actingAs($admin)->putJson("/api/v1/admin/parser-profiles/{$p->id}", [
+        $this->actingAs($admin)->putJson("/api/v1/ops-test-console-path/parser-profiles/{$p->id}", [
             'followups_without_reply' => true, 'partial_words' => [' pay yourself ', '', 'pay yourself'],
             'pip_sizes' => ['XAUUSD' => 1],
         ])->assertOk()->assertJsonPath('profile.config.partial_words', ['pay yourself']);
@@ -73,10 +73,10 @@ class SplitSignalsTest extends TestCase
         $this->assertTrue($p->config['followups_without_reply']);
         $this->assertEquals(['XAUUSD' => 1], $p->config['pip_sizes']);
         $this->assertSame($v + 1, $p->version);
-        $this->putJson("/api/v1/admin/parser-profiles/{$p->id}", ['pip_sizes' => ['gold!' => 1]])->assertStatus(422);
+        $this->putJson("/api/v1/ops-test-console-path/parser-profiles/{$p->id}", ['pip_sizes' => ['gold!' => 1]])->assertStatus(422);
         // an empty pip-size box is stored as {} (the engine reads a map), also after later saves
-        $this->putJson("/api/v1/admin/parser-profiles/{$p->id}", ['pip_sizes' => []])->assertOk();
-        $this->putJson("/api/v1/admin/parser-profiles/{$p->id}", ['followups_without_reply' => false])->assertOk();
+        $this->putJson("/api/v1/ops-test-console-path/parser-profiles/{$p->id}", ['pip_sizes' => []])->assertOk();
+        $this->putJson("/api/v1/ops-test-console-path/parser-profiles/{$p->id}", ['followups_without_reply' => false])->assertOk();
         $raw = \Illuminate\Support\Facades\DB::table('parser_profiles')->where('id', $p->id)->value('config');
         $this->assertStringContainsString('"pip_sizes":{}', str_replace(' ', '', $raw));
     }

@@ -17,6 +17,11 @@ class MakeAdmin extends Command
     {
         $email = strtolower($this->argument('email'));
         $user = User::where('email', $email)->first();
+        if ($user?->isSuperadmin()) {
+            $this->info("{$email} is the superadmin already");
+
+            return self::SUCCESS;
+        }
         if ($user) {
             $user->forceFill(['role' => 'admin'])->save();
             $this->info("{$email} is now an admin");

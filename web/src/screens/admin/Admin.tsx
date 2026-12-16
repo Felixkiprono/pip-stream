@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Activity, Globe, BarChart3, Landmark, ArrowLeftRight, CheckCircle2, CircleAlert, CircleX, FlaskConical, Inbox, OctagonX, Play, Radio, ScrollText, Search, Send, Server, Users, Menu, X, ChevronRight, ArrowLeft, Crown, Mail, Award, MessageCircle, Bot, Wallet, Tag } from 'lucide-react'
+import { Activity, Globe, BarChart3, Landmark, ArrowLeftRight, CheckCircle2, CircleAlert, CircleX, FlaskConical, Inbox, OctagonX, Play, Radio, ScrollText, Search, Send, Server, Users, Menu, X, ChevronRight, ArrowLeft, Crown, Mail, Award, MessageCircle, Bot, Wallet, Tag, UserCog, CircleUser } from 'lucide-react'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Badge, Button, Card, ErrorNote, Logo, Spinner, Toggle } from '../../components/ui'
@@ -8,44 +8,53 @@ import { api, post, put } from '../../lib/api'
 import { StatusBadges, ThemeSwitch } from '../../components/Plan'
 import { SignOutButton } from '../../components/AppShell'
 import { ago } from '../../lib/format'
-import { useSession } from '../../lib/session'
+import { can, useSession, type StaffRole } from '../../lib/session'
+import { TwoFactorSetup, TwoFactorVerify } from './Security'
 import { MessageCustomer } from './Bot'
 import { PingResult, type Ping } from '../../components/BrokerTest'
 import type { UserBadge } from '../../lib/types'
+import { A } from '../../lib/admin'
 
-const NAV = [
-  { to: '/admin', label: 'Overview', icon: Activity, end: true },
-  { to: '/admin/channels', label: 'Channels', icon: Radio },
-  { to: '/admin/parser', label: 'Parser lab', icon: FlaskConical },
-  { to: '/admin/review', label: 'Review', icon: Inbox },
-  { to: '/admin/skipped', label: 'Skipped signals', icon: OctagonX },
-  { to: '/admin/users', label: 'Customers', icon: Users },
-  { to: '/admin/support', label: 'Support', icon: MessageCircle },
-  { to: '/admin/feedback', label: 'Feedback', icon: MessageCircle },
-  { to: '/admin/audit', label: 'Audit log', icon: ScrollText, superadmin: true },
-  { to: '/admin/hosting', label: 'Hosting requests', icon: Server, superadmin: true },
-  { to: '/admin/plans', label: 'Plans & pricing', icon: Tag, superadmin: true },
-  { to: '/admin/early-access', label: 'Early access', icon: Wallet, superadmin: true },
-  { to: '/admin/system', label: 'System', icon: Server },
-  { to: '/admin/insights', label: 'Insights', icon: BarChart3, superadmin: true },
-  { to: '/admin/revenue', label: 'Revenue', icon: Wallet, superadmin: true },
-  { to: '/admin/brokers', label: 'Brokers', icon: Landmark, superadmin: true },
-  { to: '/admin/activity', label: 'Copy activity', icon: ArrowLeftRight, superadmin: true },
-  { to: '/admin/visitors', label: 'Visitors', icon: Globe, superadmin: true },
-  { to: '/admin/email', label: 'Email & sign-in', icon: Mail, superadmin: true },
-  { to: '/admin/bot', label: 'Telegram bot', icon: Bot, superadmin: true },
+type NavItem = { to: string; label: string; icon: typeof Activity; end?: boolean; min?: StaffRole }
+
+/** What each role sees (the server enforces the same: hiding a link is not access control). */
+const nav = (): NavItem[] => [
+  { to: A, label: 'Overview', icon: Activity, end: true },
+  { to: `${A}/channels`, label: 'Channels', icon: Radio },
+  { to: `${A}/parser`, label: 'Parser lab', icon: FlaskConical },
+  { to: `${A}/review`, label: 'Review', icon: Inbox },
+  { to: `${A}/skipped`, label: 'Skipped signals', icon: OctagonX },
+  { to: `${A}/users`, label: 'Customers', icon: Users },
+  { to: `${A}/support`, label: 'Support', icon: MessageCircle },
+  { to: `${A}/feedback`, label: 'Feedback', icon: MessageCircle },
+  { to: `${A}/audit`, label: 'Audit log', icon: ScrollText, min: 'superadmin' },
+  { to: `${A}/hosting`, label: 'Hosting requests', icon: Server, min: 'superadmin' },
+  { to: `${A}/plans`, label: 'Plans & pricing', icon: Tag, min: 'superadmin' },
+  { to: `${A}/early-access`, label: 'Early access', icon: Wallet, min: 'superadmin' },
+  { to: `${A}/system`, label: 'System', icon: Server },
+  { to: `${A}/insights`, label: 'Insights', icon: BarChart3, min: 'superadmin' },
+  { to: `${A}/revenue`, label: 'Revenue', icon: Wallet, min: 'superadmin' },
+  { to: `${A}/brokers`, label: 'Brokers', icon: Landmark, min: 'superadmin' },
+  { to: `${A}/activity`, label: 'Copy activity', icon: ArrowLeftRight, min: 'superadmin' },
+  { to: `${A}/visitors`, label: 'Visitors', icon: Globe, min: 'superadmin' },
+  { to: `${A}/email`, label: 'Email & sign-in', icon: Mail, min: 'superadmin' },
+  { to: `${A}/bot`, label: 'Telegram bot', icon: Bot, min: 'superadmin' },
+  { to: `${A}/team`, label: 'Team', icon: UserCog, min: 'superadmin' },
+  { to: `${A}/profile`, label: 'My profile', icon: CircleUser, min: 'superadmin' },
 ]
+
+const ROLE_LABEL: Record<string, string> = { viewer: 'View only', support: 'Support', admin: 'Admin', superadmin: 'Superadmin' }
 
 export function AdminLayout() {
   const [open, setOpen] = useState(false)
   const loc = useLocation()
   useEffect(() => setOpen(false), [loc.pathname])
-  const { user } = useSession()
-  const nav = NAV.filter((n) => !('superadmin' in n) || user?.role === 'superadmin')
-  const current = [...nav].reverse().find((n) => (n.end ? loc.pathname === n.to : loc.pathname.startsWith(n.to)))
+  const { user, refresh } = useSession()
+  const items = nav().filter((n) => !n.min || can(user, n.min))
+  const current = [...items].reverse().find((n) => (n.end ? loc.pathname === n.to : loc.pathname.startsWith(n.to)))
   const links = (
     <>
-      {nav.map((n) => (
+      {items.map((n) => (
         <NavLink
           key={n.to}
           to={n.to}
@@ -62,6 +71,10 @@ export function AdminLayout() {
       <div className="mt-3 px-1"><ThemeSwitch compact /></div>
     </>
   )
+  // the authenticator comes first: no console until it's set up and this browser passed a code
+  if (user?.staff_2fa === 'setup') return <TwoFactorSetup onDone={() => refresh()} />
+  if (user?.staff_2fa === 'verify') return <TwoFactorVerify onDone={() => refresh()} />
+  const role = <Badge tone={user?.role === 'viewer' ? 'neutral' : 'warn'}>{ROLE_LABEL[user?.role ?? ''] ?? 'Admin'}</Badge>
   return (
     <div className="min-h-dvh md:pl-[232px]">
       {/* phones: top bar + slide-down menu */}
@@ -69,7 +82,7 @@ export function AdminLayout() {
         <div className="flex h-14 items-center gap-3 px-4">
           <Logo size={22} />
           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-2">{current?.label ?? 'Admin'}</span>
-          <Badge tone="warn">Admin</Badge>
+          {role}
           <button className="-mr-2 grid size-10 place-items-center rounded-xl hover:bg-surface-2" onClick={() => setOpen((o) => !o)} aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open}>
             {open ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
@@ -80,8 +93,8 @@ export function AdminLayout() {
       {/* tablets and up: sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[232px] flex-col border-r border-line bg-surface md:flex">
         <div className="flex h-16 items-center justify-between px-4">
-          <Logo size={24} />
-          <Badge tone="warn">Admin</Badge>
+          <Logo size={20} />
+          {role}
         </div>
         <nav className="flex flex-col gap-1 overflow-y-auto px-3 pb-4">{links}</nav>
       </aside>
@@ -354,7 +367,7 @@ function EngineStatus() {
   return (
     <div className={clsx('mb-4 flex items-start gap-2 rounded-2xl p-3 text-sm font-medium', tone)}>
       {e.ok && e.same_code !== false ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" />}
-      <span className="flex-1">{text} <Link to="/admin/system" className="underline">System</Link></span>
+      <span className="flex-1">{text} <Link to={`${A}/system`} className="underline">System</Link></span>
     </div>
   )
 }
@@ -400,7 +413,7 @@ function EngineTest() {
         <select className="rounded-xl border border-line bg-bg px-2 py-1.5" value={hours} onChange={(e) => setHours(e.target.value)} aria-label="Report period">
           {['1', '3', '6', '12', '24', '72'].map((h) => <option key={h} value={h}>last {h} h</option>)}
         </select>
-        <a className="rounded-xl bg-brand-soft px-3 py-1.5 font-semibold text-brand" href={`/api/v1/admin/system/test-report?hours=${hours}`} download>Download report</a>
+        <a className="rounded-xl bg-brand-soft px-3 py-1.5 font-semibold text-brand" href={`/api/v1/${A.slice(1)}/system/test-report?hours=${hours}`} download>Download report</a>
       </div>
       {err && <div className="mt-3"><ErrorNote>{err}</ErrorNote></div>}
       {res && (
@@ -540,7 +553,7 @@ export function AdminReview() {
               <span className="text-ink-3">{ago(s.at)}</span>
             </div>
             <pre className="mb-3 rounded-2xl bg-surface-2 p-3 text-sm whitespace-pre-wrap">{s.text}</pre>
-            <Button variant="soft" className="min-h-10" onClick={() => nav(`/admin/parser?text=${encodeURIComponent(s.text)}&channel=${s.channel_id}`)}>
+            <Button variant="soft" className="min-h-10" onClick={() => nav(`${A}/parser?text=${encodeURIComponent(s.text)}&channel=${s.channel_id}`)}>
               Open in parser lab
             </Button>
           </Card>
@@ -627,7 +640,7 @@ export function AdminUsers() {
           <ul className="space-y-2 md:hidden">
             {users.map((u) => (
               <li key={u.id}>
-                <Link to={`/admin/users/${u.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 active:bg-surface-2">
+                <Link to={`${A}/users/${u.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 active:bg-surface-2">
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-1.5 font-semibold">{u.name || '—'} <UserBadges u={u} /></span>
                     <span className="block truncate text-sm text-ink-2">{u.email}</span>
@@ -648,9 +661,9 @@ export function AdminUsers() {
               </thead>
               <tbody className="divide-y divide-line">
                 {users.map((u) => (
-                  <tr key={u.id} className="cursor-pointer hover:bg-surface-2" onClick={() => nav(`/admin/users/${u.id}`)}>
+                  <tr key={u.id} className="cursor-pointer hover:bg-surface-2" onClick={() => nav(`${A}/users/${u.id}`)}>
                     <td className="px-4 py-3">
-                      <Link to={`/admin/users/${u.id}`} className="flex flex-wrap items-center gap-1.5 font-semibold" onClick={(e) => e.stopPropagation()}>{u.name || '—'} <UserBadges u={u} /></Link>
+                      <Link to={`${A}/users/${u.id}`} className="flex flex-wrap items-center gap-1.5 font-semibold" onClick={(e) => e.stopPropagation()}>{u.name || '—'} <UserBadges u={u} /></Link>
                       <span className="block text-ink-2">{u.email}</span>
                     </td>
                     <td className="px-4 py-3">{u.plan ?? '—'} <span className="block text-ink-3">{u.access ? ACCESS[u.access] ?? u.access : u.billing}{until(u.until) ? ` · until ${until(u.until)}` : ''}</span>{u.review && <Badge tone="warn">review: {u.review}</Badge>}</td>
@@ -724,10 +737,10 @@ export function AdminUser() {
   const run = (path: string, body: object, confirm?: string) => (!confirm || window.confirm(confirm)) && act.mutate({ path, body })
   return (
     <>
-      <Link to="/admin/users" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-ink-3 hover:text-ink"><ArrowLeft className="size-4" /> Customers</Link>
+      <Link to={`${A}/users`} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-ink-3 hover:text-ink"><ArrowLeft className="size-4" /> Customers</Link>
       <div className="mb-5">
         <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight">{u.name || u.email} <UserBadges u={{ ...u, plan: d.billing?.plan, badges: d.badges }} /></h1>
-        <p className="text-ink-2 break-all">{u.email} · joined {ago(u.joined)}{u.last_seen ? ` · seen ${ago(u.last_seen)}` : ''}{user?.role === 'superadmin' && <> · <Link to={`/admin/activity?user=${u.id}`} className="font-semibold text-brand">all copy activity</Link></>}</p>
+        <p className="text-ink-2 break-all">{u.email} · joined {ago(u.joined)}{u.last_seen ? ` · seen ${ago(u.last_seen)}` : ''}{user?.role === 'superadmin' && <> · <Link to={`${A}/activity?user=${u.id}`} className="font-semibold text-brand">all copy activity</Link></>}</p>
       </div>
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -739,7 +752,7 @@ export function AdminUser() {
         ))}
       </div>
 
-      <Card className="mb-4">
+      {can(user, 'support') && <Card className="mb-4">
         <span className="mb-3 block font-semibold">Actions</span>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {u.paused ? (
@@ -747,19 +760,21 @@ export function AdminUser() {
           ) : (
             <Button variant="soft" busy={act.isPending} onClick={() => run('pause', { on: true }, 'Pause copying for this customer? Open trades are left alone.')}><OctagonX className="size-4" /> Pause copying</Button>
           )}
-          {u.status === 'active' ? (
+          {!can(user, 'admin') ? null : u.status === 'active' ? (
             <Button variant="danger" busy={act.isPending} onClick={() => run('status', { status: 'suspended' }, 'Suspend this customer? They are signed out and no new trades are copied.')}>Suspend account</Button>
           ) : (
             <Button busy={act.isPending} onClick={() => run('status', { status: 'active' })}>Reactivate account</Button>
           )}
-          {u.role !== 'superadmin' && <Button variant="soft" busy={act.isPending} onClick={() => run('role', { role: u.role === 'admin' ? 'customer' : 'admin' }, u.role === 'admin' ? 'Remove admin access?' : 'Give this person full admin access?')}>
-            {u.role === 'admin' ? 'Remove admin' : 'Make admin'}
-          </Button>}
+          {user?.role === 'superadmin' && u.role !== 'superadmin' && (
+            <Link to={`${A}/team`} className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-brand-soft px-5 text-[15px] font-semibold text-brand">
+              {u.role === 'customer' ? 'Add to team' : 'Manage in Team'}
+            </Link>
+          )}
         </div>
         <div className="mt-2"><ErrorNote>{err}</ErrorNote></div>
-      </Card>
+      </Card>}
 
-      {d.billing?.plan !== 'lifetime' && <TrialAccess state={d.access?.state ?? 'none'} until={d.billing?.period_end ?? null}
+      {can(user, 'admin') && d.billing?.plan !== 'lifetime' && <TrialAccess state={d.access?.state ?? 'none'} until={d.billing?.period_end ?? null}
         onRun={(body, confirm) => run('trial', body, confirm)} busy={act.isPending} />}
 
       <MessageCustomer userId={u.id} />
@@ -1020,7 +1035,7 @@ export function AdminSystem() {
             <p className="mt-3 text-sm">
               <Badge tone={parse.status === 'parsed' ? 'up' : 'down'}>{parse.status}</Badge>{' '}
               {parse.signal ? `${parse.signal.kind} ${parse.signal.side} ${parse.signal.symbol}, SL ${parse.signal.sl}, TP ${parse.signal.tps?.join(' / ')}` : parse.reason}{' '}
-              <Link className="font-semibold text-brand" to="/admin/parser">Open parser lab</Link>
+              <Link className="font-semibold text-brand" to={`${A}/parser`}>Open parser lab</Link>
             </p>
           )}
           <div className="mt-2"><ErrorNote>{parseErr}</ErrorNote></div>

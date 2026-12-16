@@ -16,7 +16,7 @@ class SecurityNotice extends Notification
 {
     use Queueable;
 
-    /** @param 'two_factor_on'|'two_factor_off'|'two_factor_reset'|'new_sign_in'|'sessions_revoked'|'google_linked'|'google_unlinked' $kind */
+    /** @param 'two_factor_on'|'two_factor_off'|'two_factor_reset'|'new_sign_in'|'sessions_revoked'|'google_linked'|'google_unlinked'|'authenticator_on'|'authenticator_reset'|'recovery_codes'|'email_changed'|'staff_role' $kind */
     public function __construct(public string $kind, public array $context = [], public ?string $at = null)
     {
         $this->at ??= now()->utc()->format('j M Y, H:i').' UTC';
@@ -36,6 +36,24 @@ class SecurityNotice extends Notification
         $m = (new MailMessage)->salutation('The PipStream team');
 
         return match ($this->kind) {
+            'authenticator_on' => $m->subject('Authenticator app set up for PipStream admin')
+                ->line("An authenticator app was set up for your PipStream staff account on {$this->at}. Signing in now needs your password and a code from that app.")
+                ->line('Keep your recovery codes somewhere safe: each one signs you in once if you lose your phone.')
+                ->line("If this wasn't you, contact the PipStream superadmin straight away."),
+            'authenticator_reset' => $m->subject('Your PipStream authenticator was removed')
+                ->line("The authenticator app on your PipStream staff account was removed on {$this->at}".(! empty($c['by']) ? ' by '.$c['by'] : '').', and every device was signed out.')
+                ->line('Next time you open the admin console you will be asked to set up an authenticator again.')
+                ->line("If you didn't expect this, contact the PipStream superadmin."),
+            'recovery_codes' => $m->subject('New PipStream recovery codes')
+                ->line("New recovery codes were made for your PipStream staff account on {$this->at}. The old ones no longer work.")
+                ->line("If this wasn't you, contact the PipStream superadmin."),
+            'email_changed' => $m->subject('Your PipStream sign-in email was changed')
+                ->line("On {$this->at}, the sign-in email of your PipStream account was changed to ".($c['email'] ?? 'a new address').'.')
+                ->line("If this wasn't you, contact the PipStream superadmin straight away."),
+            'staff_role' => $m->subject(($c['role'] ?? '') === 'customer' ? 'Your PipStream staff access was removed' : 'Your PipStream staff role changed')
+                ->line(($c['role'] ?? '') === 'customer'
+                    ? "Your access to the PipStream admin console was removed on {$this->at}."
+                    : "Your PipStream staff role is now {$c['role']} (changed on {$this->at})."),
             'two_factor_on' => $m->subject('Two-step sign-in is on')
                 ->line("Two-step sign-in was turned on for your PipStream account on {$this->at}. From now on, signing in needs your password and a code we email to you.")
                 ->line("If this wasn't you, reset your password and contact support."),

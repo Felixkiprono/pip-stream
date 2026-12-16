@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { Badge, Button, Card, Spinner } from '../../components/ui'
 import { api, post } from '../../lib/api'
 import { H } from './Admin'
+import { A } from '../../lib/admin'
 
 type Entry = {
   uid: string; seq: number; at: string; actor: string; actor_email: string | null; actor_type: string; actor_role: string | null
@@ -29,7 +30,7 @@ export default function AdminAuditLog() {
   const q = useQuery({ queryKey: ['admin', 'audit', qs], queryFn: () => api<List>(`admin/audit?${qs}`), placeholderData: (p) => p })
   const verify = useMutation({ mutationFn: () => post<{ ok: boolean; rows: number; broken_at: number | null; problem: string | null }>('admin/audit/verify') })
   const set = (k: keyof typeof f, v: string) => { setF({ ...f, [k]: v }); setPage(1) }
-  const exp = (format: string) => `/api/v1/admin/audit/export?${new URLSearchParams(Object.entries({ ...f, format }).filter(([, v]) => v)).toString()}`
+  const exp = (format: string) => `/api/v1/${A.slice(1)}/audit/export?${new URLSearchParams(Object.entries({ ...f, format }).filter(([, v]) => v)).toString()}`
   const d = q.data
 
   return (
@@ -116,7 +117,7 @@ function EventSheet({ uid, onClose }: { uid: string; onClose: () => void }) {
               ['Resource', `${e.entity ?? '—'} ${e.entity_id ?? ''}`], ['Reason', e.reason ?? '—'], ['IP', e.ip ?? '—'], ['Device', e.user_agent ?? '—'],
               ['Request id', e.request_id ?? '—'], ['Hash', e.hash],
             ] as [string, string][]).map(([k, v]) => <div key={k} className="grid grid-cols-[110px_1fr] gap-2"><dt className="text-ink-3">{k}</dt><dd className="font-mono text-xs break-all">{v}</dd></div>)}
-            {e.subject_user_id && <div className="grid grid-cols-[110px_1fr] gap-2"><dt className="text-ink-3">Customer</dt><dd><Link className="font-semibold text-brand" to={`/admin/users/${e.subject_user_id}`}>{e.subject_email ?? e.subject_user_id}</Link></dd></div>}
+            {e.subject_user_id && <div className="grid grid-cols-[110px_1fr] gap-2"><dt className="text-ink-3">Customer</dt><dd><Link className="font-semibold text-brand" to={`${A}/users/${e.subject_user_id}`}>{e.subject_email ?? e.subject_user_id}</Link></dd></div>}
             <div><dt className="mb-1 text-ink-3">Detail (secrets redacted)</dt><dd><pre className="overflow-auto rounded-xl bg-surface-2 p-3 text-xs">{JSON.stringify(e.detail, null, 2)}</pre></dd></div>
             {!!q.data?.related.length && (
               <div><dt className="mb-1 text-ink-3">Same request</dt><dd><ul className="text-xs">{q.data.related.map((r) => <li key={r.uid}>{local(r.at)} · {r.action} · {r.outcome}</li>)}</ul></dd></div>

@@ -266,7 +266,7 @@ class WatchdogTest extends TestCase
         $admin = $this->customer();
         $admin->forceFill(['role' => 'admin'])->save();
         DB::table('system_alerts')->insert(['key' => 'engine:risk', 'title' => 'Engine risk worker down', 'detail' => 'x', 'started_at' => now()]);
-        $this->actingAs($admin)->getJson('/api/v1/admin/system')->assertOk()
+        $this->actingAs($admin)->getJson('/api/v1/ops-test-console-path/system')->assertOk()
             ->assertJsonPath('alerts.0.key', 'engine:risk')
             ->assertJsonFragment(['name' => 'Open incidents', 'state' => 'fail']);
     }

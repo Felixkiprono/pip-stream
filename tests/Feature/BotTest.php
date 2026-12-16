@@ -106,11 +106,11 @@ class BotTest extends TestCase
     {
         $boss = User::forceCreate(['name' => 'Felix', 'email' => 'boss@example.com', 'password' => 'secret-pass-1', 'role' => 'superadmin']);
         $admin = User::forceCreate(['name' => 'Helper', 'email' => 'help@example.com', 'password' => 'secret-pass-1', 'role' => 'admin']);
-        $this->actingAs($admin)->getJson('/api/v1/admin/bot')->assertForbidden();
-        $this->actingAs($boss)->putJson('/api/v1/admin/bot', ['token' => 'not-a-token'])->assertUnprocessable();
+        $this->actingAs($admin)->getJson('/api/v1/ops-test-console-path/bot')->assertForbidden();
+        $this->actingAs($boss)->putJson('/api/v1/ops-test-console-path/bot', ['token' => 'not-a-token'])->assertUnprocessable();
 
         $token = '987654321:'.str_repeat('b', 35);
-        $r = $this->actingAs($boss)->putJson('/api/v1/admin/bot', ['token' => $token])->assertOk();
+        $r = $this->actingAs($boss)->putJson('/api/v1/ops-test-console-path/bot', ['token' => $token])->assertOk();
         $r->assertJsonPath('source', 'admin')->assertJsonPath('username', 'pip_stream_bot')->assertJsonPath('token_hint', '••••bbbb');
         $this->assertStringNotContainsString($token, $r->getContent());
 
@@ -127,7 +127,7 @@ class BotTest extends TestCase
         $this->postJson("/webhooks/telegram/{$secret}", ['update_id' => 2], ['X-Telegram-Bot-Api-Secret-Token' => 'nope'])->assertNotFound();
         $this->postJson("/webhooks/telegram/{$secret}", ['update_id' => 3], ['X-Telegram-Bot-Api-Secret-Token' => $secret])->assertOk();
 
-        $this->actingAs($boss)->getJson('/api/v1/admin/bot')->assertOk()->assertJsonPath('check.ok', false)
+        $this->actingAs($boss)->getJson('/api/v1/ops-test-console-path/bot')->assertOk()->assertJsonPath('check.ok', false)
             ->assertJsonPath('me_linked', false);
     }
 
@@ -375,14 +375,14 @@ class BotTest extends TestCase
         $this->assertCount(1, array_filter($this->calls(), fn ($c) => str_contains($c['text'], 'Got it!')));  // acknowledged once
 
         $admin = User::forceCreate(['name' => 'Helper', 'email' => 'help@example.com', 'password' => 'secret-pass-1', 'role' => 'admin']);
-        $this->actingAs($u)->getJson('/api/v1/admin/support')->assertForbidden();
-        $inbox = $this->actingAs($admin)->getJson('/api/v1/admin/support')->assertOk();
+        $this->actingAs($u)->getJson('/api/v1/ops-test-console-path/support')->assertNotFound();
+        $inbox = $this->actingAs($admin)->getJson('/api/v1/ops-test-console-path/support')->assertOk();
         $inbox->assertJsonPath('unread', 2)->assertJsonPath('conversations.0.chat_id', 4242)->assertJsonPath('conversations.0.email', $u->email);
-        $this->getJson('/api/v1/admin/support/4242')->assertOk()->assertJsonCount(2, 'messages');
-        $this->getJson('/api/v1/admin/support')->assertJsonPath('unread', 0);
-        $this->postJson('/api/v1/admin/support/4242', ['text' => 'We are on it!'])->assertOk();
+        $this->getJson('/api/v1/ops-test-console-path/support/4242')->assertOk()->assertJsonCount(2, 'messages');
+        $this->getJson('/api/v1/ops-test-console-path/support')->assertJsonPath('unread', 0);
+        $this->postJson('/api/v1/ops-test-console-path/support/4242', ['text' => 'We are on it!'])->assertOk();
         $this->assertStringContainsString("PipStream team:\nWe are on it!", $this->lastText());
-        $this->postJson("/api/v1/admin/users/{$u->id}/message", ['text' => 'Fixed now.'])->assertOk();
+        $this->postJson("/api/v1/ops-test-console-path/users/{$u->id}/message", ['text' => 'Fixed now.'])->assertOk();
         $this->assertDatabaseHas('bot_messages', ['chat_id' => 4242, 'direction' => 'out', 'kind' => 'direct', 'admin_id' => $admin->id]);
     }
 
@@ -393,10 +393,10 @@ class BotTest extends TestCase
         $a = $this->linked(1001);
         $this->linked(1002);
         $a->forceFill(['founding_number' => 1])->save();
-        $seg = collect($this->actingAs($boss)->getJson('/api/v1/admin/bot/segments')->assertOk()->json('segments'))->keyBy('id');
+        $seg = collect($this->actingAs($boss)->getJson('/api/v1/ops-test-console-path/bot/segments')->assertOk()->json('segments'))->keyBy('id');
         $this->assertSame([2, 1], [$seg['linked']['count'], $seg['founding']['count']]);
 
-        $this->postJson('/api/v1/admin/bot/broadcast', ['segment' => 'founding', 'text' => 'Thanks for being a founding member!'])->assertOk();
+        $this->postJson('/api/v1/ops-test-console-path/bot/broadcast', ['segment' => 'founding', 'text' => 'Thanks for being a founding member!'])->assertOk();
         $sent = array_values(array_filter($this->calls(), fn ($c) => $c['text'] === 'Thanks for being a founding member!'));
         $this->assertSame([1001], array_column($sent, 'chat_id'));
         $this->assertDatabaseHas('bot_broadcasts', ['segment' => 'founding', 'total' => 1, 'sent' => 1]);

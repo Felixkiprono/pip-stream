@@ -214,8 +214,8 @@ class AccountSecurityTest extends TestCase
         $u = $this->customer();
         $s = \App\Pipstream\Ids::new('lses');
         DB::table('login_sessions')->insert(['id' => $s, 'user_id' => $u->id, 'session_key' => hash('sha256', 'w'), 'how' => 'password']);
-        $this->actingAs($admin)->postJson("/api/v1/admin/users/{$u->id}/sign-out", [])->assertStatus(422);
-        $this->postJson("/api/v1/admin/users/{$u->id}/sign-out", ['reason' => 'Customer lost their phone (ticket 12)'])->assertOk()->assertJsonPath('revoked', 1);
+        $this->actingAs($admin)->postJson("/api/v1/ops-test-console-path/users/{$u->id}/sign-out", [])->assertStatus(422);
+        $this->postJson("/api/v1/ops-test-console-path/users/{$u->id}/sign-out", ['reason' => 'Customer lost their phone (ticket 12)'])->assertOk()->assertJsonPath('revoked', 1);
         $row = DB::table('audit_log')->where('action', 'admin_sessions_revoked')->first();
         $this->assertSame('Customer lost their phone (ticket 12)', $row->reason);
         $this->assertSame($u->id, $row->subject_user_id);

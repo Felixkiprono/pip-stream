@@ -13,7 +13,7 @@ import { CurrencyPicker, EarlyAccess, PriceNote, PriceTag, planPoints } from '..
 import type { Pricing as PricingT } from '../lib/types'
 import { api, post } from '../lib/api'
 import { SiteFooter } from './Legal'
-import { isAdmin, nextStep, useSession } from '../lib/session'
+import { homeFor, useSession } from '../lib/session'
 
 /** Count this landing page view once per page load (IP and place are worked out on the server). */
 function useVisit(enabled: boolean) {
@@ -36,7 +36,7 @@ export default function Landing() {
   // Typing pips.stream while signed in goes to the app; the app's "Website" links come here on purpose.
   const site = (useLocation().state as { site?: boolean } | null)?.site
   useVisit(!user && !loading)
-  if (user && !site) return <Navigate to={isAdmin(user) ? '/admin' : nextStep(user)} replace />
+  if (user && !site) return <Navigate to={homeFor(user)} replace />
 
   return (
     <div className="min-h-dvh overflow-x-clip bg-bg">
@@ -106,7 +106,7 @@ function Nav() {
 function NavAccount() {
   const { user } = useSession()
   if (user) {
-    return <Link to={isAdmin(user) ? '/admin' : nextStep(user)} className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-ink">Open app</Link>
+    return <Link to={homeFor(user)} className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-ink">Open app</Link>
   }
   return (
     <>

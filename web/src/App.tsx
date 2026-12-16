@@ -6,6 +6,7 @@ import { CookieConsent } from './components/CookieConsent'
 import { ErrorNote, Spinner } from './components/ui'
 import { api } from './lib/api'
 import { isAdmin, useSession } from './lib/session'
+import { A, adminKnown } from './lib/admin'
 import type { Home } from './lib/types'
 import Auth from './screens/onboarding/Auth'
 import Broker from './screens/onboarding/Broker'
@@ -60,6 +61,9 @@ const Admin = {
   Activity: lazy(() => import('./screens/admin/Insights').then((m) => ({ default: m.AdminActivity }))),
   Visitors: lazy(() => import('./screens/admin/Insights').then((m) => ({ default: m.AdminVisitors }))),
   Revenue: lazy(() => import('./screens/admin/Insights').then((m) => ({ default: m.AdminRevenue }))),
+  Login: lazy(() => import('./screens/admin/Security').then((m) => ({ default: m.AdminLogin }))),
+  Team: lazy(() => import('./screens/admin/Team')),
+  Profile: lazy(() => import('./screens/admin/Profile')),
 }
 
 function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode }) {
@@ -75,7 +79,7 @@ function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode
       </div>
     )
   }
-  if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />
+  if (!user) return <Navigate to={admin ? `${A}/login` : '/login'} replace state={{ from: loc.pathname }} />
   if (admin && !isAdmin(user)) return <Navigate to="/app" replace />
   return <>{children}</>
 }
@@ -86,6 +90,7 @@ function Shell() {
 }
 
 export default function App() {
+  useSession() // re-render once auth/me answers: it tells staff where the console is
   return (
     <Suspense fallback={<Spinner />}>
       <Routes>
@@ -143,7 +148,9 @@ export default function App() {
           <Route path="whats-new" element={<WhatsNewScreen />} />
         </Route>
 
-        <Route path="/admin" element={<RequireUser admin><Admin.Layout /></RequireUser>}>
+        {/* the admin console: only at its hidden path, which customers' browsers never learn */}
+        {adminKnown() && <Route path={`${A}/login`} element={<Admin.Login />} />}
+        {adminKnown() && <Route path={A} element={<RequireUser admin><Admin.Layout /></RequireUser>}>
           <Route index element={<Admin.Overview />} />
           <Route path="channels" element={<Admin.Channels />} />
           <Route path="parser" element={<Admin.Parser />} />
@@ -166,7 +173,9 @@ export default function App() {
           <Route path="brokers" element={<Admin.Brokers />} />
           <Route path="activity" element={<Admin.Activity />} />
           <Route path="visitors" element={<Admin.Visitors />} />
-        </Route>
+          <Route path="team" element={<Admin.Team />} />
+          <Route path="profile" element={<Admin.Profile />} />
+        </Route>}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <CookieConsent />

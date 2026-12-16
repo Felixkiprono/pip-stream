@@ -44,15 +44,15 @@ class LandingVisitorsTest extends TestCase
         $this->postJson('/api/v1/auth/logout');
 
         $admin = User::forceCreate(['name' => 'A', 'email' => 'a@example.com', 'password' => 'secret-pass-1', 'role' => 'admin']);
-        $this->actingAs($admin)->getJson('/api/v1/admin/visitors')->assertForbidden();
+        $this->actingAs($admin)->getJson('/api/v1/ops-test-console-path/visitors')->assertForbidden();
         $sa = User::forceCreate(['name' => 'S', 'email' => 's@example.com', 'password' => 'secret-pass-1', 'role' => 'superadmin']);
-        $r = $this->actingAs($sa)->getJson('/api/v1/admin/visitors?days=7')->assertOk()
+        $r = $this->actingAs($sa)->getJson('/api/v1/ops-test-console-path/visitors?days=7')->assertOk()
             ->assertJsonPath('summary.visitors', 1)->assertJsonPath('summary.views', 2)->assertJsonPath('summary.signed_up', 1)
             ->assertJsonPath('rows.0.ip', '41.90.1.2')->assertJsonPath('rows.0.city', 'Nairobi')->assertJsonPath('rows.0.country', 'KE')
             ->assertJsonPath('rows.0.email', 'wanjiku@example.com')->assertJsonPath('rows.0.views', 2)->assertJsonPath('rows.0.referrer', 'facebook.com')
             ->assertJsonPath('countries.0.key', 'KE');
-        $this->getJson('/api/v1/admin/visitors?q=nairobi')->assertJsonCount(1, 'rows');
-        $this->getJson('/api/v1/admin/visitors?country=US')->assertJsonCount(0, 'rows');
+        $this->getJson('/api/v1/ops-test-console-path/visitors?q=nairobi')->assertJsonCount(1, 'rows');
+        $this->getJson('/api/v1/ops-test-console-path/visitors?country=US')->assertJsonCount(0, 'rows');
     }
 
     public function test_metrics_filters_and_pages(): void
@@ -74,7 +74,7 @@ class LandingVisitorsTest extends TestCase
         $row('w', '41.90.9.9', ['country' => 'KE', 'created_at' => now()->subDays(9)]);
 
         $sa = User::forceCreate(['name' => 'S', 'email' => 's@example.com', 'password' => 'secret-pass-1', 'role' => 'superadmin']);
-        $r = $this->actingAs($sa)->getJson('/api/v1/admin/visitors?days=7')->assertOk()
+        $r = $this->actingAs($sa)->getJson('/api/v1/ops-test-console-path/visitors?days=7')->assertOk()
             ->assertJsonPath('summary.visitors', 63)->assertJsonPath('summary.views', 64)->assertJsonPath('summary.hosting', 3)
             ->assertJsonPath('summary.returning', 1)->assertJsonPath('summary.bounces', 62)
             ->assertJsonPath('previous.visitors', 1)
@@ -84,12 +84,12 @@ class LandingVisitorsTest extends TestCase
         $this->assertSame(64, array_sum(array_column($r->json('series'), 'views')));
         $this->assertGreaterThanOrEqual(63, array_sum($r->json('hours')));
 
-        $this->getJson('/api/v1/admin/visitors?days=7&page=2')->assertJsonCount(13, 'rows')->assertJsonPath('page', 2);
-        $this->getJson('/api/v1/admin/visitors?days=7&page=9')->assertJsonPath('page', 2); // past the end shows the last page
-        $this->getJson('/api/v1/admin/visitors?days=7&traffic=people')->assertJsonPath('summary.visitors', 60)->assertJsonPath('summary.hosting', 0);
-        $this->getJson('/api/v1/admin/visitors?days=7&traffic=hosting')->assertJsonPath('total', 3)->assertJsonPath('rows.0.hosting', true);
-        $this->getJson('/api/v1/admin/visitors?days=7&source=facebook.com')->assertJsonPath('summary.visitors', 10);
-        $this->getJson('/api/v1/admin/visitors?days=7&source=direct&device=desktop')->assertJsonPath('summary.visitors', 3);
-        $this->getJson('/api/v1/admin/visitors?days=1')->assertJsonPath('unit', 'hour')->assertJsonCount(25, 'series');
+        $this->getJson('/api/v1/ops-test-console-path/visitors?days=7&page=2')->assertJsonCount(13, 'rows')->assertJsonPath('page', 2);
+        $this->getJson('/api/v1/ops-test-console-path/visitors?days=7&page=9')->assertJsonPath('page', 2); // past the end shows the last page
+        $this->getJson('/api/v1/ops-test-console-path/visitors?days=7&traffic=people')->assertJsonPath('summary.visitors', 60)->assertJsonPath('summary.hosting', 0);
+        $this->getJson('/api/v1/ops-test-console-path/visitors?days=7&traffic=hosting')->assertJsonPath('total', 3)->assertJsonPath('rows.0.hosting', true);
+        $this->getJson('/api/v1/ops-test-console-path/visitors?days=7&source=facebook.com')->assertJsonPath('summary.visitors', 10);
+        $this->getJson('/api/v1/ops-test-console-path/visitors?days=7&source=direct&device=desktop')->assertJsonPath('summary.visitors', 3);
+        $this->getJson('/api/v1/ops-test-console-path/visitors?days=1')->assertJsonPath('unit', 'hour')->assertJsonCount(25, 'series');
     }
 }

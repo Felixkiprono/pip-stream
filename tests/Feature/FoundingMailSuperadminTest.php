@@ -98,22 +98,25 @@ class FoundingMailSuperadminTest extends TestCase
         $this->assertTrue(Hash::check('from-the-env-1', $u->password));
         $this->assertSame('lifetime', $u->billing->plan_id);
         $this->assertNull($u->founding_number);
-        $this->postJson('/api/v1/auth/login', ['email' => 'felixkiprono@yahoo.com', 'password' => 'from-the-env-1'])
+        // staff use the admin sign-in at the hidden path, not the customer one
+        $this->postJson('/api/v1/auth/login', ['email' => 'felixkiprono@yahoo.com', 'password' => 'from-the-env-1'])->assertStatus(422);
+        $this->postJson('/api/v1/ops-test-console-path/login', ['email' => 'felixkiprono@yahoo.com', 'password' => 'from-the-env-1'])
             ->assertOk()->assertJsonPath('user.role', 'superadmin');
-        $this->getJson('/api/v1/admin/overview')->assertOk();
+        // first time: the console asks for an authenticator app before anything else
+        $this->getJson('/api/v1/ops-test-console-path/overview')->assertForbidden()->assertJsonPath('two_factor', 'setup');
     }
 
     public function test_mail_settings_are_superadmin_only_encrypted_and_write_only(): void
     {
         $admin = $this->customer();
         $admin->forceFill(['role' => 'admin'])->save();
-        $this->actingAs($admin)->getJson('/api/v1/admin/mail')->assertForbidden();
+        $this->actingAs($admin)->getJson('/api/v1/ops-test-console-path/mail')->assertForbidden();
 
         $super = $this->customer(['email' => 'super@example.com']);
         $super->forceFill(['role' => 'superadmin'])->save();
-        $this->actingAs($super)->getJson('/api/v1/admin/mail')->assertOk()->assertJsonPath('source', 'none');
-        $this->putJson('/api/v1/admin/mail', ['resend_key' => 'not-a-key', 'from_address' => 'a@pips.stream', 'from_name' => 'PipStream'])->assertStatus(422);
-        $this->putJson('/api/v1/admin/mail', ['resend_key' => 're_secret_ABCD', 'from_address' => 'hello@pips.stream', 'from_name' => 'PipStream'])
+        $this->actingAs($super)->getJson('/api/v1/ops-test-console-path/mail')->assertOk()->assertJsonPath('source', 'none');
+        $this->putJson('/api/v1/ops-test-console-path/mail', ['resend_key' => 'not-a-key', 'from_address' => 'a@pips.stream', 'from_name' => 'PipStream'])->assertStatus(422);
+        $this->putJson('/api/v1/ops-test-console-path/mail', ['resend_key' => 're_secret_ABCD', 'from_address' => 'hello@pips.stream', 'from_name' => 'PipStream'])
             ->assertOk()->assertJsonPath('source', 'admin')->assertJsonPath('key_hint', '••••ABCD')
             ->assertJsonPath('from_address', 'hello@pips.stream')->assertJsonPath('mailer', 'resend')->assertJsonMissing(['re_secret_ABCD']);
         // encrypted at rest
@@ -122,15 +125,15 @@ class FoundingMailSuperadminTest extends TestCase
         $this->assertSame('re_secret_ABCD', PlatformSetting::read('mail')['resend_key']);
         $this->assertSame('re_secret_ABCD', config('services.resend.key'));
         // saving without a key keeps the stored one
-        $this->putJson('/api/v1/admin/mail', ['from_address' => 'hello@pips.stream', 'from_name' => 'PipStream Alerts'])
+        $this->putJson('/api/v1/ops-test-console-path/mail', ['from_address' => 'hello@pips.stream', 'from_name' => 'PipStream Alerts'])
             ->assertJsonPath('key_hint', '••••ABCD')->assertJsonPath('from_name', 'PipStream Alerts');
         $this->assertSame('PipStream Alerts', config('mail.from.name'));
 
         Notification::fake();
-        $this->postJson('/api/v1/admin/mail/test')->assertOk()->assertJsonPath('to', 'super@example.com');
+        $this->postJson('/api/v1/ops-test-console-path/mail/test')->assertOk()->assertJsonPath('to', 'super@example.com');
         Notification::assertSentTo($super, TestEmail::class);
 
-        $this->putJson('/api/v1/admin/mail', ['clear_key' => true, 'from_address' => 'hello@pips.stream', 'from_name' => 'PipStream'])
+        $this->putJson('/api/v1/ops-test-console-path/mail', ['clear_key' => true, 'from_address' => 'hello@pips.stream', 'from_name' => 'PipStream'])
             ->assertJsonPath('source', 'none');
         $this->assertSame('none', MailSettings::source());
     }

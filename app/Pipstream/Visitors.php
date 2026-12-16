@@ -87,7 +87,7 @@ class Visitors
     /** Should this request be left out of visitor stats? */
     public static function excluded(Request $r): bool
     {
-        return (bool) $r->user()?->isAdmin() || self::browserExcluded($r) || self::ipExcluded($r->ip());
+        return (bool) $r->user()?->isStaff() || self::browserExcluded($r) || self::ipExcluded($r->ip());
     }
 
     /** The cookie that marks this browser as the team's (five years; httpOnly, encrypted like every app cookie). */
@@ -102,7 +102,7 @@ class Visitors
      */
     public static function staffSignedIn(Request $r, User $u): void
     {
-        if (! $u->isAdmin()) {
+        if (! $u->isStaff()) {
             return;
         }
         self::claim($r, $u->id);
@@ -112,7 +112,7 @@ class Visitors
     /** Leave the team's own visits out of a landing_visits query (also hides ones recorded before an exclusion was added). */
     public static function withoutStaff(Builder $q, string $t = 'landing_visits'): Builder
     {
-        $staff = fn ($s) => $s->select('id')->from('users')->whereIn('role', ['admin', 'superadmin']);
+        $staff = fn ($s) => $s->select('id')->from('users')->whereIn('role', \App\Models\User::STAFF_ROLES);
         $q->whereNotIn("{$t}.visitor_id", fn ($s) => $s->select('visitor_id')->from('landing_visits')->whereIn('user_id', $staff));
         if ($ips = self::excludedIps()) {
             $q->whereRaw("not (case when {$t}.ip ~ '^[0-9A-Fa-f:.]+$' then {$t}.ip::inet <<= any(?::inet[]) else false end)", ['{'.implode(',', array_map(fn ($ip) => '"'.$ip.'"', $ips)).'}']);

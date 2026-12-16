@@ -43,18 +43,18 @@ class IgnoredPostTest extends TestCase
         $this->assertContains($nosl, $ids);   // missed signals always stay visible
 
         // admin skipped-signals log: counts by reason and channel, raw code kept
-        $this->actingAs($u)->getJson('/api/v1/admin/skipped')->assertForbidden();
+        $this->actingAs($u)->getJson('/api/v1/ops-test-console-path/skipped')->assertNotFound();
         $admin = User::forceCreate(['name' => 'A', 'email' => 'adm@example.com', 'password' => 'secret-pass-1', 'role' => 'admin']);
-        $r = $this->actingAs($admin)->getJson('/api/v1/admin/skipped?days=7')->assertOk();
+        $r = $this->actingAs($admin)->getJson('/api/v1/ops-test-console-path/skipped?days=7')->assertOk();
         $this->assertSame(['posts' => 3, 'parsed' => 0, 'not_copied' => 3, 'missed' => 2, 'chatter' => 1, 'rule_skips' => 0], $r->json('totals'));
         $reasons = collect($r->json('by_reason'))->keyBy('code');
         $this->assertSame(1, $reasons['low_confidence']['n']);
         $this->assertSame(1, $reasons['low_confidence']['photo']);
         $this->assertSame('Not a trade signal', $reasons['noise_prefilter']['title']);
         $this->assertSame(2, $r->json('by_channel.0.missed'));
-        $this->getJson('/api/v1/admin/skipped?reason=low_confidence')->assertJsonCount(1, 'rows')
+        $this->getJson('/api/v1/ops-test-console-path/skipped?reason=low_confidence')->assertJsonCount(1, 'rows')
             ->assertJsonPath('rows.0.reason', 'photo:low_confidence:missing_sl,implicit_pips');
-        $this->getJson('/api/v1/admin/skipped?group=chatter')->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.title', 'Not a trade signal');
+        $this->getJson('/api/v1/ops-test-console-path/skipped?group=chatter')->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.title', 'Not a trade signal');
     }
 
     public function test_every_parser_reason_has_a_friendly_title(): void

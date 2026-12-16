@@ -7,6 +7,8 @@ use App\Http\Controllers\Admin\BotController;
 use App\Http\Controllers\Admin\InsightsController;
 use App\Http\Controllers\Admin\MailController;
 use App\Http\Controllers\Admin\PlanController;
+use App\Http\Controllers\Admin\ProfileController;
+use App\Http\Controllers\Admin\TeamController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BrokerController;
@@ -23,6 +25,7 @@ use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TelegramController;
 use App\Http\Controllers\VisitController;
+use App\Pipstream\AdminPath;
 use App\Pipstream\Security\Google\GoogleClient;
 use Illuminate\Support\Facades\Route;
 
@@ -46,6 +49,8 @@ Route::middleware('throttle:auth')->group(function () {
     Route::get('auth/google/pending', [GoogleSignInController::class, 'pending']);
     Route::post('auth/google/complete', [GoogleSignInController::class, 'complete']);
 });
+// staff sign in at the hidden admin path only (AdminPath), never through the customer /login
+Route::post(AdminPath::segment().'/login', [AuthController::class, 'adminLogin'])->middleware('throttle:auth');
 Route::get('auth/google/enabled', fn (GoogleClient $g) => ['enabled' => $g->configured()]);
 Route::post('auth/logout', [AuthController::class, 'logout'])->middleware('auth');
 
@@ -145,17 +150,24 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('settings/telegram-alerts/test', [SettingsController::class, 'telegramAlertsTest'])->middleware('throttle:admin-test');
 
     // ------------------------------------------------------------ admin
-    Route::middleware('admin')->prefix('admin')->group(function () {
+    // staff before the console opens: set up the authenticator app, or enter its code once per sign-in
+    Route::middleware(['staff', 'throttle:auth'])->prefix(AdminPath::segment().'/two-factor')->group(function () {
+        Route::get('setup', [ProfileController::class, 'setup']);
+        Route::post('confirm', [ProfileController::class, 'confirm']);
+        Route::post('verify', [ProfileController::class, 'verify']);
+    });
+    // viewer: read-only · support: + feedback, support inbox, pause/ping/sign out a customer · admin: + the rest
+    Route::middleware('admin')->prefix(AdminPath::segment())->group(function () {
         Route::get('overview', [AdminController::class, 'overview']);
         Route::get('dashboard', [AdminController::class, 'dashboard']);
         Route::get('system', [AdminController::class, 'system']);
         Route::get('system/test-report', [AdminController::class, 'testReport']);
-        Route::post('system/engine-test', [AdminController::class, 'engineTest'])->middleware('throttle:admin-test');
-        Route::post('system/telegram-test', [AdminController::class, 'telegramTest'])->middleware('throttle:admin-test');
-        Route::post('kill-switch', [AdminController::class, 'killSwitch']);
+        Route::post('system/engine-test', [AdminController::class, 'engineTest'])->middleware('throttle:admin-test')->middleware('role:admin');
+        Route::post('system/telegram-test', [AdminController::class, 'telegramTest'])->middleware('throttle:admin-test')->middleware('role:admin');
+        Route::post('kill-switch', [AdminController::class, 'killSwitch'])->middleware('role:admin');
         Route::get('channels', [AdminController::class, 'channels']);
-        Route::put('channels/{channel}', [AdminController::class, 'updateChannel']);
-        Route::put('parser-profiles/{profile}', [AdminController::class, 'updateProfile']);
+        Route::put('channels/{channel}', [AdminController::class, 'updateChannel'])->middleware('role:admin');
+        Route::put('parser-profiles/{profile}', [AdminController::class, 'updateProfile'])->middleware('role:admin');
         Route::post('parse-preview', [AdminController::class, 'parsePreview']);
         Route::get('review', [AdminController::class, 'review']);
         Route::get('skipped', [AdminController::class, 'skipped']);
@@ -163,11 +175,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('feedback/{id}', [FeedbackController::class, 'update']);
         Route::get('users', [AdminController::class, 'users']);
         Route::get('users/{user}', [AdminController::class, 'user']);
-        Route::post('users/{user}/status', [AdminController::class, 'userStatus']);
+        Route::post('users/{user}/status', [AdminController::class, 'userStatus'])->middleware('role:admin');
         Route::post('users/{user}/pause', [AdminController::class, 'userPause']);
         Route::post('users/{user}/ping', [AdminController::class, 'userPing']);
-        Route::post('users/{user}/role', [AdminController::class, 'userRole']);
-        Route::post('users/{user}/trial', [AdminController::class, 'userTrial']);
+        Route::post('users/{user}/trial', [AdminController::class, 'userTrial'])->middleware('role:admin');
         Route::post('users/{user}/sign-out', [AdminController::class, 'userSignOut'])->middleware('throttle:writes');
         // support inbox: what customers wrote to @pip_stream_bot
         Route::get('support', [BotController::class, 'inbox']);
@@ -175,6 +186,23 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('support/{chat}', [BotController::class, 'reply'])->whereNumber('chat')->middleware('throttle:writes');
         Route::post('users/{user}/message', [BotController::class, 'message'])->middleware('throttle:writes');
         Route::middleware('superadmin')->group(function () {
+            // My profile: the superadmin's own name, email, password, authenticator and sign-ins
+            Route::get('profile', [ProfileController::class, 'show']);
+            Route::middleware('throttle:auth')->group(function () {
+                Route::put('profile', [ProfileController::class, 'update']);
+                Route::put('profile/email', [ProfileController::class, 'email']);
+                Route::put('profile/password', [ProfileController::class, 'password']);
+                Route::post('profile/recovery-codes', [ProfileController::class, 'recoveryCodes']);
+                Route::post('profile/replace-authenticator', [ProfileController::class, 'replace']);
+            });
+            // team: invite staff and set their roles
+            Route::get('team', [TeamController::class, 'index']);
+            Route::post('team', [TeamController::class, 'store'])->middleware('throttle:writes');
+            Route::put('team/{user}', [TeamController::class, 'update'])->middleware('throttle:writes');
+            Route::delete('team/{user}', [TeamController::class, 'destroy'])->middleware('throttle:writes');
+            Route::post('team/{user}/resend', [TeamController::class, 'resend'])->middleware('throttle:writes');
+            Route::post('team/{user}/two-factor-reset', [TeamController::class, 'resetTwoFactor'])->middleware('throttle:writes');
+            Route::post('users/{user}/role', [AdminController::class, 'userRole']);
             // audit log: least privilege, superadmin only
             Route::get('audit', [AuditController::class, 'index']);
             Route::get('audit/export', [AuditController::class, 'export'])->middleware('throttle:admin-test');

@@ -26,8 +26,8 @@ class AdminInsightsTest extends TestCase
     {
         $admin = User::forceCreate(['name' => 'A', 'email' => 'a@example.com', 'password' => 'secret-pass-1', 'role' => 'admin']);
         foreach (['insights', 'revenue', 'brokers', 'activity'] as $p) {
-            $this->actingAs($admin)->getJson("/api/v1/admin/{$p}")->assertForbidden();
-            $this->actingAs($this->customer())->getJson("/api/v1/admin/{$p}")->assertForbidden();
+            $this->actingAs($admin)->getJson("/api/v1/ops-test-console-path/{$p}")->assertForbidden();
+            $this->actingAs($this->customer())->getJson("/api/v1/ops-test-console-path/{$p}")->assertNotFound();
         }
     }
 
@@ -52,7 +52,7 @@ class AdminInsightsTest extends TestCase
         // requests update last seen
         $this->assertNotNull($u->fresh()->last_seen_at);
 
-        $r = $this->actingAs($sa)->getJson('/api/v1/admin/insights?days=7')->assertOk();
+        $r = $this->actingAs($sa)->getJson('/api/v1/ops-test-console-path/insights?days=7')->assertOk();
         $funnel = collect($r->json('funnel'))->pluck('n', 'key');
         $this->assertSame(2, $funnel['signed_up']); // customers only, not the superadmin
         $this->assertSame(1, $funnel['telegram']);
@@ -67,18 +67,18 @@ class AdminInsightsTest extends TestCase
             ->assertJsonPath('top_channels.0.followers', 1);
         $this->assertCount(7, $r->json('series'));
 
-        $acc = collect($this->getJson('/api/v1/admin/brokers')->assertOk()->json('accounts'))->keyBy('id');
+        $acc = collect($this->getJson('/api/v1/ops-test-console-path/brokers')->assertOk()->json('accounts'))->keyBy('id');
         $this->assertSame('trader@example.com', $acc[$b]['owner']['email']);
         $this->assertSame(1, $acc[$b]['fills_30d']);
         $this->assertSame(1, $acc[$b]['failed_30d']);
         $this->assertArrayNotHasKey('credentials_ciphertext', $acc[$b]);
-        $this->assertCount(1, $this->getJson('/api/v1/admin/brokers?connector=ea_bridge')->json('accounts'));
+        $this->assertCount(1, $this->getJson('/api/v1/ops-test-console-path/brokers?connector=ea_bridge')->json('accounts'));
 
-        $this->getJson('/api/v1/admin/activity?status=failed')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.error', 'market closed');
-        $this->getJson('/api/v1/admin/activity?q=trader')->assertJsonCount(2, 'rows');
-        $this->getJson('/api/v1/admin/activity?view=positions&status=open')->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.channel', 'Gold Room');
+        $this->getJson('/api/v1/ops-test-console-path/activity?status=failed')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.error', 'market closed');
+        $this->getJson('/api/v1/ops-test-console-path/activity?q=trader')->assertJsonCount(2, 'rows');
+        $this->getJson('/api/v1/ops-test-console-path/activity?view=positions&status=open')->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.channel', 'Gold Room');
 
-        $row = collect($this->getJson('/api/v1/admin/users')->json('users'))->firstWhere('email', 'trader@example.com');
+        $row = collect($this->getJson('/api/v1/ops-test-console-path/users')->json('users'))->firstWhere('email', 'trader@example.com');
         $this->assertSame(1, $row['brokers']);
         $this->assertNotNull($row['last_seen']);
         $this->assertNotNull(BrokerAccount::find($b));
@@ -121,7 +121,7 @@ class AdminInsightsTest extends TestCase
         $this->call('POST', '/webhooks/paystack', [], [], [], ['CONTENT_TYPE' => 'application/json',
             'HTTP_X_PAYSTACK_SIGNATURE' => hash_hmac('sha512', $body, 'sk_test_secret')], $body)->assertOk();
 
-        $r = $this->actingAs($sa)->getJson('/api/v1/admin/revenue?days=30')->assertOk();
+        $r = $this->actingAs($sa)->getJson('/api/v1/ops-test-console-path/revenue?days=30')->assertOk();
         $r->assertJsonPath('currency', 'USD')
             ->assertJsonPath('now.paying', 2)
             ->assertJsonPath('now.mrr', 5000)

@@ -687,7 +687,7 @@ class AdminController extends Controller
 
     public function userRole(Request $req, User $user)
     {
-        $role = $req->validate(['role' => ['required', 'in:admin,customer']])['role'];
+        $role = $req->validate(['role' => ['required', 'in:viewer,support,admin,customer']])['role'];
         abort_if($user->id === $req->user()->id, 422, 'You cannot change your own role.');
         abort_if($user->isSuperadmin(), 422, 'The superadmin\'s role cannot be changed here.');
         $user->forceFill(['role' => $role])->save();

@@ -26,6 +26,25 @@ abstract class TestCase extends BaseTestCase
         }
     }
 
+    /**
+     * Signed in as this user. Staff also get an authenticator and a browser that passed its code,
+     * as after a real admin sign-in (tests of the code step itself sign in through the API).
+     */
+    public function actingAs(\Illuminate\Contracts\Auth\Authenticatable $user, $guard = null)
+    {
+        if ($user instanceof User && $user->isStaff() && ! $this->keepTwoFactorOff) {
+            if (! \App\Pipstream\Security\StaffTwoFactor::enabled($user)) {
+                $user->forceFill(['totp_secret' => \App\Pipstream\Security\Totp::secret(), 'totp_confirmed_at' => now()])->save();
+            }
+            $this->withSession([\App\Pipstream\Security\StaffTwoFactor::SESSION => now()->timestamp]);
+        }
+
+        return parent::actingAs($user, $guard);
+    }
+
+    /** Set in a test to sign staff in without the authenticator step done. */
+    protected bool $keepTwoFactorOff = false;
+
     protected function customer(array $attrs = []): User
     {
         $u = User::create($attrs + ['name' => 'Wanjiru', 'email' => 'w'.uniqid().'@example.com', 'password' => 'secret-pass-1']);

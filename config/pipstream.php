@@ -65,6 +65,9 @@ return [
     // The password is read from the environment only, never committed.
     'superadmin_email' => env('PS_SUPERADMIN_EMAIL', 'felixkiprono@yahoo.com'),
     'superadmin_password' => env('PS_SUPERADMIN_PASSWORD'),
+    // The admin console's hidden path (letters, digits, dashes; 16+ characters). Empty: one derived
+    // from APP_KEY. /admin and /superadmin answer 404. `php artisan pipstream:admin-url` prints it.
+    'admin_path' => env('PS_ADMIN_PATH'),
 
     // Terms of Service, Privacy Policy and Risk Disclosure: the version a customer accepts at sign-up
     // (stored on users.terms_version). Change it together with the "Last updated" date in web/src/screens/Legal.tsx.

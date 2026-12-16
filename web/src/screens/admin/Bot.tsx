@@ -8,6 +8,7 @@ import { ApiError, api, post, put } from '../../lib/api'
 import { ago } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { H } from './Admin'
+import { A } from '../../lib/admin'
 
 type Check = { ok: boolean; problem: string | null; username?: string; name?: string; pending?: number; last_error?: string | null; at?: string }
 type BotInfo = {
@@ -197,7 +198,7 @@ export function AdminSupport() {
         <ul className="divide-y divide-line">
           {q.data.conversations.map((c) => (
             <li key={c.chat_id}>
-              <Link to={`/admin/support/${c.chat_id}`} className="flex items-center gap-3 py-3">
+              <Link to={`${A}/support/${c.chat_id}`} className="flex items-center gap-3 py-3">
                 <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-surface-2 text-ink-2"><MessageCircle className="size-5" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2 font-semibold">{c.name || c.first_name || 'Telegram user'} {!c.user_id && <Badge>not connected</Badge>}</span>
@@ -245,10 +246,10 @@ export function AdminSupportChat() {
   const c = q.data.chat
   return (
     <>
-      <Link to="/admin/support" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-ink-3 hover:text-ink"><ArrowLeft className="size-4" /> Support</Link>
+      <Link to={`${A}/support`} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-ink-3 hover:text-ink"><ArrowLeft className="size-4" /> Support</Link>
       <h1 className="text-2xl font-bold tracking-tight">{c.user?.name || c.first_name || 'Telegram user'}</h1>
       <p className="mb-4 text-ink-2 break-all">
-        {c.user ? <Link className="font-semibold text-brand" to={`/admin/users/${c.user.id}`}>{c.user.email}</Link> : 'Not connected to a PipStream account'}
+        {c.user ? <Link className="font-semibold text-brand" to={`${A}/users/${c.user.id}`}>{c.user.email}</Link> : 'Not connected to a PipStream account'}
         {c.username && ` · @${c.username}`}{c.blocked && ' · blocked the bot'}
       </p>
       <Card className="mb-3 max-h-[60dvh] space-y-2 overflow-y-auto">

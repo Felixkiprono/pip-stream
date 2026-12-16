@@ -56,7 +56,7 @@ class AuditLog extends Model
             $role = DB::table('users')->where('id', $actor)->value('role');
 
             return [match ($role) {
-                'superadmin', 'admin' => 'admin',
+                'superadmin', 'admin', 'support', 'viewer' => 'admin',
                 'customer' => 'customer',
                 default => 'user',
             }, $role];

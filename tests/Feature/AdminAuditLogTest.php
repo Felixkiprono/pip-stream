@@ -17,7 +17,7 @@ class AdminAuditLogTest extends TestCase
     {
         $admin = $this->customer(['role' => 'admin']);
         $u = $this->customer();
-        $res = $this->actingAs($admin)->postJson("/api/v1/admin/users/{$u->id}/trial", ['days' => 3])->assertOk();
+        $res = $this->actingAs($admin)->postJson("/api/v1/ops-test-console-path/users/{$u->id}/trial", ['days' => 3])->assertOk();
         $row = DB::table('audit_log')->where('action', 'trial_extended')->first();
         $this->assertSame('admin', $row->actor_type);
         $this->assertSame('admin', $row->actor_role);
@@ -95,30 +95,30 @@ class AdminAuditLogTest extends TestCase
         $admin = $this->customer(['role' => 'admin']);
         $boss = $this->customer(['role' => 'superadmin']);
         $cust = $this->customer(['email' => 'target@example.com']);
-        $this->actingAs($cust)->getJson('/api/v1/admin/audit')->assertForbidden();
-        $this->actingAs($admin)->getJson('/api/v1/admin/audit')->assertForbidden();
-        $this->actingAs($admin)->getJson('/api/v1/admin/audit/export')->assertForbidden();
-        $this->actingAs($admin)->postJson("/api/v1/admin/users/{$cust->id}/trial", ['days' => 2]);
+        $this->actingAs($cust)->getJson('/api/v1/ops-test-console-path/audit')->assertNotFound();
+        $this->actingAs($admin)->getJson('/api/v1/ops-test-console-path/audit')->assertForbidden();
+        $this->actingAs($admin)->getJson('/api/v1/ops-test-console-path/audit/export')->assertForbidden();
+        $this->actingAs($admin)->postJson("/api/v1/ops-test-console-path/users/{$cust->id}/trial", ['days' => 2]);
 
-        $list = $this->actingAs($boss)->getJson('/api/v1/admin/audit?q=target@example.com')->assertOk();
+        $list = $this->actingAs($boss)->getJson('/api/v1/ops-test-console-path/audit?q=target@example.com')->assertOk();
         $this->assertContains('trial_extended', collect($list->json('entries'))->pluck('action')->all());
         $this->assertTrue(collect($list->json('entries'))->every(fn ($e) => $e['subject_user_id'] === $cust->id || $e['actor'] === $cust->id));
-        $this->getJson('/api/v1/admin/audit?category=customer&actor_type=admin')->assertOk()->assertJsonPath('entries.0.action', 'trial_extended');
+        $this->getJson('/api/v1/ops-test-console-path/audit?category=customer&actor_type=admin')->assertOk()->assertJsonPath('entries.0.action', 'trial_extended');
         $uid = $list->json('entries.0.uid');
-        $this->getJson("/api/v1/admin/audit/{$uid}")->assertOk()->assertJsonPath('entry.uid', $uid);
+        $this->getJson("/api/v1/ops-test-console-path/audit/{$uid}")->assertOk()->assertJsonPath('entry.uid', $uid);
         $this->assertTrue(DB::table('audit_log')->where('action', 'audit_event_viewed')->where('actor', $boss->id)->exists());
 
-        $csv = $this->get('/api/v1/admin/audit/export?format=csv&category=customer')->assertOk();
+        $csv = $this->get('/api/v1/ops-test-console-path/audit/export?format=csv&category=customer')->assertOk();
         $this->assertStringContainsString('trial_extended', $csv->streamedContent());
         $this->assertTrue(DB::table('audit_log')->where('action', 'audit_exported')->where('actor', $boss->id)->exists());
-        $this->postJson('/api/v1/admin/audit/verify')->assertOk()->assertJsonPath('ok', true);
+        $this->postJson('/api/v1/ops-test-console-path/audit/verify')->assertOk()->assertJsonPath('ok', true);
     }
 
     public function test_opening_a_customer_record_is_audited(): void
     {
         $admin = $this->customer(['role' => 'admin']);
         $u = $this->customer();
-        $this->actingAs($admin)->getJson("/api/v1/admin/users/{$u->id}")->assertOk()->assertJsonStructure(['security' => ['sessions', 'history']]);
+        $this->actingAs($admin)->getJson("/api/v1/ops-test-console-path/users/{$u->id}")->assertOk()->assertJsonStructure(['security' => ['sessions', 'history']]);
         $this->assertTrue(DB::table('audit_log')->where(['action' => 'admin_viewed_customer', 'subject_user_id' => $u->id, 'actor' => $admin->id])->exists());
     }
 }

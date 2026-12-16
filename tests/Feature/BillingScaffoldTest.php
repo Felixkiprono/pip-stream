@@ -153,23 +153,23 @@ class BillingScaffoldTest extends TestCase
     {
         $boss = $this->customer(['role' => 'superadmin']);
         $admin = $this->customer(['role' => 'admin']);
-        $this->actingAs($admin)->getJson('/api/v1/admin/plans')->assertForbidden();
+        $this->actingAs($admin)->getJson('/api/v1/ops-test-console-path/plans')->assertForbidden();
 
-        $this->actingAs($boss)->getJson('/api/v1/admin/plans')->assertOk()->assertJsonPath('billing_enabled', true)->assertJsonPath('plans.0.id', 'trial');
+        $this->actingAs($boss)->getJson('/api/v1/ops-test-console-path/plans')->assertOk()->assertJsonPath('billing_enabled', true)->assertJsonPath('plans.0.id', 'trial');
         $pro = ['name' => 'Pro', 'description' => 'Live copying', 'price' => 24.5, 'interval' => 'month', 'max_demo_accounts' => 2, 'max_live_accounts' => 3,
             'max_channels' => 8, 'max_orders_month' => 2000, 'features' => ['Risk controls', ' '],
             'allow_live' => true, 'hosted_mt' => true, 'public' => true, 'provider_prices' => ['paddle' => 'pri_123']];
-        $this->putJson('/api/v1/admin/plans/pro', $pro)->assertOk()->assertJsonPath('plan.price', 24.5)->assertJsonPath('plan.currency', 'USD');
+        $this->putJson('/api/v1/ops-test-console-path/plans/pro', $pro)->assertOk()->assertJsonPath('plan.price', 24.5)->assertJsonPath('plan.currency', 'USD');
         $this->getJson('/api/v1/pricing')->assertJsonPath('plans.0.price', 24.5)->assertJsonPath('plans.0.brokers', 5)->assertJsonPath('plans.0.live_accounts', 3)
             ->assertJsonPath('plans.0.channels', 8)->assertJsonPath('plans.0.orders_month', 2000)->assertJsonPath('plans.0.features', ['Risk controls'])
             ->assertJsonPath('plans.0.description', 'Live copying');
         $log = DB::table('audit_log')->where('action', 'plan_updated')->where('entity_id', 'pro')->first();
         $this->assertSame(25, json_decode($log->detail, true)['price']['from']);
 
-        $this->putJson('/api/v1/admin/plans/trial', ['price' => 5] + $pro)->assertStatus(422); // the trial stays free
-        $this->postJson('/api/v1/admin/plans', ['id' => 'team', 'price' => 49, 'public' => false] + $pro)->assertOk();
+        $this->putJson('/api/v1/ops-test-console-path/plans/trial', ['price' => 5] + $pro)->assertStatus(422); // the trial stays free
+        $this->postJson('/api/v1/ops-test-console-path/plans', ['id' => 'team', 'price' => 49, 'public' => false] + $pro)->assertOk();
         $this->assertNotContains('team', collect($this->getJson('/api/v1/pricing')->json('plans'))->pluck('id')->all()); // hidden
-        $this->postJson('/api/v1/admin/plans', ['id' => 'Bad Id'] + $pro)->assertStatus(422);
+        $this->postJson('/api/v1/ops-test-console-path/plans', ['id' => 'Bad Id'] + $pro)->assertStatus(422);
     }
 
     public function test_admin_grants_extends_and_revokes_trials_without_touching_trades(): void
@@ -181,21 +181,21 @@ class BillingScaffoldTest extends TestCase
             'source_message_id' => 1, 'signal_id' => 's', 'ticket' => '7', 'symbol' => 'EURUSD', 'side' => 'sell', 'volume' => 0.01, 'status' => 'open']);
         $this->actingAs($boss);
 
-        $this->postJson("/api/v1/admin/users/{$u->id}/trial", ['action' => 'grant', 'days' => 7])->assertStatus(422); // already on one
-        $this->postJson("/api/v1/admin/users/{$u->id}/trial", ['action' => 'extend', 'days' => 7])->assertOk();
-        $this->postJson("/api/v1/admin/users/{$u->id}/trial", ['action' => 'revoke'])->assertStatus(422); // a reason is required
-        $this->postJson("/api/v1/admin/users/{$u->id}/trial", ['action' => 'revoke', 'reason' => 'trial misuse'])->assertOk()->assertJsonPath('state', 'expired');
+        $this->postJson("/api/v1/ops-test-console-path/users/{$u->id}/trial", ['action' => 'grant', 'days' => 7])->assertStatus(422); // already on one
+        $this->postJson("/api/v1/ops-test-console-path/users/{$u->id}/trial", ['action' => 'extend', 'days' => 7])->assertOk();
+        $this->postJson("/api/v1/ops-test-console-path/users/{$u->id}/trial", ['action' => 'revoke'])->assertStatus(422); // a reason is required
+        $this->postJson("/api/v1/ops-test-console-path/users/{$u->id}/trial", ['action' => 'revoke', 'reason' => 'trial misuse'])->assertOk()->assertJsonPath('state', 'expired');
         $this->assertSame('open', DB::table('positions')->where('id', 'pos_t')->value('status'));
-        $this->postJson("/api/v1/admin/users/{$u->id}/trial", ['action' => 'grant', 'days' => 10, 'reason' => 'second chance'])->assertOk()->assertJsonPath('state', 'trial');
+        $this->postJson("/api/v1/ops-test-console-path/users/{$u->id}/trial", ['action' => 'grant', 'days' => 10, 'reason' => 'second chance'])->assertOk()->assertJsonPath('state', 'trial');
 
         foreach (['trial_extended', 'trial_revoked', 'trial_granted'] as $a) {
             $this->assertTrue(DB::table('audit_log')->where('action', $a)->where('subject_user_id', $u->id)->exists(), $a);
         }
         $this->assertSame('trial misuse', DB::table('audit_log')->where('action', 'trial_revoked')->value('reason'));
 
-        $row = collect($this->getJson('/api/v1/admin/users?billing=trialing')->assertOk()->json('users'))->firstWhere('id', $u->id);
+        $row = collect($this->getJson('/api/v1/ops-test-console-path/users?billing=trialing')->assertOk()->json('users'))->firstWhere('id', $u->id);
         $this->assertSame('trial', $row['access']);
-        $this->getJson("/api/v1/admin/users/{$u->id}")->assertOk()->assertJsonPath('access.state', 'trial')
+        $this->getJson("/api/v1/ops-test-console-path/users/{$u->id}")->assertOk()->assertJsonPath('access.state', 'trial')
             ->assertJsonMissingPath('brokers.0.credentials_ciphertext');
     }
 

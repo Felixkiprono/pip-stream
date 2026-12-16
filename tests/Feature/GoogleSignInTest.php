@@ -167,7 +167,7 @@ class GoogleSignInTest extends TestCase
         $this->get('/auth/google')->assertRedirect('/login?google=off');
         $admin = $this->customer(['email' => 'boss@example.com']);
         $admin->forceFill(['role' => 'superadmin'])->save();
-        $this->actingAs($admin)->putJson('/api/v1/admin/google-signin', ['client_id' => 'abc.apps.googleusercontent.com', 'client_secret' => 'GOCSPX-secret1234'])
+        $this->actingAs($admin)->putJson('/api/v1/ops-test-console-path/google-signin', ['client_id' => 'abc.apps.googleusercontent.com', 'client_secret' => 'GOCSPX-secret1234'])
             ->assertOk()->assertJsonPath('configured', true)->assertJsonPath('secret_hint', '••••1234')->assertJsonMissing(['client_secret' => 'GOCSPX-secret1234']);
         $this->getJson('/api/v1/auth/google/enabled')->assertJsonPath('enabled', true);
     }

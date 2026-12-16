@@ -3,6 +3,8 @@
 use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\EnsureActive;
 use App\Http\Middleware\EnsureAdmin;
+use App\Http\Middleware\EnsureStaff;
+use App\Http\Middleware\EnsureStaffRole;
 use App\Http\Middleware\EnsureSuperadmin;
 use App\Http\Middleware\TrackLoginSession;
 use Illuminate\Foundation\Application;
@@ -32,7 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // signed-in browsers: ended elsewhere (Settings → Security, "It wasn't me") means signed out here
         $middleware->web(append: TrackLoginSession::class);
         $middleware->preventRequestForgery(except: ['webhooks/*', 'ea/*']);
-        $middleware->alias(['admin' => EnsureAdmin::class, 'superadmin' => EnsureSuperadmin::class, 'active' => EnsureActive::class]);
+        $middleware->alias(['admin' => EnsureAdmin::class, 'staff' => EnsureStaff::class, 'role' => EnsureStaffRole::class, 'superadmin' => EnsureSuperadmin::class, 'active' => EnsureActive::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // error-rate alerts (App\Pipstream\Watchdog): count what gets reported, keep reporting it

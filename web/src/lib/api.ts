@@ -1,5 +1,6 @@
 // Thin fetch wrapper for the Laravel JSON API. Same-origin session cookie plus the
 // XSRF-TOKEN cookie Laravel sets, echoed back as a header.
+import { adminApi } from './admin'
 
 export class ApiError extends Error {
   status: number
@@ -36,7 +37,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
   const token = xsrf()
   if (token) headers['X-XSRF-TOKEN'] = token
-  const res = await fetch(`/api/v1/${path.replace(/^\//, '')}`, {
+  const res = await fetch(`/api/v1/${adminApi(path.replace(/^\//, ''))}`, {
     method,
     headers,
     credentials: 'same-origin',

@@ -18,16 +18,36 @@ class User extends Authenticatable
 
     protected $fillable = ['name', 'email', 'password', 'role'];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'totp_secret', 'totp_recovery_codes'];
+
+    /** Staff roles, least to most access. Customers are not staff. */
+    public const STAFF_ROLES = ['viewer', 'support', 'admin', 'superadmin'];
 
     protected function casts(): array
     {
-        return ['email_verified_at' => 'datetime', 'password' => 'hashed', 'kill_switch' => 'boolean', 'founding_number' => 'integer', 'last_seen_at' => 'datetime', 'terms_accepted_at' => 'datetime', 'sessions_revoked_at' => 'datetime', 'has_password' => 'boolean', 'hide_noise' => 'boolean'];
+        return ['email_verified_at' => 'datetime', 'password' => 'hashed', 'kill_switch' => 'boolean', 'founding_number' => 'integer', 'last_seen_at' => 'datetime', 'terms_accepted_at' => 'datetime', 'sessions_revoked_at' => 'datetime', 'has_password' => 'boolean', 'hide_noise' => 'boolean',
+            'totp_secret' => 'encrypted', 'totp_recovery_codes' => 'encrypted:array', 'totp_confirmed_at' => 'datetime', 'invited_at' => 'datetime'];
     }
 
+    /** Full admins (and the superadmin): change channels, the parser, customers' access. */
     public function isAdmin(): bool
     {
         return in_array($this->role, ['admin', 'superadmin'], true);
+    }
+
+    /** Anyone who can open the admin console: viewer (read-only), support, admin, superadmin. */
+    public function isStaff(): bool
+    {
+        return in_array($this->role, self::STAFF_ROLES, true);
+    }
+
+    /** At least this staff role (viewer < support < admin < superadmin). */
+    public function hasStaffRole(string $min): bool
+    {
+        $have = array_search($this->role, self::STAFF_ROLES, true);
+        $need = array_search($min, self::STAFF_ROLES, true);
+
+        return $have !== false && $need !== false && $have >= $need;
     }
 
     /** Platform settings (email keys) and other admins' roles. */

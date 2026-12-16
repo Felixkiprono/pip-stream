@@ -8,6 +8,7 @@ import { Badge, Card, ErrorNote, Spinner } from '../../components/ui'
 import { ApiError, api, put } from '../../lib/api'
 import { ago, price, toDate } from '../../lib/format'
 import { H } from './Admin'
+import { A } from '../../lib/admin'
 
 export const CONNECTOR: Record<string, string> = {
   paper: 'Practice', metaapi: 'MetaTrader (hosted)', ea_bridge: 'MetaTrader EA', mt5_bridge: 'MT5 bridge', deriv_options: 'Deriv',
@@ -100,7 +101,7 @@ export default function AdminInsights() {
         <Stat icon={Users} label="Customers" value={p.customers} color="var(--brand)" foot={`+${p.new} in ${days}d · ${p.suspended} suspended · ${p.paused} paused`} />
         <Stat icon={Eye} label="Active (seen 7d)" value={p.seen_7d} color="var(--violet)" foot={`${p.seen_1d} today · ${p.seen_30d} in 30 days`} />
         <Stat icon={Send} label={`Fills (${days}d)`} value={d.window.fills} color="var(--up)" foot={`${d.window.failed} failed${fillRate != null ? ` · ${fillRate}% filled` : ''} · ${p.traders_window} customers traded`} />
-        <Stat icon={Banknote} label={<Link to="/admin/revenue" className="hover:text-brand">{`Revenue (${days}d)`}</Link>} value={<span className="text-xl sm:text-2xl">{amount(d.revenue.window)}</span>} color="var(--warn)" foot={`All time ${amount(d.revenue.all_time)}`} />
+        <Stat icon={Banknote} label={<Link to={`${A}/revenue`} className="hover:text-brand">{`Revenue (${days}d)`}</Link>} value={<span className="text-xl sm:text-2xl">{amount(d.revenue.window)}</span>} color="var(--warn)" foot={`All time ${amount(d.revenue.all_time)}`} />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
@@ -137,12 +138,12 @@ export default function AdminInsights() {
       </Panel>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title={`Top customers (${days}d)`} action={<Link to="/admin/activity" className="text-xs font-semibold text-brand">All activity</Link>}>
+        <Panel title={`Top customers (${days}d)`} action={<Link to={`${A}/activity`} className="text-xs font-semibold text-brand">All activity</Link>}>
           {!d.top_customers.length ? <p className="text-sm text-ink-3">No copying in this period.</p> : (
             <ul className="divide-y divide-line">
               {d.top_customers.map((u) => (
                 <li key={u.id}>
-                  <Link to={`/admin/users/${u.id}`} className="flex items-center gap-3 py-2 text-sm hover:text-brand">
+                  <Link to={`${A}/users/${u.id}`} className="flex items-center gap-3 py-2 text-sm hover:text-brand">
                     <span className="min-w-0 flex-1 truncate font-semibold">{u.email}</span>
                     <span className="text-xs text-ink-3 tabular">{u.fills} fills{u.failed ? ` · ${u.failed} failed` : ''}</span>
                     {u.profit != null && <span className={clsx('w-20 text-right text-xs font-semibold tabular', u.profit >= 0 ? 'text-up' : 'text-down')}>{u.profit >= 0 ? '+' : ''}{u.profit}</span>}
@@ -175,7 +176,7 @@ export default function AdminInsights() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title="Broker accounts" action={<Link to="/admin/brokers" className="text-xs font-semibold text-brand">All accounts</Link>}>
+        <Panel title="Broker accounts" action={<Link to={`${A}/brokers`} className="text-xs font-semibold text-brand">All accounts</Link>}>
           <BarList rows={d.brokers.map((b) => ({ label: conn(b.connector), value: b.accounts, sub: `${b.accounts} account${b.accounts === 1 ? '' : 's'} · ${b.owners} customer${b.owners === 1 ? '' : 's'}${b.enabled < b.accounts ? ` · ${b.accounts - b.enabled} off` : ''}` }))} />
         </Panel>
         <Panel title="Copy rules switched on">
@@ -184,7 +185,7 @@ export default function AdminInsights() {
             return { label: m === 'live' ? 'Live (real money)' : m === 'paper' ? 'Practice' : 'Watch only', value: r?.rules ?? 0, sub: `${r?.rules ?? 0} rules · ${r?.users ?? 0} customers`, tone: m === 'live' ? 'up' as const : 'brand' as const }
           })} />
         </Panel>
-        <Panel title="Most followed channels" action={<Link to="/admin/channels" className="text-xs font-semibold text-brand">Channels</Link>}>
+        <Panel title="Most followed channels" action={<Link to={`${A}/channels`} className="text-xs font-semibold text-brand">Channels</Link>}>
           <BarList rows={d.top_channels.map((c) => ({ label: c.title + (c.active ? '' : ' (off)'), value: c.followers, sub: `${c.followers} following` }))} />
         </Panel>
       </div>
@@ -198,7 +199,7 @@ export default function AdminInsights() {
                 {d.founding.members.map((m) => (
                   <tr key={m.id}>
                     <td className="py-2 pr-3 tabular">{m.number}</td>
-                    <td className="py-2 pr-3"><Link to={`/admin/users/${m.id}`} className="font-semibold hover:text-brand">{m.name || m.email}</Link><span className="block text-xs text-ink-3">{m.email}</span></td>
+                    <td className="py-2 pr-3"><Link to={`${A}/users/${m.id}`} className="font-semibold hover:text-brand">{m.name || m.email}</Link><span className="block text-xs text-ink-3">{m.email}</span></td>
                     <td className="py-2 pr-3 text-ink-3">{ago(m.joined)}</td>
                     <td className="py-2 pr-3 text-ink-3">{m.last_seen ? ago(m.last_seen) : 'not yet'}</td>
                     <td className="py-2 pr-3 tabular">{m.fills}</td>
@@ -236,7 +237,7 @@ function PeopleList<T extends Person>({ rows, empty, right }: { rows: T[]; empty
     <ul className="divide-y divide-line">
       {rows.map((r, i) => (
         <li key={`${r.id}-${i}`}>
-          <Link to={`/admin/users/${r.id}`} className="flex items-center gap-3 py-2 text-sm hover:text-brand">
+          <Link to={`${A}/users/${r.id}`} className="flex items-center gap-3 py-2 text-sm hover:text-brand">
             <span className="min-w-0 flex-1 truncate font-semibold">{r.email ?? r.name ?? r.id}</span>
             <span className="shrink-0 text-xs text-ink-3 tabular">{right(r)}</span>
           </Link>
@@ -376,7 +377,7 @@ export function AdminBrokers() {
           <ul className="space-y-2 md:hidden">
             {rows.map((b) => (
               <li key={b.id}>
-                <Link to={`/admin/users/${b.owner.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 active:bg-surface-2">
+                <Link to={`${A}/users/${b.owner.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 active:bg-surface-2">
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-1.5 font-semibold">{b.label || conn(b.connector)} {state(b)}</span>
                     <span className="block truncate text-sm text-ink-2">{b.owner.email}</span>
@@ -394,7 +395,7 @@ export function AdminBrokers() {
                 {rows.map((b) => (
                   <tr key={b.id} className="hover:bg-surface-2">
                     <td className="px-4 py-3"><span className="font-semibold">{b.label || conn(b.connector)}</span><span className="block text-xs text-ink-3">{conn(b.connector)}{b.platform ? ` · ${b.platform.toUpperCase()}` : ''}{b.login_hint ? ` · ${b.login_hint}` : ''}</span></td>
-                    <td className="px-4 py-3"><Link to={`/admin/users/${b.owner.id}`} className="font-semibold hover:text-brand">{b.owner.email}</Link><span className="block text-xs text-ink-3">since {ago(b.since)}</span></td>
+                    <td className="px-4 py-3"><Link to={`${A}/users/${b.owner.id}`} className="font-semibold hover:text-brand">{b.owner.email}</Link><span className="block text-xs text-ink-3">since {ago(b.since)}</span></td>
                     <td className="px-4 py-3">{state(b)}{b.status?.detail && !b.connected && <span className="mt-1 block max-w-48 text-xs text-ink-3">{b.status.detail}</span>}</td>
                     <td className="px-4 py-3 tabular">{b.rules}{b.live_rules ? <span className="text-up"> · {b.live_rules} live</span> : ''}</td>
                     <td className="px-4 py-3 tabular">{b.fills_30d}</td>
@@ -461,7 +462,7 @@ export function AdminActivity() {
                 {(q.data.rows as OrderRow[]).map((o) => (
                   <tr key={o.id}>
                     <td className="px-4 py-3 whitespace-nowrap text-ink-3">{ago(o.created_at)}</td>
-                    <td className="px-4 py-3"><Link to={`/admin/users/${o.user_id}`} className="font-semibold hover:text-brand">{o.email}</Link>{o.channel && <span className="block text-xs text-ink-3">{o.channel}</span>}</td>
+                    <td className="px-4 py-3"><Link to={`${A}/users/${o.user_id}`} className="font-semibold hover:text-brand">{o.email}</Link>{o.channel && <span className="block text-xs text-ink-3">{o.channel}</span>}</td>
                     <td className="px-4 py-3">{o.action} {o.side?.toUpperCase()} {o.symbol}<span className="block text-xs text-ink-3 tabular">{o.volume ?? ''}{o.price ? ` @ ${price(o.price)}` : ''}{o.ticket ? ` · #${o.ticket}` : ''}</span></td>
                     <td className="px-4 py-3">{o.label || conn(o.connector)}<span className="block text-xs text-ink-3">{conn(o.connector)}</span></td>
                     <td className="px-4 py-3">{o.status === 'executed' ? <Badge tone="up">filled</Badge> : <><Badge tone="down">{o.status}</Badge>{o.error && <span className="mt-1 block max-w-64 text-xs text-ink-3">{o.error}</span>}</>}</td>
@@ -477,7 +478,7 @@ export function AdminActivity() {
                 {(q.data.rows as PositionRow[]).map((t) => (
                   <tr key={t.id}>
                     <td className="px-4 py-3 whitespace-nowrap text-ink-3">{ago(t.opened_at)}</td>
-                    <td className="px-4 py-3"><Link to={`/admin/users/${t.user_id}`} className="font-semibold hover:text-brand">{t.email}</Link>{t.channel && <span className="block text-xs text-ink-3">{t.channel}</span>}</td>
+                    <td className="px-4 py-3"><Link to={`${A}/users/${t.user_id}`} className="font-semibold hover:text-brand">{t.email}</Link>{t.channel && <span className="block text-xs text-ink-3">{t.channel}</span>}</td>
                     <td className="px-4 py-3">{t.side?.toUpperCase()} {t.symbol}<span className="block text-xs text-ink-3 tabular">{t.volume ?? ''} @ {price(t.open_price)}{t.close_price ? ` → ${price(t.close_price)}` : ''}</span></td>
                     <td className="px-4 py-3">{t.label || conn(t.connector)}<span className="block text-xs text-ink-3">#{t.ticket}</span></td>
                     <td className="px-4 py-3">{t.status === 'open' ? <Badge tone="brand">open</Badge> : <Badge>closed {t.closed_at ? ago(t.closed_at) : ''}</Badge>}</td>
@@ -753,7 +754,7 @@ export function AdminVisitors() {
                       <td className="px-4 py-3">{v.referrer ?? 'Direct'}{v.utm_source && <span className="block text-xs text-ink-3">utm: {[v.utm_source, v.utm_campaign].filter(Boolean).join(' / ')}</span>}</td>
                       <td className="max-w-40 px-4 py-3"><span className="block truncate font-mono text-xs">{v.landing ?? '/'}</span>{v.pages > 1 && <span className="block text-xs text-ink-3">{v.pages} pages</span>}</td>
                       <td className="px-4 py-3 tabular">{v.views}</td>
-                      <td className="px-4 py-3">{v.user_id ? <Link to={`/admin/users/${v.user_id}`} className="font-semibold text-up hover:underline">{v.email}</Link> : <span className="text-ink-3">—</span>}</td>
+                      <td className="px-4 py-3">{v.user_id ? <Link to={`${A}/users/${v.user_id}`} className="font-semibold text-up hover:underline">{v.email}</Link> : <span className="text-ink-3">—</span>}</td>
                     </tr>
                   ))}
                 </tbody>

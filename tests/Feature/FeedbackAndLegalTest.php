@@ -28,13 +28,13 @@ class FeedbackAndLegalTest extends TestCase
         $this->actingAs($other)->getJson('/api/v1/feedback')->assertJsonCount(0, 'feedback');
 
         // customers can't reach the inbox
-        $this->getJson('/api/v1/admin/feedback')->assertForbidden();
+        $this->getJson('/api/v1/ops-test-console-path/feedback')->assertNotFound();
 
         $admin = $this->customer(['role' => 'admin']);
         $id = DB::table('feedback')->value('id');
-        $this->actingAs($admin)->getJson('/api/v1/admin/feedback')->assertJsonPath('feedback.0.id', $id);
-        $this->putJson("/api/v1/admin/feedback/{$id}", ['status' => 'resolved', 'priority' => 'p1', 'notify' => true])->assertStatus(422); // needs a reply
-        $this->putJson("/api/v1/admin/feedback/{$id}", ['status' => 'resolved', 'priority' => 'p1', 'admin_note' => 'internal', 'reply' => 'Fixed: the MT5 step now shows pictures.', 'notify' => true])->assertOk();
+        $this->actingAs($admin)->getJson('/api/v1/ops-test-console-path/feedback')->assertJsonPath('feedback.0.id', $id);
+        $this->putJson("/api/v1/ops-test-console-path/feedback/{$id}", ['status' => 'resolved', 'priority' => 'p1', 'notify' => true])->assertStatus(422); // needs a reply
+        $this->putJson("/api/v1/ops-test-console-path/feedback/{$id}", ['status' => 'resolved', 'priority' => 'p1', 'admin_note' => 'internal', 'reply' => 'Fixed: the MT5 step now shows pictures.', 'notify' => true])->assertOk();
         Notification::assertSentTo($u, FeedbackUpdate::class);
         $this->actingAs($u)->getJson('/api/v1/feedback')->assertJsonPath('feedback.0.status', 'resolved')
             ->assertJsonPath('feedback.0.reply', 'Fixed: the MT5 step now shows pictures.')->assertJsonMissingPath('feedback.0.admin_note');

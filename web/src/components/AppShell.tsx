@@ -96,7 +96,7 @@ export function AppShell({ badge }: { badge?: number }) {
             <Info className="size-5" /> How PipStream works
           </Link>
           <div className="mt-auto space-y-3 pt-4">
-            {isAdmin(user) && side('/admin', 'Admin console', Shield)}
+            {isAdmin(user) && user?.admin_path && side(user.admin_path, 'Admin console', Shield)}
             <div className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5">
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1 truncate text-sm font-semibold">{user?.name || user?.email} <CrownMark plan={user?.plan} /></span>

@@ -9,6 +9,8 @@ import { DualArea, Donut, Sparkline } from '../../components/Charts'
 import { Spinner } from '../../components/ui'
 import { api, post } from '../../lib/api'
 import { ago, toDate } from '../../lib/format'
+import { A } from '../../lib/admin'
+import { can, useSession } from '../../lib/session'
 
 type Win = { signals: number; rejected: number; intents: number; executed: number; failed: number; signups: number; active: number; p50: number | null }
 type Dash = {
@@ -120,6 +122,7 @@ const FEED: Record<Dash['feed'][number]['type'], [typeof Zap, string]> = {
 
 export default function AdminOverview() {
   const qc = useQueryClient()
+  const { user } = useSession()
   const [days, setDays] = useState(7)
   const q = useQuery({ queryKey: ['admin', 'dashboard', days], queryFn: () => api<Dash>(`admin/dashboard?days=${days}`), refetchInterval: 5000 })
   const kill = useMutation({
@@ -169,7 +172,7 @@ export default function AdminOverview() {
             </button>
           ))}
         </div>
-        {d.global_pause ? (
+        {!can(user, 'admin') ? null : d.global_pause ? (
           <button onClick={() => kill.mutate(false)} disabled={kill.isPending} className="flex h-10 items-center gap-2 rounded-xl bg-up px-4 text-sm font-semibold text-white disabled:opacity-60">
             <Play className="size-4" /> Resume copying
           </button>
@@ -211,7 +214,7 @@ export default function AdminOverview() {
 
       {/* channels + latency + plans */}
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        <Panel title="Top channels" action={<Link to="/admin/channels" className="text-xs font-semibold text-brand">All</Link>} className="xl:col-span-1">
+        <Panel title="Top channels" action={<Link to={`${A}/channels`} className="text-xs font-semibold text-brand">All</Link>} className="xl:col-span-1">
           {d.channels.length ? (
             <ol className="space-y-3">
               {d.channels.map((c, i) => (
@@ -246,7 +249,7 @@ export default function AdminOverview() {
 
         <Panel title="Customers by plan" className="lg:col-span-2 xl:col-span-1">
           <Donut parts={plans} center={String(d.totals.users)} sub="customers" />
-          <p className="mt-3 text-xs text-ink-3">{premium} premium ({d.totals.users ? Math.round((100 * premium) / d.totals.users) : 0}%). <Link to="/admin/users" className="font-semibold text-brand">Manage customers</Link></p>
+          <p className="mt-3 text-xs text-ink-3">{premium} premium ({d.totals.users ? Math.round((100 * premium) / d.totals.users) : 0}%). <Link to={`${A}/users`} className="font-semibold text-brand">Manage customers</Link></p>
         </Panel>
       </div>
 

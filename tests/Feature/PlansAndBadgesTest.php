@@ -51,11 +51,11 @@ class PlansAndBadgesTest extends TestCase
             'terms_accepted_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
 
         $boss = $this->customer(['role' => 'superadmin']);
-        $rows = collect($this->actingAs($boss)->getJson('/api/v1/admin/users')->assertOk()->json('users'))->keyBy('id');
+        $rows = collect($this->actingAs($boss)->getJson('/api/v1/ops-test-console-path/users')->assertOk()->json('users'))->keyBy('id');
         $this->assertSame(['founding'], array_column($rows[$founding->id]['badges'], 'key'));
         $this->assertSame(['max'], array_column($rows[$max->id]['badges'], 'key'));
         $this->assertSame(['hosting'], array_column($rows[$waiting->id]['badges'], 'key'));
-        $this->getJson("/api/v1/admin/users/{$max->id}")->assertJsonPath('badges.0.label', 'Max');
+        $this->getJson("/api/v1/ops-test-console-path/users/{$max->id}")->assertJsonPath('badges.0.label', 'Max');
         $this->assertStringContainsString('💎 Max', \App\Pipstream\Badges::line($max));
     }
 

@@ -38,8 +38,8 @@ class VisitorExclusionsTest extends TestCase
     public function test_listed_ips_and_marked_browsers_are_not_recorded_and_past_staff_visits_are_hidden(): void
     {
         $sa = User::forceCreate(['name' => 'S', 'email' => 's@example.com', 'password' => 'secret-pass-1', 'role' => 'superadmin']);
-        $this->actingAs($sa)->putJson('/api/v1/admin/visitors/exclusions', ['ips' => ['41.90.1.2', '102.68.0.0/16', 'nope']])->assertUnprocessable();
-        $this->putJson('/api/v1/admin/visitors/exclusions', ['ips' => ['41.90.1.2', ' 102.68.0.0/16 ', '']])->assertOk()
+        $this->actingAs($sa)->putJson('/api/v1/ops-test-console-path/visitors/exclusions', ['ips' => ['41.90.1.2', '102.68.0.0/16', 'nope']])->assertUnprocessable();
+        $this->putJson('/api/v1/ops-test-console-path/visitors/exclusions', ['ips' => ['41.90.1.2', ' 102.68.0.0/16 ', '']])->assertOk()
             ->assertJsonPath('ips', ['41.90.1.2', '102.68.0.0/16']);
         $this->assertDatabaseHas('audit_log', ['action' => 'visitor_exclusions_updated', 'actor' => $sa->id]);
         $this->app['auth']->forgetGuards();
@@ -56,20 +56,20 @@ class VisitorExclusionsTest extends TestCase
         $this->row('staff-browser', '196.2.2.2', $sa->id);
         $this->row('customer', '105.3.3.3');
         $this->defaultCookies = [];
-        $this->actingAs($sa)->getJson('/api/v1/admin/visitors?days=7')->assertOk()
+        $this->actingAs($sa)->getJson('/api/v1/ops-test-console-path/visitors?days=7')->assertOk()
             ->assertJsonPath('summary.visitors', 2)->assertJsonPath('summary.all_time', 2)->assertJsonCount(2, 'rows')
             ->assertJsonPath('exclusions.ips', ['41.90.1.2', '102.68.0.0/16'])->assertJsonPath('exclusions.browser', false);
 
         // the toggle sets and clears the cookie
-        $this->putJson('/api/v1/admin/visitors/exclusions/browser', ['excluded' => true])->assertOk()
+        $this->putJson('/api/v1/ops-test-console-path/visitors/exclusions/browser', ['excluded' => true])->assertOk()
             ->assertJsonPath('browser', true)->assertCookie(Visitors::NO_TRACK_COOKIE, '1');
         Cookie::unqueue(Visitors::NO_TRACK_COOKIE); // queued by the staff session start above; a fresh request in real life
-        $this->putJson('/api/v1/admin/visitors/exclusions/browser', ['excluded' => false])->assertOk()
+        $this->putJson('/api/v1/ops-test-console-path/visitors/exclusions/browser', ['excluded' => false])->assertOk()
             ->assertJsonPath('browser', false)->assertCookieExpired(Visitors::NO_TRACK_COOKIE);
 
         // only the superadmin manages this
         $admin = User::forceCreate(['name' => 'A', 'email' => 'a@example.com', 'password' => 'secret-pass-1', 'role' => 'admin']);
-        $this->actingAs($admin)->putJson('/api/v1/admin/visitors/exclusions', ['ips' => []])->assertForbidden();
+        $this->actingAs($admin)->putJson('/api/v1/ops-test-console-path/visitors/exclusions', ['ips' => []])->assertForbidden();
     }
 
     public function test_a_staff_sign_in_marks_the_browser_and_claims_its_earlier_visits(): void
@@ -79,7 +79,7 @@ class VisitorExclusionsTest extends TestCase
         $this->withServerVariables($server)->postJson('/api/v1/visit', ['path' => '/'])->assertNoContent();
         $this->assertSame(1, DB::table('landing_visits')->count());
 
-        $this->withServerVariables($server)->postJson('/api/v1/auth/login', ['email' => 's@example.com', 'password' => 'secret-pass-1'])
+        $this->withServerVariables($server)->postJson('/api/v1/ops-test-console-path/login', ['email' => 's@example.com', 'password' => 'secret-pass-1'])
             ->assertOk()->assertCookie(Visitors::NO_TRACK_COOKIE, '1');
         $this->assertNotNull(DB::table('landing_visits')->value('user_id'));
 

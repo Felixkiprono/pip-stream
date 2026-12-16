@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { OtpInput } from '../../components/OtpInput'
 import { Button, ErrorNote, Field, Spinner, Step } from '../../components/ui'
 import { api, ApiError, post } from '../../lib/api'
-import { afterSignOut, confirmSignedIn, isAdmin, nextStep } from '../../lib/session'
+import { afterSignOut, confirmSignedIn, homeFor, nextStep } from '../../lib/session'
 import type { User } from '../../lib/types'
 
 export default function Auth({ mode }: { mode: 'signup' | 'login' }) {
@@ -46,7 +46,7 @@ export default function Auth({ mode }: { mode: 'signup' | 'login' }) {
       const res = await post<{ user: User | null; two_factor?: { email: string; minutes: number } }>(signup ? 'auth/register' : 'auth/login', signup ? f : { email: f.email, password: f.password })
       if (!res.user && res.two_factor) return setTwoStep(res.two_factor)
       const user = await confirmSignedIn(qc)
-      nav(isAdmin(user) ? '/admin' : nextStep(user), { replace: true })
+      nav(homeFor(user), { replace: true })
     } catch (e) {
       setErr(e as ApiError)
     } finally {
@@ -230,7 +230,7 @@ function CodeStep({ info, onBack }: { info: { email: string; minutes: number }; 
     try {
       await post<{ user: User }>('auth/2fa', { code: c })
       const user = await confirmSignedIn(qc)
-      nav(isAdmin(user) ? '/admin' : nextStep(user), { replace: true })
+      nav(homeFor(user), { replace: true })
     } catch (e) {
       setErr((e as ApiError).field('code') ?? (e as ApiError).message)
       setCode('')

@@ -5,6 +5,7 @@ import { Badge, Button, Card, Spinner } from '../../components/ui'
 import { api } from '../../lib/api'
 import { ago } from '../../lib/format'
 import { H } from './Admin'
+import { A } from '../../lib/admin'
 
 type Reason = { code: string; title: string; not_a_trade: boolean; n: number; photo: number }
 type Chan = { id: string; title: string; posts: number; parsed: number; missed: number; chatter: number; rate: number | null }
@@ -131,7 +132,7 @@ export default function AdminSkipped() {
             </div>
             <pre className="mb-2 rounded-2xl bg-surface-2 p-3 text-sm whitespace-pre-wrap">{s.text || '(no text)'}</pre>
             <p className="mb-3 text-sm text-ink-2">Customer sees: {s.why}</p>
-            <Button variant="soft" className="min-h-10" onClick={() => nav(`/admin/parser?text=${encodeURIComponent(s.text)}&channel=${s.channel_id}`)}>Open in parser lab</Button>
+            <Button variant="soft" className="min-h-10" onClick={() => nav(`${A}/parser?text=${encodeURIComponent(s.text)}&channel=${s.channel_id}`)}>Open in parser lab</Button>
           </Card>
         ))}
         {!d.rows.length && <p className="text-ink-3">Nothing here.</p>}

@@ -96,13 +96,13 @@ class PricingEarlyAccessTest extends TestCase
         $this->actingAs($f)->postJson('/api/v1/early-access', ['plan' => 'pro'])->assertStatus(422);
 
         // only the superadmin sees and sorts the list
-        $this->actingAs($u)->getJson('/api/v1/admin/early-access')->assertForbidden();
-        $this->actingAs($this->customer(['role' => 'admin']))->getJson('/api/v1/admin/early-access')->assertForbidden();
+        $this->actingAs($u)->getJson('/api/v1/ops-test-console-path/early-access')->assertNotFound();
+        $this->actingAs($this->customer(['role' => 'admin']))->getJson('/api/v1/ops-test-console-path/early-access')->assertForbidden();
         $boss = $this->customer(['role' => 'superadmin']);
-        $this->actingAs($boss)->getJson('/api/v1/admin/early-access')->assertOk()->assertJsonCount(1, 'requests')
+        $this->actingAs($boss)->getJson('/api/v1/ops-test-console-path/early-access')->assertOk()->assertJsonCount(1, 'requests')
             ->assertJsonPath('requests.0.email', 'a@example.com');
-        $this->putJson("/api/v1/admin/early-access/{$row->id}", ['status' => 'invited', 'admin_note' => 'batch 1'])->assertOk();
+        $this->putJson("/api/v1/ops-test-console-path/early-access/{$row->id}", ['status' => 'invited', 'admin_note' => 'batch 1'])->assertOk();
         $this->assertTrue(DB::table('audit_log')->where('action', 'access_status_changed')->exists());
-        $this->getJson('/api/v1/admin/early-access?status=all')->assertJsonCount(2, 'requests');
+        $this->getJson('/api/v1/ops-test-console-path/early-access?status=all')->assertJsonCount(2, 'requests');
     }
 }

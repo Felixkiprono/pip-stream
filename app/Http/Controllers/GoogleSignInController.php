@@ -145,7 +145,10 @@ class GoogleSignInController extends Controller
         if ($person->status !== 'active') {
             return $this->toLogin('suspended');
         }
-        if (TwoFactor::enabled($person)) { // Google replaces the password, not the emailed code
+        if ($person->isStaff()) { // staff sign in at the admin path with password + authenticator, not Google
+            return $this->toLogin('failed');
+        }
+        if (TwoFactor::enabled($person) || \App\Pipstream\Security\StaffTwoFactor::enabled($person)) { // Google replaces the password, not the second step
             AuthController::challenge($r, $person, 'google');
 
             return redirect('/login?step=code');

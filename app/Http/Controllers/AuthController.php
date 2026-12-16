@@ -9,6 +9,7 @@ use App\Pipstream\Accounts;
 use App\Pipstream\Legal;
 use App\Pipstream\Security\Google\GoogleSignIn;
 use App\Pipstream\Security\LoginSessions;
+use App\Pipstream\Security\StaffTwoFactor;
 use App\Pipstream\Security\TwoFactor;
 use App\Pipstream\Visitors;
 use Illuminate\Auth\Events\PasswordReset;
@@ -31,7 +32,8 @@ class AuthController extends Controller
         return ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role,
             'founding' => $accounts->founding($u)['number'] ?? null, 'onboarding' => $accounts->onboarding($u), 'plan' => $accounts->plan($u),
             'beta' => config('pipstream.beta'), 'legal_outstanding' => Legal::outstanding($u), 'two_factor' => TwoFactor::enabled($u),
-            'has_password' => (bool) ($u->has_password ?? true)];
+            'has_password' => (bool) ($u->has_password ?? true)]
+            + ($u->isStaff() ? ['admin_path' => \App\Pipstream\AdminPath::path()] : []); // staff only: where their console is
     }
 
     public function me(Request $r, Accounts $accounts)
@@ -51,6 +53,8 @@ class AuthController extends Controller
             // for local touches (phone prefix, payment methods): Settings, else the IP; null means global
             $user['country'] = \App\Pipstream\Locale::country($r);
             $user['country_chosen'] = \App\Pipstream\Locale::valid($r->user()->country);
+            // staff: ok | setup (no authenticator yet) | verify (this browser hasn't entered a code)
+            $user['staff_2fa'] = StaffTwoFactor::state($r, $r->user());
         }
 
         return ['user' => $user];
@@ -93,6 +97,21 @@ class AuthController extends Controller
      */
     public function login(Request $r, Accounts $accounts)
     {
+        return $this->passwordStep($r, $accounts, staff: false);
+    }
+
+    /** The admin console's own sign-in (at the hidden AdminPath): staff accounts only. */
+    public function adminLogin(Request $r, Accounts $accounts)
+    {
+        return $this->passwordStep($r, $accounts, staff: true);
+    }
+
+    /**
+     * Staff sign in only at the admin path and customers only at /login: the wrong door gets the
+     * same answer as a wrong password, so neither page tells anyone who is staff.
+     */
+    private function passwordStep(Request $r, Accounts $accounts, bool $staff)
+    {
         $data = $r->validate(['email' => ['required', 'email'], 'password' => ['required', 'string']]);
         $email = strtolower($data['email']);
         $u = User::where('email', $email)->first();
@@ -103,7 +122,8 @@ class AuthController extends Controller
             }
             throw ValidationException::withMessages(['email' => 'Too many tries. Wait '.max(1, (int) ceil(RateLimiter::availableIn($limit) / 60)).' minutes, or reset your password.']);
         }
-        if (! Auth::validate(['email' => $email, 'password' => $data['password'], 'status' => 'active'])) {
+        $wrongDoor = $u && $u->isStaff() !== $staff;
+        if ($wrongDoor || ! Auth::validate(['email' => $email, 'password' => $data['password'], 'status' => 'active'])) {
             RateLimiter::hit($limit, 900);
             if ($u) {
                 LoginSessions::attempt($r, $u, 'failed');
@@ -111,25 +131,32 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => 'That email and password don\'t match.']);
         }
         RateLimiter::clear($limit);
-        if (TwoFactor::enabled($u)) {
+        if (StaffTwoFactor::enabled($u) || TwoFactor::enabled($u)) {
             return ['user' => null, 'two_factor' => self::challenge($r, $u)];
         }
 
         return $this->signIn($r, $u, $accounts, 'password');
     }
 
-    /** Starts the emailed-code step for an account whose first factor was its password or Google. */
+    /**
+     * Starts the code step for an account whose first factor was its password or Google: the
+     * authenticator app for staff who set one up, otherwise an emailed code.
+     */
     public static function challenge(Request $r, User $u, string $via = 'password'): array
     {
-        $r->session()->put('2fa', ['user_id' => $u->id, 'at' => now()->timestamp, 'via' => $via]);
+        $app = StaffTwoFactor::enabled($u);
+        $r->session()->put('2fa', ['user_id' => $u->id, 'at' => now()->timestamp, 'via' => $via, 'method' => $app ? 'app' : 'email']);
         LoginSessions::attempt($r, $u, 'challenged');
+        if ($app) {
+            return ['method' => 'app'];
+        }
         try {
             TwoFactor::issue($u, 'login', $r->ip());
         } catch (ValidationException) {
             // a code was sent less than a minute ago: that one still works
         }
 
-        return ['email' => TwoFactor::maskEmail($u->email), 'minutes' => TwoFactor::CODE_MINUTES];
+        return ['method' => 'email', 'email' => TwoFactor::maskEmail($u->email), 'minutes' => TwoFactor::CODE_MINUTES];
     }
 
     /** The code step waiting in this browser (after "Continue with Google" with two-step sign-in on). */
@@ -138,14 +165,37 @@ class AuthController extends Controller
         $p = $r->session()->get('2fa');
         $u = $p && now()->timestamp - $p['at'] < 900 ? User::where('id', $p['user_id'])->where('status', 'active')->first() : null;
 
-        return ['two_factor' => $u ? ['email' => TwoFactor::maskEmail($u->email), 'minutes' => TwoFactor::CODE_MINUTES] : null];
+        if ($u && ($p['method'] ?? 'email') === 'app') {
+            return ['two_factor' => ['method' => 'app']];
+        }
+
+        return ['two_factor' => $u ? ['method' => 'email', 'email' => TwoFactor::maskEmail($u->email), 'minutes' => TwoFactor::CODE_MINUTES] : null];
     }
 
-    /** Second step: the emailed code. */
+    /** Second step: the authenticator (or recovery) code for staff, else the emailed code. */
     public function verifyCode(Request $r, Accounts $accounts)
     {
-        $code = $r->validate(['code' => ['required', 'string', 'max:12']])['code'];
+        $code = $r->validate(['code' => ['required', 'string', 'max:24']])['code'];
         $u = $this->pending($r);
+        if (($r->session()->get('2fa')['method'] ?? 'email') === 'app') {
+            if (StaffTwoFactor::locked($u)) {
+                LoginSessions::attempt($r, $u, 'blocked');
+                throw ValidationException::withMessages(['code' => 'Too many wrong codes. Wait '.StaffTwoFactor::lockedMinutes($u).' minutes and try again.']);
+            }
+            $how = StaffTwoFactor::verify($u, $code);
+            if (! $how) {
+                LoginSessions::attempt($r, $u, 'code_failed');
+                throw ValidationException::withMessages(['code' => 'That code is wrong. Use the current 6-digit code from your authenticator app, or a recovery code.']);
+            }
+            $via = $r->session()->pull('2fa')['via'] ?? 'password';
+            $out = $this->signIn($r, $u, $accounts, $via === 'google' ? 'google_two_factor' : 'two_factor');
+            StaffTwoFactor::markVerified($r);
+            if ($how === 'recovery') {
+                $out['recovery_left'] = StaffTwoFactor::recoveryLeft($u);
+            }
+
+            return $out;
+        }
         if (! TwoFactor::verify($u, 'login', $code)) {
             LoginSessions::attempt($r, $u, 'code_failed');
             throw ValidationException::withMessages(['code' => 'That code is wrong or has expired. Check the latest email, or ask for a new code.']);
@@ -158,6 +208,9 @@ class AuthController extends Controller
     public function resendCode(Request $r)
     {
         $u = $this->pending($r);
+        if (($r->session()->get('2fa')['method'] ?? 'email') === 'app') {
+            throw ValidationException::withMessages(['code' => 'Open your authenticator app for the code. Lost it? Use one of your recovery codes.']);
+        }
         TwoFactor::issue($u, 'login', $r->ip());
 
         return ['ok' => true, 'email' => TwoFactor::maskEmail($u->email)];
@@ -238,13 +291,13 @@ class AuthController extends Controller
         AuditLog::record($user->id, 'password_reset', 'user', $user->id);
         // With two-step sign-in on, the reset link alone does not sign in: the link and the code
         // would come from the same inbox, so the customer signs in normally (password + code).
-        if ($user->status === 'active' && ! TwoFactor::enabled($user)) {
+        if ($user->status === 'active' && ! TwoFactor::enabled($user) && ! StaffTwoFactor::enabled($user)) {
             Auth::login($user, remember: true);
             $r->session()->regenerate();
             LoginSessions::start($r, $user, 'reset');
         }
 
-        return ['user' => self::present(Auth::user(), $accounts), 'two_factor' => TwoFactor::enabled($user)];
+        return ['user' => self::present(Auth::user(), $accounts), 'two_factor' => TwoFactor::enabled($user) || StaffTwoFactor::enabled($user)];
     }
 
     /** Accept the current version of updated documents (an explicit tick in the app). */

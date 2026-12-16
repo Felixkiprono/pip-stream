@@ -2,6 +2,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { createContext, useContext, type ReactNode } from 'react'
 import { api, ApiError, post } from './api'
 import type { User } from './types'
+import { setAdminBase } from './admin'
 
 type Session = { user: User | null; loading: boolean; error: Error | null; refresh: () => Promise<User | null> }
 const Ctx = createContext<Session>({
@@ -13,7 +14,15 @@ const Ctx = createContext<Session>({
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
-  const q = useQuery({ queryKey: ['me'], queryFn: () => api<{ user: User | null }>('auth/me'), staleTime: 30_000 })
+  const q = useQuery({
+    queryKey: ['me'],
+    queryFn: async () => {
+      const r = await api<{ user: User | null }>('auth/me')
+      setAdminBase(r.user?.admin_path) // staff: where the console is
+      return r
+    },
+    staleTime: 30_000,
+  })
   return (
     <Ctx.Provider
       value={{
@@ -53,8 +62,17 @@ export async function confirmSignedIn(qc: QueryClient): Promise<User> {
   return user
 }
 
-/** Admins and the superadmin both see the admin console. */
-export const isAdmin = (u?: User | null) => u?.role === 'admin' || u?.role === 'superadmin'
+const STAFF = ['viewer', 'support', 'admin', 'superadmin'] as const
+export type StaffRole = (typeof STAFF)[number]
+
+/** Every staff role (viewer, support, admin, superadmin) opens the admin console. */
+export const isAdmin = (u?: User | null) => !!u && (STAFF as readonly string[]).includes(u.role)
+
+/** At least this staff role: viewer < support < admin < superadmin. */
+export const can = (u: User | null | undefined, min: StaffRole) => !!u && STAFF.indexOf(u.role as StaffRole) >= STAFF.indexOf(min)
+
+/** Where a signed-in staff member's console is (the hidden path), or the customer app. */
+export const homeFor = (u: User) => (isAdmin(u) && u.admin_path ? u.admin_path : nextStep(u))
 
 /** Where a signed-in customer should land: the first unfinished onboarding step, else home. */
 export function nextStep(u: User): string {

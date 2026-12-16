@@ -44,7 +44,7 @@ class InsightsController extends Controller
             'traders_1d' => $traders(now()->subDay()), 'traders_7d' => $traders(now()->subDays(7)), 'traders_window' => $traders($from),
             'suspended' => $customers()->where('status', 'suspended')->count(),
             'paused' => $customers()->where('kill_switch', true)->count(),
-            'admins' => DB::table('users')->whereIn('role', ['admin', 'superadmin'])->count(),
+            'admins' => DB::table('users')->whereIn('role', \App\Models\User::STAFF_ROLES)->count(),
         ];
 
         $series = collect(DB::select(<<<'SQL'
@@ -495,7 +495,7 @@ class InsightsController extends Controller
 
         return ['ips' => $ips, 'your_ip' => $req->ip(), 'your_ip_excluded' => Visitors::ipExcluded($req->ip()),
             'browser' => Visitors::browserExcluded($req),
-            'staff' => DB::table('users')->whereIn('role', ['admin', 'superadmin'])->count()];
+            'staff' => DB::table('users')->whereIn('role', \App\Models\User::STAFF_ROLES)->count()];
     }
 
     /** Postgres doubles can arrive as strings: send numbers. */

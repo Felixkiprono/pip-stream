@@ -48,17 +48,17 @@ class AuthAndAccessTest extends TestCase
     public function test_customers_cannot_reach_admin_api(): void
     {
         $this->actingAs($this->customer());
-        $this->getJson('/api/v1/admin/overview')->assertForbidden();
-        $this->postJson('/api/v1/admin/kill-switch', ['on' => true])->assertForbidden();
+        $this->getJson('/api/v1/ops-test-console-path/overview')->assertNotFound();
+        $this->postJson('/api/v1/ops-test-console-path/kill-switch', ['on' => true])->assertNotFound();
     }
 
     public function test_admin_overview_and_global_pause(): void
     {
         $admin = $this->customer(['role' => 'admin']);
-        $this->actingAs($admin)->getJson('/api/v1/admin/overview')->assertOk()->assertJsonPath('global_pause', false)
+        $this->actingAs($admin)->getJson('/api/v1/ops-test-console-path/overview')->assertOk()->assertJsonPath('global_pause', false)
             ->assertJsonCount(3, 'workers');
-        $this->postJson('/api/v1/admin/kill-switch', ['on' => true])->assertOk();
-        $this->getJson('/api/v1/admin/overview')->assertJsonPath('global_pause', true);
+        $this->postJson('/api/v1/ops-test-console-path/kill-switch', ['on' => true])->assertOk();
+        $this->getJson('/api/v1/ops-test-console-path/overview')->assertJsonPath('global_pause', true);
         $this->assertSame('kill_switch', $this->streamEvents('config.changed')[0]['payload']['entity']);
         $this->assertDatabaseHas('audit_log', ['action' => 'kill_switch_on', 'actor' => $admin->id]);
     }

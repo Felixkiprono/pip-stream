@@ -28,18 +28,18 @@ class HostingRequestTest extends TestCase
         $id = DB::table('hosting_requests')->value('id');
 
         // customers and ordinary admins can't see the list
-        $this->getJson('/api/v1/admin/hosting')->assertForbidden();
-        $this->actingAs($this->customer(['role' => 'admin']))->getJson('/api/v1/admin/hosting')->assertForbidden();
+        $this->getJson('/api/v1/ops-test-console-path/hosting')->assertNotFound();
+        $this->actingAs($this->customer(['role' => 'admin']))->getJson('/api/v1/ops-test-console-path/hosting')->assertForbidden();
 
         $boss = $this->customer(['role' => 'superadmin']);
-        $this->actingAs($boss)->getJson('/api/v1/admin/hosting')->assertOk()
+        $this->actingAs($boss)->getJson('/api/v1/ops-test-console-path/hosting')->assertOk()
             ->assertJsonPath('requests.0.id', $id)->assertJsonPath('requests.0.email', $u->email)->assertJsonPath('requests.0.note', 'Want 24/7 copying');
-        $this->putJson("/api/v1/admin/hosting/{$id}", ['status' => 'nope'])->assertStatus(422);
-        $this->putJson("/api/v1/admin/hosting/{$id}", ['status' => 'waitlist', 'admin_note' => 'batch 1'])->assertOk();
+        $this->putJson("/api/v1/ops-test-console-path/hosting/{$id}", ['status' => 'nope'])->assertStatus(422);
+        $this->putJson("/api/v1/ops-test-console-path/hosting/{$id}", ['status' => 'waitlist', 'admin_note' => 'batch 1'])->assertOk();
         $row = DB::table('audit_log')->where('action', 'hosting_status_changed')->first();
         $this->assertSame($u->id, $row->subject_user_id);
         $this->assertEquals(['from' => 'pending', 'to' => 'waitlist', 'note_changed' => true], json_decode($row->detail, true));
-        $this->getJson('/api/v1/admin/hosting?status=waitlist')->assertJsonCount(1, 'requests');
+        $this->getJson('/api/v1/ops-test-console-path/hosting?status=waitlist')->assertJsonCount(1, 'requests');
 
         // the customer sees the status but never the internal note, and can withdraw
         $this->actingAs($u)->getJson('/api/v1/hosting')->assertJsonPath('request.status', 'waitlist')->assertJsonMissingPath('request.admin_note');

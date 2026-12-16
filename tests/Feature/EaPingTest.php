@@ -114,8 +114,8 @@ class EaPingTest extends TestCase
         $this->ea($u);
         $admin = $this->customer();
         $admin->forceFill(['role' => 'admin'])->save();
-        $this->actingAs($u)->postJson("/api/v1/admin/users/{$u->id}/ping")->assertForbidden();
-        $this->actingAs($admin)->postJson("/api/v1/admin/users/{$u->id}/ping")->assertOk()
+        $this->actingAs($u)->postJson("/api/v1/ops-test-console-path/users/{$u->id}/ping")->assertNotFound();
+        $this->actingAs($admin)->postJson("/api/v1/ops-test-console-path/users/{$u->id}/ping")->assertOk()
             ->assertJsonPath('pings.0.online', true)->assertJsonPath('pings.0.label', 'MetaTrader 5 · Exness');
     }
 

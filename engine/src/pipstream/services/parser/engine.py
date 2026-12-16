@@ -121,6 +121,7 @@ def normalise(text: str) -> str:
     t = re.sub(r"(?<=\d),(?=\d{3}\b)", "", t)          # 2,348.50 -> 2348.50
     t = _EMOJI_OR_SYMBOLS.sub(" ", t)
     t = re.sub(r"\b([A-Z]{3})\s*/\s*([A-Z]{3})\b", r"\1\2", t)  # XAU/USD -> XAUUSD
+    t = re.sub(r"\b(BUY|SELL)[_\-]?(LIMIT|STOP)\b", r"\1 \2", t)  # BUYSTOP / SELL_LIMIT (EA output) -> BUY STOP
     t = re.sub(r"\((?:SL|S/L|TP|T/P|EP|ENTRY)\)", " ", t)  # "Stop Loss (SL) : 1.0880" -> "Stop Loss : 1.0880"
     t = re.sub(r"[ \t]+", " ", t)
     return t.strip()
@@ -162,16 +163,17 @@ _FOLLOW_CANCEL = re.compile(r"\b(?:CANCEL+|DELETE|REMOVE)\s+(?:THE\s+|ALL\s+|OUR
                             r"|\b(?:ORDERS?|SIGNAL|SETUP|LIMITS?|PENDING)\s+(?:IS\s+|HAS\s+BEEN\s+)?CANCEL+ED\b"
                             r"|\bPENDING\b.*\bCANCEL")
 # common typos of the direction words ("SEL GOLD NOW", "SLL GOLD"); never "SL" (stop loss)
-_SIDE_TYPOS = {"buy": ["BUUY", "BUYY", "BYU", "LONGING"], "sell": ["SEL", "SLL", "SELLL", "SEEL", "SHORTING"]}
+_SIDE_TYPOS = {"buy": ["BUUY", "BUYY", "BYU", "LONGING", "BUYING"], "sell": ["SEL", "SLL", "SELLL", "SEEL", "SHORTING", "SELLING"]}
 # "USE 0.05", "LOT 0.02", "LOTS: 0.1": the lot size the channel asks for
-_LOT_USE = re.compile(rf"\b(?:USE|LOTS?|LOT\s*SIZE|VOLUME)\s*[:=]?\s*({NUM})\s*(?:LOTS?\b)?")
+_LOT_USE = re.compile(rf"\b(?:USE|LOTS?|LOT\s*SIZE|VOLUME)\s*[:=]?\s*({NUM})\s*(?:LOTS?\b)?|(?<![\d.])({NUM})\s*LOTS?\b")
 # a bare "PROFITS" / "TAKE PROFITS" post: bank the trade
 _N_POSITIONS = re.compile(r"\b(\d{1,2})\s*(?:X\s*)?(?:POSITIONS?|TRADES?|ENTRIES|ORDERS?)\b")
 _PROFITS_ONLY = re.compile(r"^\W*(?:(?:TAKE|BOOK|SECURE|CLOSE)\s+(?:THE\s+|ALL\s+|YOUR\s+)*)?PROFIT[SA]?\W*$")
 _PROFIT_ONLY = re.compile(r"\b(?:PROFIT(?:ABLE|ING)?\s+(?:POSITIONS?|TRADES?|ORDERS?)|(?:POSITIONS?|TRADES?)\s+(?:IN|ON)\s+PROFITS?"
                           r"|(?:POSITIONS?|TRADES?)\s+THAT\s+ARE\s+(?:IN\s+)?PROFIT|GREEN\s+(?:POSITIONS?|TRADES?))\b")
 _ALL_SIGNALS = re.compile(r"\b(?:CLOSE|EXIT)\s+(?:ALL|EVERYTHING)\b")
-_INFO = re.compile(r"\b(HIT|SMASHED|RUNNING|BOOKED|SECURED|CONGRATS|RESULTS?|REPORT)\b")
+_INFO = re.compile(r"\b(HIT|SMASHED|RUNNING|BOOKED|SECURED|CONGRATS|CONGRATULATIONS|RESULTS?|REPORT)\b"
+                   r"|\+\s*\d+\s*PIPS?\b|\bON\s+SIGHT\b")
 _OPTIONS_DIR = re.compile(r"\b(RISE|FALL|CALL|PUT|HIGHER|LOWER)\b")
 _OPTIONS_DUR = re.compile(rf"\b({NUM})\s*(TICKS?|T|SECONDS?|SECS?|S|MINUTES?|MINS?|M|HOURS?|H|DAYS?|D)\b")
 _STAKE = re.compile(rf"(?:STAKE|AMOUNT|RISK)\s*[:=]?\s*\$?\s*({NUM})|\$\s*({NUM})")
@@ -205,7 +207,8 @@ class SignalParser:
         lots = None
         if lm := _LOT_USE.search(norm):
             try:
-                lots = float(lm.group(1)) if 0 < float(lm.group(1)) <= 100 else None
+                lv = float(lm.group(1) or lm.group(2))
+                lots = lv if 0 < lv <= 100 else None
             except ValueError:
                 lots = None
             if lots:
@@ -234,6 +237,15 @@ class SignalParser:
         followup_word = bool(fw["be"] or fw["close"] or fw["partial"] or fw["cancel"] or _FOLLOW_NEW_SL.search(norm)
                              or _FOLLOW_NEW_TP.search(norm) or _BARE_NEW_SL.match(norm) or _BARE_NEW_TP.match(norm))
 
+        # "XAUUSD 🟢 4310 SL 4300 TP 4320": no direction word (it was an emoji or an arrow), but the
+        # levels say it: a stop below the entry and a target above is a buy. Only when they agree.
+        side_from_levels = None
+        if not sides and len(symbols) == 1 and not followup_word and not _INFO.search(norm):
+            side_from_levels = self._side_from_levels(norm, aliases)
+            if side_from_levels:
+                sides = [side_from_levels[0]]
+                norm = side_from_levels[1]
+
         # "XAUUSD BUY NOW": symbol and direction only; SL/TP come in a later post
         if (len(symbols) == 1 and sides and len(set(sides)) == 1 and not followup_word
                 and self._is_head(norm, aliases, profile)):
@@ -258,6 +270,9 @@ class SignalParser:
             if len(set(sides)) > 1:
                 return reject("conflicting_sides", 0.2)
             sig, issues = self._extract_open(norm, text, channel_id, source, profile, symbols, sides[0])
+            if side_from_levels:
+                issues.append("side_from_levels")
+                sig.confidence = round(max(sig.confidence - 0.05, 0.0), 3)
             return self._finish(sig, issues, profile, reject, lots, n_pos)
 
         # 3) follow-ups (modify / close) for an earlier signal
@@ -332,6 +347,42 @@ class SignalParser:
                 "be": bool(_FOLLOW_BE.search(norm)) or self._phrase(norm, profile.breakeven_words),
                 "close": bool(_FOLLOW_CLOSE.search(norm) or _PROFITS_ONLY.search(norm)) or self._phrase(norm, profile.close_words),
                 "cancel": bool(_FOLLOW_CANCEL.search(norm))}
+
+    @staticmethod
+    def _side_from_levels(norm: str, aliases: dict[str, str]) -> tuple[str, str] | None:
+        """(side, the post with that side written after the symbol) when the post has a symbol, an
+        entry price, an SL and a TP as prices and SL < entry < TP (buy) or TP < entry < SL (sell)."""
+        sl_m, tp_m = _SL.search(norm), _TP.search(norm)
+        if not sl_m or not tp_m or sl_m.group(2) or tp_m.group(2):
+            return None  # pips say nothing about the direction
+        sym = None
+        for alias in sorted(aliases, key=len, reverse=True):
+            m = re.search(r"(?<![A-Z0-9_])" + re.escape(alias).replace(r"\ ", r"\s*") +
+                          (_BROKER_SUFFIX if len(alias) >= 4 and " " not in alias else "") + r"(?![A-Z0-9_])", norm)
+            if m and (sym is None or m.start() < sym.start()):
+                sym = m
+        if sym is None:
+            return None
+        first_level = min(sl_m.start(), tp_m.start())
+        em = _ENTRY_KW.search(norm)
+        if em and em.start() < first_level:
+            entry = float(em.group(1))
+        else:
+            nm = re.search(NUM, norm[sym.end():first_level]) if sym.end() < first_level else None
+            if nm is None:
+                return None
+            entry = float(nm.group(0))
+        sl = float(sl_m.group(1))
+        tps = [float(n) for t in _TP.finditer(norm) for n in re.findall(NUM, t.group(1))]
+        if not tps or entry <= 0 or any(abs(v - entry) / entry > 0.2 for v in [sl, *tps]):
+            return None
+        if sl < entry and all(t > entry for t in tps):
+            side = "buy"
+        elif sl > entry and all(t < entry for t in tps):
+            side = "sell"
+        else:
+            return None
+        return side, norm[:sym.end()] + " " + side.upper() + norm[sym.end():]
 
     @staticmethod
     def _is_head(norm: str, aliases: dict[str, str], profile: ParserProfile) -> bool:

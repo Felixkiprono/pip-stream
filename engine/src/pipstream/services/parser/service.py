@@ -78,7 +78,7 @@ class ParserService:
             return
         if msg.has_media and not msg.text.strip() and not msg.ocr_text.strip():
             result_rej = SignalRejected(channel_id=msg.channel_id, source=source, reason="media_only",
-                                        raw_text="")
+                                        raw_text=_media_note(msg.media_kind))
             await self._emit_rejected(result_rej, ev.trace_id)
             return
         res = self.parse_post(msg, source, profile)
@@ -180,3 +180,15 @@ async def main(c: Context) -> None:
     )
 
 
+_MEDIA_NOTES = {
+    "photo": "(a picture with no caption, and no text could be read from it)",
+    "video": "(a video with no caption)", "gif": "(a GIF with no caption)", "sticker": "(a sticker)",
+    "voice": "(a voice note)", "audio": "(an audio file with no caption)", "poll": "(a poll)",
+    "file": "(a file with no caption)", "link": "(a link preview with no text)",
+}
+
+
+def _media_note(kind: str) -> str:
+    """What stands in for the text of a post that had none, so the review and the customer's
+    log say what it was instead of showing an empty box."""
+    return _MEDIA_NOTES.get(kind or "", "(media with no caption)")

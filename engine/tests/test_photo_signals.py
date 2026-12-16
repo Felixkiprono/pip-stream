@@ -364,3 +364,18 @@ def test_ocr_without_tesseract_reads_nothing(monkeypatch):
     from pipstream.services.ingestor import ocr
     monkeypatch.setattr(ocr.shutil, "which", lambda _: None)
     assert not ocr.available()
+
+
+# ------------------------------------------------------------------ app chrome in screenshots
+
+def test_telegram_menu_and_mt_tab_bar_are_dropped_from_the_picture_text():
+    from pipstream.services.parser.photo import drop_app_chrome
+    raw = "What a beautiful selling\nReply\nCopy\nPin\nForward\nDelete\nSelect\nTrade closed\nQuotes\nChart\nHistory"
+    assert drop_app_chrome(raw) == "What a beautiful selling\nTrade closed"
+
+
+def test_a_post_with_only_media_says_what_it_was():
+    from pipstream.services.parser.service import _media_note
+    assert "video" in _media_note("video")
+    assert "picture" in _media_note("photo")
+    assert _media_note("") == "(media with no caption)"

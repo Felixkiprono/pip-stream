@@ -47,6 +47,7 @@ class TgMessage(BaseModel):
     edit_version: int = 0
     text: str
     has_media: bool = False
+    media_kind: str = ""  # photo, video, sticker, voice... (see ingestor/sources/base.py)
     posted_at: datetime = Field(default_factory=utcnow)
     deleted: bool = False  # the channel deleted this post
     ocr_text: str = ""  # the text read from the post's photo (a signal sent as a picture)

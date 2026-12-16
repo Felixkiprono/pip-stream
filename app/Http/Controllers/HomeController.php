@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Position;
+use App\Notifications\InboxMessage;
 use App\Pipstream\Accounts;
+use App\Pipstream\Bus;
 use App\Pipstream\KillSwitch;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -286,7 +288,7 @@ class HomeController extends Controller
     private function closePaper(Position $p): array
     {
         $prefix = config('pipstream.stream_prefix', 'ps');
-        $redis = rescue(fn () => app(\App\Pipstream\Bus::class)->redis()->client(), null, false);
+        $redis = rescue(fn () => app(Bus::class)->redis()->client(), null, false);
         $quote = $redis ? rescue(fn () => $redis->get("{$prefix}:quote:{$p->symbol}"), null, false) : null;
         $px = is_numeric($quote) ? (float) $quote : (float) $p->open_price;
         $sign = $p->side === 'sell' ? -1 : 1;
@@ -328,23 +330,54 @@ class HomeController extends Controller
     public const ALERTS_PER_PAGE = 20;
 
     /** The alert feed, newest first, a page at a time (?page=1, 2, ...). */
+    /** Inbox filters. Messages (from the team, and notices like the welcome guide) stay unread
+     *  until opened; trade alerts are marked read when the list is seen. */
+    public const PROBLEM_KINDS = ['trade_failed', 'stops_missing', 'signal_skipped', 'levels_missing', 'ea_offline',
+        'tg_disconnected', 'payment_failed', 'plan_ending', 'plan_ended'];
+
+    private static function inboxFilter($q, string $filter)
+    {
+        $kind = DB::raw("data::jsonb->>'kind'");
+        $msg = InboxMessage::KINDS;
+
+        return match ($filter) {
+            'messages' => $q->whereIn($kind, $msg),
+            'problems' => $q->whereIn($kind, self::PROBLEM_KINDS),
+            'trades' => $q->whereNotIn($kind, [...$msg, ...self::PROBLEM_KINDS]),
+            default => $q,
+        };
+    }
+
     public function alerts(Request $r)
     {
         $per = self::ALERTS_PER_PAGE;
-        $total = $r->user()->notifications()->count();
+        $filter = in_array($r->query('filter'), ['messages', 'problems', 'trades'], true) ? $r->query('filter') : 'all';
+        $list = fn () => self::inboxFilter($r->user()->notifications(), $filter);
+        $total = $list()->count();
         $pages = max(1, (int) ceil($total / $per));
         $page = min($pages, max(1, (int) $r->query('page', 1)));
+        $unread = fn (string $f) => self::inboxFilter($r->user()->unreadNotifications(), $f)->count();
 
-        return ['alerts' => $r->user()->notifications()->offset(($page - 1) * $per)->limit($per)->get()->map(fn ($n) => $n->data + [
+        return ['alerts' => $list()->offset(($page - 1) * $per)->limit($per)->get()->map(fn ($n) => $n->data + [
             'id' => $n->id, 'read' => $n->read_at !== null, 'at' => $n->created_at]),
-            'page' => $page, 'pages' => $pages, 'total' => $total, 'unread' => $r->user()->unreadNotifications()->count()];
+            'filter' => $filter, 'page' => $page, 'pages' => $pages, 'total' => $total,
+            'unread' => $r->user()->unreadNotifications()->count(),
+            'unread_by' => ['messages' => $unread('messages'), 'problems' => $unread('problems'), 'trades' => $unread('trades')]];
     }
 
+    /** Marks read: one item (id), the trade alerts only (scope=alerts, when the list is seen), or everything. */
     public function markRead(Request $r)
     {
-        $r->user()->unreadNotifications->markAsRead();
+        $d = $r->validate(['id' => ['nullable', 'string', 'max:64'], 'scope' => ['nullable', 'in:all,alerts']]);
+        $q = $r->user()->unreadNotifications();
+        if (! empty($d['id'])) {
+            $q->where('id', $d['id']);
+        } elseif (($d['scope'] ?? 'all') === 'alerts') {
+            $q->whereNotIn(DB::raw("data::jsonb->>'kind'"), InboxMessage::KINDS);
+        }
+        $q->update(['read_at' => now()]);
 
-        return ['ok' => true];
+        return ['ok' => true, 'unread' => $r->user()->unreadNotifications()->count()];
     }
 
     /**

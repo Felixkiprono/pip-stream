@@ -1,11 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, CheckCircle2, CircleSlash, Clock, Cpu, MessageSquareQuote, Radio, Reply, ShieldCheck, Sparkles, XCircle } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useEffect, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
 import { Avatar, Badge, Card, Spinner } from '../../components/ui'
 import { api } from '../../lib/api'
-import { money, price, toDate } from '../../lib/format'
+import { ago, money, price, toDate } from '../../lib/format'
 
 type Leg = { id: string; ticket: string; symbol: string; side: 'buy' | 'sell' | null; volume: number | null; open_price: number | null; sl: number | null; tp: number | null; tp_index: number | null; status: 'open' | 'closed'; close_price: number | null; profit: number | null; opened_at: string; closed_at: string | null }
 type Story = {
@@ -20,7 +20,7 @@ type Story = {
   timeline: { step: string; label: string; at: string; ms?: number | null }[]
   totals: { legs: number; open: number; profit: number; volume: number; latency_ms: number | null }
 }
-type Resp = { detail: Story | null; focus?: string; alert?: { title: string; body: string; kind: string; at: string } }
+type Resp = { detail: Story | null; focus?: string; alert?: { title: string; body: string; kind: string; at: string; from?: string; link_url?: string | null; link_label?: string | null } }
 
 const STEP: Record<string, [typeof Clock, string]> = {
   posted: [Radio, 'text-ink-2 bg-surface-2'], parsed: [Sparkles, 'text-brand bg-brand-soft'], planned: [Cpu, 'text-brand bg-brand-soft'],
@@ -207,18 +207,25 @@ export default function Detail({ kind }: { kind: 'alerts' | 'trades' | 'signals'
   const { id } = useParams()
   const nav = useNavigate()
   const q = useQuery({ queryKey: ['detail', kind, id], queryFn: () => api<Resp>(`${kind}/${id}`) })
+  const qc = useQueryClient()
+  // opening an alert or message marks it read: bring the Inbox badge up to date
+  useEffect(() => {
+    if (kind === 'alerts' && q.data) Promise.all([qc.invalidateQueries({ queryKey: ['home'] }), qc.invalidateQueries({ queryKey: ['alerts'] })])
+  }, [kind, q.data, qc])
   return (
     <div className="anim-rise px-4 md:px-0">
       <header className="page-bar flex items-center gap-2">
         <button onClick={() => (history.length > 1 ? nav(-1) : nav('/app'))} className="-ml-2 grid size-10 place-items-center rounded-full text-ink-2 hover:bg-surface-2" aria-label="Back">
           <ArrowLeft className="size-5" />
         </button>
-        <h1 className="text-[22px] font-bold tracking-tight md:text-2xl">{kind === 'alerts' ? 'Alert' : kind === 'trades' ? 'Trade' : 'Signal'} details</h1>
+        <h1 className="text-[22px] font-bold tracking-tight md:text-2xl">{kind === 'alerts' ? (q.data?.alert && ['message', 'notice'].includes(q.data.alert.kind) ? 'Message' : 'Alert') : kind === 'trades' ? 'Trade' : 'Signal'} details</h1>
       </header>
       {q.isLoading ? (
         <Spinner />
       ) : q.error ? (
         <p className="rounded-3xl bg-surface-2 p-6 text-center text-ink-2">This item isn't available.</p>
+      ) : q.data?.alert && ['message', 'notice'].includes(q.data.alert.kind) ? (
+        <InboxMessageView m={q.data.alert} />
       ) : q.data?.detail ? (
         <StoryView d={q.data.detail} focus={q.data.focus} alert={q.data.alert} />
       ) : (
@@ -229,5 +236,24 @@ export default function Detail({ kind }: { kind: 'alerts' | 'trades' | 'signals'
         </Card>
       )}
     </div>
+  )
+}
+
+/** A message from the team or a system notice: the full text and, when there is one, a button. */
+function InboxMessageView({ m }: { m: NonNullable<Resp['alert']> }) {
+  const inApp = m.link_url?.startsWith('/')
+  return (
+    <Card className="space-y-3">
+      <div>
+        <h2 className="text-lg font-bold">{m.title}</h2>
+        <p className="text-xs text-ink-3">From {m.from ?? 'PipStream'} · {ago(m.at)}</p>
+      </div>
+      <p className="whitespace-pre-line text-[15px] leading-relaxed text-ink-2">{m.body}</p>
+      {m.link_url && (inApp ? (
+        <Link to={m.link_url} className="inline-flex h-11 items-center rounded-2xl bg-brand px-5 font-semibold text-brand-ink">{m.link_label || 'Open'}</Link>
+      ) : (
+        <a href={m.link_url} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center rounded-2xl bg-brand px-5 font-semibold text-brand-ink">{m.link_label || 'Open'}</a>
+      ))}
+    </Card>
   )
 }

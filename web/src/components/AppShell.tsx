@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bell, CirclePlay, CreditCard, FileSearch, FlaskConical, Globe, History, Home, Info, Landmark, Layers, List, LogOut, Radio, RadioTower, ScrollText, Settings, Shield, ShieldCheck, Sparkles } from 'lucide-react'
+import { CirclePlay, CreditCard, FileSearch, FlaskConical, Globe, History, Home, Inbox, Info, Landmark, Layers, List, LogOut, Radio, RadioTower, ScrollText, Settings, Shield, ShieldCheck, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { FeedbackButton, FeedbackHost } from './Feedback'
 import type { ReactNode } from 'react'
@@ -15,7 +15,7 @@ const TABS = [
   { to: '/app', label: 'Home', icon: Home, end: true },
   { to: '/app/trades', label: 'Trades', icon: List },
   { to: '/app/channels', label: 'Channels', icon: Radio },
-  { to: '/app/alerts', label: 'Alerts', icon: Bell },
+  { to: '/app/alerts', label: 'Inbox', icon: Inbox },
   { to: '/app/settings', label: 'Settings', icon: Settings },
 ]
 // The logs; on phones they are reached from Settings.
@@ -83,7 +83,7 @@ export function AppShell({ badge }: { badge?: number }) {
           {user?.beta && <BetaPill />}
         </div>
         <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4">
-          {TABS.map((t) => side(t.to, t.label, t.icon, t.end, t.label === 'Alerts' ? badge : undefined))}
+          {TABS.map((t) => side(t.to, t.label, t.icon, t.end, t.label === 'Inbox' ? badge : undefined))}
           <span className="mt-4 mb-1 px-3 text-xs font-semibold tracking-wide text-ink-3 uppercase">Logs</span>
           {LOGS.map((t) => side(t.to, t.label, t.icon))}
           <span className="mt-4 mb-1 px-3 text-xs font-semibold tracking-wide text-ink-3 uppercase">Account</span>
@@ -126,7 +126,7 @@ export function AppShell({ badge }: { badge?: number }) {
               >
                 <t.icon className="size-6" />
                 {t.label}
-                {t.label === 'Alerts' && <Count n={badge} className="absolute top-1.5 left-1/2 ml-2" />}
+                {t.label === 'Inbox' && <Count n={badge} className="absolute top-1.5 left-1/2 ml-2" />}
               </NavLink>
             </li>
           ))}

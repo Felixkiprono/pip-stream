@@ -38,6 +38,7 @@ const nav = (): NavItem[] => [
   { to: `${A}/activity`, label: 'Copy activity', icon: ArrowLeftRight, min: 'superadmin' },
   { to: `${A}/visitors`, label: 'Visitors', icon: Globe, min: 'superadmin' },
   { to: `${A}/email`, label: 'Email & sign-in', icon: Mail, min: 'superadmin' },
+  { to: `${A}/inbox`, label: 'Inbox messages', icon: Mail, min: 'superadmin' },
   { to: `${A}/bot`, label: 'Telegram bot', icon: Bot, min: 'superadmin' },
   { to: `${A}/team`, label: 'Team', icon: UserCog, min: 'superadmin' },
   { to: `${A}/profile`, label: 'My profile', icon: CircleUser, min: 'superadmin' },

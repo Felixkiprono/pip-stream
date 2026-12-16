@@ -54,6 +54,7 @@ const Admin = {
   System: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminSystem }))),
   Email: lazy(() => import('./screens/admin/Email')),
   Bot: lazy(() => import('./screens/admin/Bot')),
+  Inbox: lazy(() => import('./screens/admin/Inbox')),
   Support: lazy(() => import('./screens/admin/Bot').then((m) => ({ default: m.AdminSupport }))),
   SupportChat: lazy(() => import('./screens/admin/Bot').then((m) => ({ default: m.AdminSupportChat }))),
   Insights: lazy(() => import('./screens/admin/Insights')),
@@ -129,6 +130,7 @@ export default function App() {
           <Route path="trades" element={<TradesScreen />} />
           <Route path="channels" element={<ChannelsScreen />} />
           <Route path="alerts" element={<AlertsScreen />} />
+          <Route path="inbox" element={<Navigate to="/app/alerts" replace />} />
           <Route path="alerts/:id" element={<DetailScreen kind="alerts" />} />
           <Route path="trades/:id" element={<DetailScreen kind="trades" />} />
           <Route path="signals/:id" element={<DetailScreen kind="signals" />} />
@@ -166,6 +168,7 @@ export default function App() {
           <Route path="system" element={<Admin.System />} />
           <Route path="email" element={<Admin.Email />} />
           <Route path="bot" element={<Admin.Bot />} />
+          <Route path="inbox" element={<Admin.Inbox />} />
           <Route path="support" element={<Admin.Support />} />
           <Route path="support/:chat" element={<Admin.SupportChat />} />
           <Route path="insights" element={<Admin.Insights />} />

@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react'
 import { Page } from '../../components/AppShell'
+import { BetaPill } from '../../components/Plan'
 import { Badge, Card } from '../../components/ui'
 import { RELEASES } from '../../lib/releases'
 
@@ -8,12 +9,12 @@ const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefin
 /** What changed in PipStream, newest first, in plain words. Entries live in lib/releases.ts. */
 export default function WhatsNew() {
   return (
-    <Page title="What's new">
+    <Page title="What's new" right={<BetaPill className="md:hidden" />}>
       {RELEASES.map((r, i) => (
         <Card key={r.version} className="space-y-3">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">{r.title}{i === 0 && <Badge tone="brand">Latest</Badge>}</h2>
-            <p className="text-sm text-ink-3">Version {r.version} · {day(r.date)}</p>
+            <p className="text-sm text-ink-3">Beta {r.version} · {day(r.date)}</p>
           </div>
           <ul className="space-y-2 text-[15px] text-ink-2">
             {r.items.map((t) => (

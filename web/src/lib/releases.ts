@@ -1,5 +1,5 @@
 /**
- * "What's new" for customers. One entry per git tag (v1.0.0, v1.1.0, ...), newest first.
+ * "What's new" for customers. PipStream is in beta until the official launch: one entry per git tag (v0.1.0-beta, v0.2.0-beta, ...), newest first.
  * When you tag a release, add an entry here in plain words: what a trader can now do.
  * No internal names, no tech terms.
  */
@@ -7,7 +7,7 @@ export type Release = { version: string; date: string; title: string; items: str
 
 export const RELEASES: Release[] = [
   {
-    version: '1.6',
+    version: '0.7',
     date: '2026-12-16',
     title: 'See every post, and why',
     items: [
@@ -17,7 +17,7 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: '1.5',
+    version: '0.6',
     date: '2026-12-14',
     title: 'Clear logs of your signals and trades',
     items: [
@@ -29,7 +29,7 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: '1.4',
+    version: '0.5',
     date: '2026-12-14',
     title: 'Simple plans for everyone',
     items: [
@@ -40,7 +40,7 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: '1.3',
+    version: '0.4',
     date: '2026-12-14',
     title: 'Practise before you trade',
     items: [
@@ -50,7 +50,7 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: '1.2',
+    version: '0.3',
     date: '2026-12-14',
     title: 'Safer sign-in and a fresh look',
     items: [
@@ -63,7 +63,7 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: '1.1',
+    version: '0.2',
     date: '2026-12-09',
     title: 'Signals posted as pictures',
     items: [
@@ -74,9 +74,9 @@ export const RELEASES: Release[] = [
     ],
   },
   {
-    version: '1.0',
+    version: '0.1',
     date: '2026-12-07',
-    title: 'PipStream is here',
+    title: 'The first beta',
     items: [
       'Copy signals from your Telegram channels into MetaTrader 4 or 5 automatically.',
       'Move your stop loss to break-even after TP1, and trail your stop as price moves.',

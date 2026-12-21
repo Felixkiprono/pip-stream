@@ -20,7 +20,7 @@ class AuditController extends Controller
         'subject_user_id', 'reason', 'ip', 'user_agent', 'request_id', 'detail'];
 
     public const CATEGORIES = [
-        'security' => ['password_%', 'two_factor_%', 'session%', 'signed_out_everywhere', 'staff_sign_in_%', 'admin_two_factor_reset', 'admin_sessions_revoked'],
+        'security' => ['password_%', 'two_factor_%', 'session%', 'signed_out_everywhere', 'staff_sign_in_%', 'admin_two_factor_reset', 'admin_sessions_revoked', 'email_%', 'staff_email_changed'],
         'customer' => ['user_%', 'founding_member', 'lifetime_granted', 'trial_extended', 'legal_accepted'],
         'billing' => ['payment_%', 'lifetime_granted', 'trial_extended', 'billing_%'],
         'integrations' => ['broker_%', 'ea_key_rotated', 'channel_%', 'telegram_%', 'bot_%', 'live_confirm'],

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Button, ErrorNote, Field, Step } from '../../components/ui'
 import { ApiError, post } from '../../lib/api'
@@ -48,6 +48,34 @@ export function ForgotPassword() {
         {err && !Object.keys(err.errors).length && <ErrorNote>{err.message}</ErrorNote>}
       </Step>
     </form>
+  )
+}
+
+/** The page email links open: /verify-email?token=… (confirm after sign-up, or a new email after a change). */
+export function VerifyEmail() {
+  const [params] = useSearchParams()
+  const { user, refresh } = useSession()
+  const token = params.get('token') ?? ''
+  const [state, setState] = useState<{ ok?: boolean; text: string } | null>(null)
+  useEffect(() => {
+    if (!token || state) return
+    post<{ purpose: 'verify' | 'change'; email: string }>('auth/verify-email', { token })
+      .then((r) => {
+        setState({ ok: true, text: r.purpose === 'change' ? `Your sign-in email is now ${r.email}.` : `Thanks, ${r.email} is confirmed.` })
+        refresh()
+      })
+      .catch((e) => setState({ ok: false, text: e instanceof ApiError ? (e.field('token') ?? e.message) : (e as Error).message }))
+  }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
+  const done = state?.ok
+  return (
+    <Step
+      back={false}
+      title={done ? 'Email confirmed' : state ? "That link didn't work" : 'Confirming your email…'}
+      subtitle={!token ? 'This link is missing its code. Open it again from the email.' : state?.text ?? ''}
+      action={<Link to={user ? '/app' : '/login'} className="flex h-12 w-full items-center justify-center rounded-2xl bg-brand font-semibold text-brand-ink">{user ? 'Go to PipStream' : 'Sign in'}</Link>}
+    >
+      {state && !done && user && <p className="text-sm text-ink-2">You can ask for a new link in Settings.</p>}
+    </Step>
   )
 }
 

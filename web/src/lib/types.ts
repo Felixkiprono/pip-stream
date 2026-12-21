@@ -13,7 +13,7 @@ export type PlanInfo = {
   usage: { brokers: number; channels: number; live_accounts?: number; orders_month?: number }
   badges?: UserBadge[]
 }
-export type User = { id: string; name: string | null; email: string; role: 'superadmin' | 'admin' | 'support' | 'viewer' | 'customer'; staff_2fa?: 'ok' | 'setup' | 'verify' | null; admin_path?: string; founding?: number | null; onboarding: Onboarding; plan?: PlanInfo; beta?: boolean; legal_outstanding?: string[]; two_factor?: boolean; has_password?: boolean; country?: string | null }
+export type User = { id: string; name: string | null; email: string; role: 'superadmin' | 'admin' | 'support' | 'viewer' | 'customer'; staff_2fa?: 'ok' | 'setup' | 'verify' | null; admin_path?: string; founding?: number | null; onboarding: Onboarding; plan?: PlanInfo; beta?: boolean; legal_outstanding?: string[]; two_factor?: boolean; has_password?: boolean; email_verified?: boolean; country?: string | null }
 export type Stats = {
   days: number
   series: { day: string; signals: number; ignored: number; opened: number; pnl: number }[]

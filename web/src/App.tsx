@@ -17,10 +17,11 @@ import Style from './screens/onboarding/Style'
 import TestChannel from './screens/onboarding/TestChannel'
 import { TgCode, TgLinked, TgPassword, TgPhone, TgQr } from './screens/onboarding/Telegram'
 import Welcome from './screens/onboarding/Welcome'
-import { ForgotPassword, ResetPassword } from './screens/onboarding/Password'
+import { ForgotPassword, ResetPassword, VerifyEmail } from './screens/onboarding/Password'
 import Landing from './screens/Landing'
 import Legal from './screens/Legal'
 import GuidePage, { AppGuide } from './screens/Guide'
+import StatusPage from './screens/Status'
 import AlertsScreen from './screens/app/Alerts'
 import BillingScreen from './screens/app/Billing'
 import BrokersScreen from './screens/app/Brokers'
@@ -107,11 +108,13 @@ export default function App() {
         <Route path="/cookies" element={<Legal doc="cookies" />} />
         <Route path="/how-it-works" element={<Legal doc="how" />} />
         <Route path="/guide" element={<GuidePage />} />
+        <Route path="/status" element={<StatusPage />} />
         <Route path="/welcome" element={<Welcome />} />
         <Route path="/signup" element={<Auth mode="signup" />} />
         <Route path="/login" element={<Auth mode="login" />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
 
         <Route path="/start/telegram" element={<RequireUser><TgPhone /></RequireUser>} />
         <Route path="/start/code" element={<RequireUser><TgCode /></RequireUser>} />

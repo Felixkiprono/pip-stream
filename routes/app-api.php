@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\Route;
 // ---------------------------------------------------------------- auth
 Route::get('auth/me', [AuthController::class, 'me']);
 Route::get('founding', [AuthController::class, 'founding']);
+Route::get('status', [\App\Http\Controllers\StatusController::class, 'show'])->middleware('throttle:60,1');
 Route::post('visit', [VisitController::class, 'store'])->middleware('throttle:visits');
 // prices (USD, with an optional estimate in another currency) and "Get early access" (signed in or not)
 Route::get('pricing', [AccessRequestController::class, 'pricing']);
@@ -46,6 +47,7 @@ Route::middleware('throttle:auth')->group(function () {
     Route::post('auth/reset-password', [AuthController::class, 'reset']);
     Route::post('auth/2fa', [AuthController::class, 'verifyCode']);
     Route::post('auth/2fa/resend', [AuthController::class, 'resendCode']);
+    Route::post('auth/verify-email', [AuthController::class, 'verifyEmail']);
     Route::get('auth/2fa/pending', [AuthController::class, 'pendingCode']);
     Route::get('auth/google/pending', [GoogleSignInController::class, 'pending']);
     Route::post('auth/google/complete', [GoogleSignInController::class, 'complete']);
@@ -144,6 +146,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('security/2fa/enable', [SecurityController::class, 'enable']);
         Route::post('security/2fa/disable', [SecurityController::class, 'disable']);
     });
+    Route::post('security/email/verify', [SecurityController::class, 'resendVerify'])->middleware('throttle:auth');
+    Route::post('security/email/change', [SecurityController::class, 'changeEmail'])->middleware('throttle:auth');
     Route::delete('security/sessions/{id}', [SecurityController::class, 'revoke']);
     Route::post('security/sessions/revoke-others', [SecurityController::class, 'revokeOthers']);
     Route::post('security/google', [GoogleSignInController::class, 'connect'])->middleware('throttle:auth');

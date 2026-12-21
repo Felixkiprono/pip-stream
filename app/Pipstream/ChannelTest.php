@@ -205,6 +205,7 @@ class ChannelTest
             'global_pause' => 'PipStream has paused copying for everyone for a moment',
             'kill_switch' => 'you have paused copying (Home → Pause)',
             'no_subscription' => 'your plan has ended',
+            'orders_month_limit' => "your plan's orders for this month are used up ({$detail}); it starts again on the 1st",
             'plan_no_live' => 'your plan copies to Practice only; real-money accounts need Pro',
             'max_open_trades' => 'you reached your open-trade limit',
             'max_daily_loss' => 'today\'s loss limit was reached',

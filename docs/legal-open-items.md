@@ -18,4 +18,3 @@ Fill them in, with legal review, before commercial launch, then bump the documen
 | Cross-border transfer safeguards and processor agreements | Privacy §3 |
 | Limitation of liability wording | Terms §10, Software Licence §9 |
 | Regulatory position (no licence held; no exemption claimed) | What we do, Risk Disclosure §6, Terms intro |
-| Executed-orders-per-month limits are shown on plans but not enforced by the engine yet | Pricing, Admin → Plans |

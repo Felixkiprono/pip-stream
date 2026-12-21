@@ -32,7 +32,7 @@ class AuthController extends Controller
         return ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role,
             'founding' => $accounts->founding($u)['number'] ?? null, 'onboarding' => $accounts->onboarding($u), 'plan' => $accounts->plan($u),
             'beta' => config('pipstream.beta'), 'legal_outstanding' => Legal::outstanding($u), 'two_factor' => TwoFactor::enabled($u),
-            'has_password' => (bool) ($u->has_password ?? true)]
+            'has_password' => (bool) ($u->has_password ?? true), 'email_verified' => $u->email_verified_at !== null]
             + ($u->isStaff() ? ['admin_path' => \App\Pipstream\AdminPath::path()] : []); // staff only: where their console is
     }
 
@@ -82,6 +82,7 @@ class AuthController extends Controller
         // what they agreed to and when: kept as the record of acceptance
         Legal::record($user, Legal::REQUIRED, $r->ip(), 'signup');
         $accounts->onboard($user);
+        \App\Pipstream\Security\EmailLinks::sendVerify($user); // confirm the address (never blocks the sign-up)
         Visitors::claim($r, $user->id);
         Auth::login($user, remember: true);
         $r->session()->regenerate();
@@ -301,6 +302,14 @@ class AuthController extends Controller
     }
 
     /** Accept the current version of updated documents (an explicit tick in the app). */
+    /** Opened from an email link: confirm an address (after sign-up) or a new email (after a change). */
+    public function verifyEmail(Request $r)
+    {
+        $token = $r->validate(['token' => ['required', 'string', 'size:40']])['token'];
+
+        return \App\Pipstream\Security\EmailLinks::confirm($token) + ['ok' => true];
+    }
+
     public function acceptLegal(Request $r, Accounts $accounts)
     {
         $d = $r->validate(['documents' => ['required', 'array'], 'documents.*' => ['in:'.implode(',', Legal::REQUIRED)], 'accept' => ['accepted']],

@@ -56,7 +56,8 @@ from .sizing import SizingError, finalize, resolve_symbol, risk_lots, round_down
 
 RULES_SQL = """
 select r.*, b.connector, b.symbol_map, k.kind as connector_kind, u.kill_switch as user_kill,
-       bs.status as billing_status, p.allow_live
+       bs.status as billing_status, p.allow_live,
+       (to_jsonb(p) ->> 'max_orders_month')::int as max_orders_month  -- column added by a later migration
 from copy_rules r
 join broker_accounts b on b.id = r.broker_account_id and (b.enabled or r.mode = 'shadow')
 join connectors k on k.name = b.connector and k.enabled
@@ -270,6 +271,8 @@ class RiskEngine:
                 raise Skip("no_subscription", str(rule["billing_status"]))
             if rule["mode"] == "live" and not rule["allow_live"]:
                 raise Skip("plan_no_live", "plan allows paper only")
+            if sig.kind in ("open", "options") and rule["mode"] != "shadow":
+                await self._check_monthly_orders(rule)
             if reason := check_filters(sig, rule["filters"] or {}):
                 raise Skip(reason)
         if sig.parser_profile == "deleted":
@@ -314,6 +317,18 @@ class RiskEngine:
         if claim:
             await self._claim(sig, rule)
         return intents
+
+    async def _check_monthly_orders(self, rule: dict) -> None:
+        """The plan's executed-orders-per-month limit (calendar month, UTC). Only new opens count
+        and only new opens are stopped: closes, SL/TP moves and cancels always go through."""
+        cap = rule.get("max_orders_month")
+        if cap is None:
+            return
+        used = await self.c.db.fetchval(
+            "select count(*) from orders where user_id = $1 and action = 'open' and status = 'executed' "
+            "and created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc'", rule["user_id"])
+        if int(used or 0) >= int(cap):
+            raise Skip("orders_month_limit", f"{int(used)} of {int(cap)} orders this month")
 
     # ------------------------------------------------------------------ duplicates
     @staticmethod

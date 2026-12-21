@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowDownRight, ArrowUpRight, ChevronRight, FlaskConical, Pause, Play, Radio, TriangleAlert, X } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronRight, FlaskConical, Mail, Pause, Play, Radio, TriangleAlert, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Section } from '../../components/AppShell'
@@ -99,6 +99,7 @@ export default function Home() {
       </header>
 
       {user?.beta && <BetaNote />}
+      {user && user.email_verified === false && <ConfirmEmailNote email={user.email} />}
 
       <div className={clsx('rounded-3xl p-4 text-white shadow-card', copying ? 'bg-stream' : 'bg-ink-2')}>
         <div className="flex items-center gap-3">
@@ -240,6 +241,37 @@ function SandboxWelcome() {
       <Link to="/app/sandbox" className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-brand font-semibold text-brand-ink">
         Try a signal <ChevronRight className="size-4" />
       </Link>
+    </div>
+  )
+}
+
+/** Until the sign-up email is confirmed: one line and a Resend button. */
+function ConfirmEmailNote({ email }: { email: string }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'sent' | string>('idle')
+  return (
+    <div className="flex items-start gap-3 rounded-3xl border border-line bg-surface p-4 text-sm">
+      <Mail className="mt-0.5 size-5 shrink-0 text-brand" />
+      <span className="flex-1 text-ink-2">
+        <b className="text-ink">Confirm your email.</b> We sent a link to {email} so alerts and security notices reach you.{' '}
+        {state === 'sent' ? <span className="font-semibold text-up">Sent again. Check spam too.</span> : (
+          <button
+            className="font-semibold text-brand underline"
+            disabled={state === 'busy'}
+            onClick={async () => {
+              setState('busy')
+              try {
+                await post('security/email/verify')
+                setState('sent')
+              } catch (e) {
+                setState((e as Error).message)
+              }
+            }}
+          >
+            Resend
+          </button>
+        )}
+        {state !== 'idle' && state !== 'busy' && state !== 'sent' && <span className="block text-down">{state}</span>}
+      </span>
     </div>
   )
 }

@@ -31,6 +31,60 @@ function Row({ icon, title, sub, right, to, site }: { icon: ReactNode; title: st
   return <li>{to ? <Link to={to} state={site ? { site: true } : undefined} className="flex items-center gap-3 py-3">{body}</Link> : <div className="flex items-center gap-3 py-3">{body}</div>}</li>
 }
 
+/** Change the sign-in email: password, then a link to the new address. Nothing changes until it's opened. */
+function EmailCard() {
+  const { user } = useSession()
+  const [open, setOpen] = useState(false)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState('')
+  const [err, setErr] = useState<ApiError | null>(null)
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setErr(null)
+    try {
+      const r = await post<{ email: string }>('security/email/change', { email, password })
+      setSent(r.email)
+      setOpen(false)
+      setPassword('')
+    } catch (e) {
+      setErr(e as ApiError)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!open)
+    return (
+      <Card className="py-0">
+        <ul>
+          <Row
+            icon={<Mail className="size-5" />}
+            title="Email"
+            sub={sent ? `Open the link we sent to ${sent} to finish.` : `${user?.email ?? ''}${user?.email_verified === false ? ' · not confirmed yet' : ''}`}
+            right={<button className="text-sm font-semibold text-brand" onClick={() => { setOpen(true); setSent('') }}>Change</button>}
+          />
+        </ul>
+      </Card>
+    )
+  return (
+    <Card>
+      <form onSubmit={submit} className="space-y-3">
+        <Field label="New email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={err?.field('email')} required />
+        <Field label="Current password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={err?.field('password')} hint="We'll email a link to the new address. Your email changes when you open it." required />
+        {err && !Object.keys(err.errors).length && <ErrorNote>{err.message}</ErrorNote>}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" busy={busy}>Send link</Button>
+          <Button type="button" variant="ghost" onClick={() => { setOpen(false); setErr(null) }}>Cancel</Button>
+        </div>
+      </form>
+    </Card>
+  )
+}
+
 /** Change password while signed in. A "your password was changed" email follows. */
 function PasswordCard() {
   const [open, setOpen] = useState(false)
@@ -163,6 +217,7 @@ export default function Settings() {
 
       <Section title="Sign-in and security">
         <div className="space-y-2">
+          <EmailCard />
           <PasswordCard />
           <Card className="py-0">
             <ul className="divide-y divide-line">

@@ -119,6 +119,7 @@ class EventHandler
             $why = match ($p['limit']) {
                 'kill_switch' => 'copying is paused',
                 'no_subscription' => 'your plan has ended',
+                'orders_month_limit' => 'your plan\'s orders for this month are used up ('.($p['detail'] ?? 'limit reached').'); copying starts again on the 1st',
                 'max_open_trades' => 'you reached your open-trade limit',
                 'max_daily_loss' => 'today\'s loss limit was reached',
                 'sizing' => 'the post gave no price to size the trade from',

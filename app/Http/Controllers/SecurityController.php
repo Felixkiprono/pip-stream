@@ -33,6 +33,43 @@ class SecurityController extends Controller
         ];
     }
 
+    /** "Resend" on the confirm-your-email banner. */
+    public function resendVerify(Request $r)
+    {
+        $u = $r->user();
+        if ($u->email_verified_at !== null) {
+            return ['ok' => true, 'verified' => true];
+        }
+        \App\Pipstream\Security\EmailLinks::sendVerify($u);
+
+        return ['ok' => true, 'verified' => false, 'email' => $u->email];
+    }
+
+    /** Change the sign-in email: needs the password; nothing changes until the link sent to the new address is opened. */
+    public function changeEmail(Request $r)
+    {
+        $d = $r->validate(['email' => ['required', 'email', 'max:190'], 'password' => ['required', 'string']]);
+        $u = $r->user();
+        $new = mb_strtolower(trim($d['email']));
+        if (! ($u->has_password ?? true)) {
+            throw ValidationException::withMessages(['password' => 'Set a password first (Settings → Password), then change your email.']);
+        }
+        if (! Hash::check($d['password'], $u->password)) {
+            AuditLog::record($u->id, 'email_change_requested', 'user', $u->id, outcome: 'failure', reason: 'wrong password');
+            throw ValidationException::withMessages(['password' => 'That isn\'t your current password.']);
+        }
+        if ($new === mb_strtolower($u->email)) {
+            throw ValidationException::withMessages(['email' => 'That is already your email.']);
+        }
+        if (\App\Models\User::whereRaw('lower(email) = ?', [$new])->exists()) {
+            throw ValidationException::withMessages(['email' => 'That email is already used by another PipStream account.']);
+        }
+        \App\Pipstream\Security\EmailLinks::sendChange($u, $new);
+        AuditLog::record($u->id, 'email_change_requested', 'user', $u->id, ['to' => $new]);
+
+        return ['ok' => true, 'email' => $new, 'hours' => \App\Pipstream\Security\EmailLinks::HOURS];
+    }
+
     /** Email a code to confirm turning two-step sign-in on or off. Turning it off also needs the password. */
     public function sendCode(Request $r)
     {

@@ -36,6 +36,33 @@ class SplitSignalsTest extends TestCase
         $this->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'careful', 'safety_sl_pips' => 2])->assertStatus(422);
     }
 
+    public function test_protection_settings_save_and_survive_a_style_change(): void
+    {
+        $u = $this->customer();
+        $ch = Channel::create(['tg_chat_id' => -100781, 'title' => 'Gold Hunter ICT', 'parser_profile_id' => 'pp_default']);
+        DB::table('subscriptions')->insert(['user_id' => $u->id, 'channel_id' => $ch->id]);
+        $this->actingAs($u)->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'balanced', 'require_sl' => false,
+            'max_open_trades' => 2, 'max_lot' => 0.3, 'max_daily_loss' => 50])->assertOk();
+        $this->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'bold'])->assertOk();
+        $rule = DB::table('copy_rules')->first();
+        $limits = json_decode($rule->limits, true);
+        $this->assertFalse($limits['require_sl']);
+        $this->assertSame(2, $limits['max_open_trades']);
+        $this->assertEquals(50, $limits['max_daily_loss']);
+        $this->assertEquals(0.3, (float) $rule->max_lot);
+
+        // cleared: back to the style's defaults, stop loss required again
+        $this->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'bold', 'require_sl' => true,
+            'max_open_trades' => null, 'max_lot' => null, 'max_daily_loss' => null])->assertOk();
+        $rule = DB::table('copy_rules')->first();
+        $limits = json_decode($rule->limits, true);
+        $this->assertArrayNotHasKey('require_sl', $limits);
+        $this->assertSame(8, $limits['max_open_trades']);
+        $this->assertArrayNotHasKey('max_daily_loss', $limits);
+        $this->assertEquals(2.0, (float) $rule->max_lot);
+        $this->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'bold', 'max_open_trades' => 0])->assertStatus(422);
+    }
+
     public function test_trade_management_settings_save_and_survive_a_style_change(): void
     {
         $u = $this->customer();

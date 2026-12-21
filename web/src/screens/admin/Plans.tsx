@@ -26,7 +26,7 @@ export default function AdminPlans() {
           {d.billing_enabled
             ? 'Paid plans can be bought. Access changes only when the payment provider confirms a payment (webhook), never when someone returns from checkout.'
             : 'Prices you set here show on the website and in the app, but nobody is asked for payment details or charged. Paid plans show “Get early access”. Billing is switched on with BILLING_ENABLED=true in the server settings once a payment provider is set up.'}
-          {' '}Channel and account limits apply straight away. The monthly order figure is shown and counted, not yet enforced.
+          {' '}Channel and account limits apply straight away. The monthly order limit counts executed opens per calendar month (UTC); at the limit new opens are skipped, while closes and SL/TP changes still go through.
         </p>
       </Card>
       <div className="space-y-3">

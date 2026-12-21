@@ -103,6 +103,9 @@ class ChannelController extends Controller
             'close_on_delete' => ['sometimes', 'boolean'],
             'max_entry_pips' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:5000'],
             'ignore_channel_lots' => ['sometimes', 'boolean'],
+            // the customer's own protection settings (shown up front in the channel's Copy settings)
+            'require_sl' => ['sometimes', 'boolean'],
+            'max_open_trades' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100'],
         ]);
         $broker = $data['broker_account_id'] ?? null
             ? $u->brokerAccounts()->findOrFail($data['broker_account_id'])
@@ -146,6 +149,24 @@ class ChannelController extends Controller
                 'on_delete' => 'close',
                 default => (float) $v,
             };
+        }
+        // stop-loss requirement, open-trade cap and daily loss limit also survive a change of style
+        $requireSl = array_key_exists('require_sl', $data) ? (bool) $data['require_sl'] : (($old['require_sl'] ?? true) !== false);
+        if (! $requireSl) {
+            $preset['limits']['require_sl'] = false;
+        }
+        $maxOpen = array_key_exists('max_open_trades', $data) ? $data['max_open_trades'] : ($old['max_open_trades_custom'] ?? null);
+        if ($maxOpen) {
+            $preset['limits']['max_open_trades'] = (int) $maxOpen;
+            $preset['limits']['max_open_trades_custom'] = (int) $maxOpen;
+        }
+        $maxLot = array_key_exists('max_lot', $data) ? $data['max_lot'] : ($old['max_lot_custom'] ?? null);
+        if ($maxLot) {
+            $preset['max_lot'] = (float) $maxLot;
+            $preset['limits']['max_lot_custom'] = (float) $maxLot;
+        }
+        if (! array_key_exists('max_daily_loss', $data) && isset($old['max_daily_loss'])) {
+            $preset['limits']['max_daily_loss'] = (float) $old['max_daily_loss'];
         }
         $rule->fill($preset + [
             'broker_account_id' => $broker->id, 'enabled' => $data['enabled'] ?? true,

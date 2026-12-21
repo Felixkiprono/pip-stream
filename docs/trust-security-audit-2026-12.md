@@ -40,10 +40,10 @@ Severity: P0 critical, P1 high, P2 medium, P3 low.
 | F11 | P2 | No in-app feedback (support only via Telegram bot). | Fixed: Send feedback, Your feedback, admin triage |
 | F12 | P2 | Signal detail existed but did not separate attempt / response / confirmation, did not show the settings that applied, and had no list, filters or export. | Fixed: Activity log, inspect, read-only replay, CSV/JSON export |
 | F13 | P2 | Dashboard mixed operational state and P/L; no view of "are orders being answered". | Added System health panel (24 h), results kept separate |
-| F14 | P2 | No email verification step at sign-up. Verified only by reset or turning on 2FA. | Open (P1 roadmap) |
-| F15 | P2 | No email change flow at all (so no email-change notice). | Open |
+| F14 | P2 | No email verification step at sign-up. Verified only by reset or turning on 2FA. | Fixed (2026-12-21): sign-up emails a one-time link (`EmailLinks`, 24 h, hashed); Home shows a Resend note until confirmed; tests `EmailVerificationTest` |
+| F15 | P2 | No email change flow at all (so no email-change notice). | Fixed (2026-12-21): Settings → Email, password plus a link to the new address; the old address gets a notice; audit `email_changed` |
 | F16 | P3 | Landing shows "N of 10 founding spots left": factual (live count), not fabricated scarcity. | Kept |
-| F17 | P3 | Watchdog incidents exist (`system_alerts`) but there is no public status page. | Open (P2 roadmap) |
+| F17 | P3 | Watchdog incidents exist (`system_alerts`) but there is no public status page. | Fixed (2026-12-21): public `/status` from platform `system_alerts` (no customer alerts or details), 14-day history; tests `StatusPageTest` |
 
 Correctness (verified in code, existing tests): duplicate window, idempotency keys on intents, opens never re-sent after their 5 s window, follow-up retries only for modify/close, live gate per MT login, stale-signal and price-beyond-SL checks. Not re-tested end to end against a broker in this pass.
 

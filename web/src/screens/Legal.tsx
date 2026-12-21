@@ -27,7 +27,7 @@ const TITLES: Record<LegalDoc, string> = {
 /** Footer columns, the same on the website and these pages. */
 export const footerColumns: { title: string; links: [string, string][] }[] = [
   { title: 'Product', links: [['/how-it-works', 'How it works'], ['/#pricing', 'Pricing'], ['/signup', 'Create account']] },
-  { title: 'Resources', links: [['/guide', 'Setup guide'], ['/founding-terms', 'Founding offer'], [`mailto:${CONTACT}`, 'Contact']] },
+  { title: 'Resources', links: [['/guide', 'Setup guide'], ['/founding-terms', 'Founding offer'], ['/status', 'Status'], [`mailto:${CONTACT}`, 'Contact']] },
   { title: 'Legal', links: [['/terms', 'Terms'], ['/privacy', 'Privacy'], ['/risk-disclosure', 'Risk disclosure'], ['/cookies', 'Cookie policy']] },
 ]
 export const legalLinks: [string, string][] = footerColumns[2].links

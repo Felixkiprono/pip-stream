@@ -260,6 +260,12 @@ Paystack dashboard → API Keys & Webhooks → `https://pips.stream/webhooks/pay
 
 ## 13. Check
 
+Inside (Configuration → Run command): `php: php artisan pipstream:preflight` prints PASS / WARN / FAIL for
+settings, database, Redis, engine, mail, bot and the superadmin, and exits 1 on any FAIL.
+Outside (on your Mac): `scripts/smoke-prod.sh` (or `BOT_TOKEN=… scripts/smoke-prod.sh` to also check the
+bot webhook) checks /up, HTTPS and HSTS, the API, /status, pricing, the EA download, that /admin and /.env
+are not served and that webhooks refuse unsigned calls. The individual checks:
+
 ```bash
 curl -I https://pips.stream/up                                       # 200
 curl -s https://pips.stream/ea/PipStream.mq5 | grep "PipStreamUrl ="  # https://pips.stream

@@ -31,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Traefik (NanoDeploi) -> nginx -> php-fpm: trust the proxy chain for scheme and host
         $middleware->trustProxies(at: '*');
         $middleware->prepend(AssignRequestId::class);
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
         // signed-in browsers: ended elsewhere (Settings → Security, "It wasn't me") means signed out here
         $middleware->web(append: TrackLoginSession::class);
         $middleware->preventRequestForgery(except: ['webhooks/*', 'ea/*']);

@@ -10,7 +10,8 @@ import { ago } from '../../lib/format'
 import { api, del } from '../../lib/api'
 import { saveRule } from '../../lib/rules'
 import type { Broker, MyChannel, Rule, Style } from '../../lib/types'
-import { StylePicker } from '../onboarding/Style'
+import { TradeSize } from '../../components/TradeSize'
+import { useTrading } from '../../lib/trading'
 import { StrategySection } from './Strategy'
 
 const MODE: Record<Rule['mode'], [string, 'brand' | 'warn' | 'up']> = {
@@ -56,7 +57,7 @@ export function NumberField({ title, unit, hint, value, onChange, placeholder }:
   )
 }
 
-const STYLE_NAME: Record<Rule['style'], string> = { careful: 'Careful', balanced: 'Balanced', bold: 'Bold', fixed: 'Fixed size', custom: 'Custom' }
+const STYLE_NAME: Record<Rule['style'], string> = { careful: 'Careful, risks 0.5%', balanced: 'Balanced, risks 1%', bold: 'Bold, risks 2%', fixed: 'Same lots', custom: 'Custom' }
 
 /** One plain line under a channel: its trade size and its protection, so they're never hidden. */
 export function protectionSummary(r: Rule | null): string {
@@ -90,6 +91,7 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
   const qc = useQueryClient()
   const styles = useQuery({ queryKey: ['styles'], queryFn: () => api<{ styles: Style[] }>('styles') })
   const brokers = useQuery({ queryKey: ['brokers'], queryFn: () => api<{ brokers: Broker[] }>('brokers') })
+  const trading = useTrading().data
   const lim = c.rule?.limits ?? {}
   const [style, setStyle] = useState<Rule['style']>(c.rule?.style ?? 'balanced')
   const [broker, setBroker] = useState(c.rule?.broker_account_id ?? '')
@@ -115,6 +117,7 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const selected = brokers.data?.brokers.find((b) => b.id === broker)
+  const account = trading?.accounts.find((a) => a.id === broker)
   const isPaper = selected?.connector === 'paper'
 
   async function save() {
@@ -196,9 +199,10 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
         />
 
         <Section title="Trade size">
-          {!bankHalf && <StylePicker compact value={style} onChange={setStyle} styles={styles.data?.styles ?? []} />}
-          {(bankHalf || style === 'fixed') && (
-            <NumberField title="Lots for each signal" unit="lots" hint={bankHalf ? 'At least 0.02, so half can be closed and half keeps running.' : "Shared between the signal's targets. Each trade is at least 0.01, so 0.02 can become two trades."} value={lots} onChange={setLots} />
+          {bankHalf ? (
+            <NumberField title="Total lots for each signal" unit="lots" hint="At least 0.02, so half can be closed and half keeps running." value={lots} onChange={setLots} />
+          ) : (
+            <TradeSize value={style} onChange={setStyle} styles={styles.data?.styles ?? []} lots={lots} setLots={setLots} account={account} />
           )}
         </Section>
 

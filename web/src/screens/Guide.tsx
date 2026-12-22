@@ -219,7 +219,7 @@ export function GuideContent({ cta, inApp }: { cta: { to: string; label: string 
           <p>Under <b>Send trades to</b>, tap your MetaTrader account, then switch on <b>Copy into this demo account</b>.</p>
         </S>
         <S n={3} title="Set the trade size">
-          <p>Under <b>Trade size</b>, choose <b>Fixed size</b> and type <b>0.03</b> lots. PipStream splits it into one 0.01 trade per take profit, plus a runner. Not sure? 0.03 on a demo is a good start.</p>
+          <p>Under <b>Trade size</b>, choose <b>The same lot size every time</b> and type <b>0.03</b> lots. PipStream splits it into one 0.01 trade per take profit, plus a runner. Not sure? 0.03 on a demo is a good start.</p>
         </S>
         <S n={4} title={<>Turn on Trade right away on “BUY NOW”</>} see="“Saved”.">
           <p>Open <b>More options</b>. Many channels post “BUY NOW” first and the stop loss and take profits a minute later. With this on, PipStream enters straight away with a <b>safety stop loss</b> (100 pips, which is $10 on gold) and sets the real levels when they arrive. <b>Profit to keep when protecting</b> is 10 pips, used when the channel says BE+. Tap <b>Save</b>.</p>

@@ -75,7 +75,8 @@ class ChannelController extends Controller
 
     public function styles()
     {
-        return ['styles' => collect(Presets::STYLES)->map(fn ($p, $k) => ['id' => $k, 'label' => $p['label'], 'blurb' => $p['blurb']])->values()];
+        return ['styles' => collect(Presets::STYLES)->map(fn ($p, $k) => ['id' => $k, 'label' => $p['label'], 'blurb' => $p['blurb'],
+            'risk_pct' => $p['risk_pct'] ?? null, 'max_open' => $p['limits']['max_open_trades']])->values()];
     }
 
     public function rule(Request $r, Channel $channel, Bus $bus)

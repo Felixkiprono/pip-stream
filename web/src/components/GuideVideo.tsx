@@ -272,9 +272,9 @@ function Settings({ t }: { t: number }) {
         </span>
       </div>
       <p className="mb-1 text-[9.5px] font-semibold text-ink-3">Trade size</p>
-      <div className="mb-1.5 grid grid-cols-4 gap-1 text-center text-[9px] font-semibold">
-        {['Careful', 'Balanced', 'Bold', 'Fixed'].map((s) => (
-          <span key={s} className={clsx('rounded-lg border-2 py-1 transition', (s === 'Fixed' ? fixed : s === 'Balanced' && !fixed) ? 'border-brand bg-brand-soft text-brand' : 'border-line', s === 'Fixed' && tap(t, 1500) && 'scale-95')}>{s}</span>
+      <div className="mb-1.5 grid grid-cols-2 gap-1 text-center text-[9px] font-semibold">
+        {['A % of my balance', 'Same lot size'].map((s) => (
+          <span key={s} className={clsx('rounded-lg border-2 py-1 transition', (s === 'Same lot size') === fixed ? 'border-brand bg-brand-soft text-brand' : 'border-line', s === 'Same lot size' && tap(t, 1500) && 'scale-95')}>{s}</span>
         ))}
       </div>
       {fixed && (
@@ -387,7 +387,7 @@ export const SCENES: Scene[] = [
   { id: 'telegram', title: 'Connect Telegram', ms: 7000, Screen: Telegram, caption: 'Use the Telegram account that is in your signal channels and type the code Telegram sends you, or scan the QR. PipStream only reads the chats you pick and never posts.' },
   { id: 'channels', title: 'Pick your channels', ms: 6600, Screen: Channels, caption: 'Tick the channels that post signals. Tip: make a private Telegram channel of your own and tick it too. That is where you post test signals safely.' },
   { id: 'broker', title: 'Connect MetaTrader 5', ms: 8000, Screen: Broker, caption: 'Brokers → Connect MetaTrader. Run the one-line setup, or add the PipStream EA by hand: allow algo trading, drag it onto a chart and type the pairing code. Start with a demo account.' },
-  { id: 'settings', title: 'Set your copy settings', ms: 8200, Screen: Settings, caption: 'Open the channel → Copy settings. Send trades to your MT5 demo, pick Fixed size 0.03 lots (one 0.01 per TP plus a runner), and turn on Enter on BUY NOW with a 100 pip safety stop. BE+ keeps 10 pips.' },
+  { id: 'settings', title: 'Set your copy settings', ms: 8200, Screen: Settings, caption: 'Open the channel → Copy settings. Send trades to your MT5 demo, pick The same lot size every time and type 0.03 lots (one 0.01 per TP plus a runner), and turn on Enter on BUY NOW with a 100 pip safety stop. BE+ keeps 10 pips.' },
   { id: 'test', title: 'Post a test signal', ms: 7600, Screen: TestSignal, caption: 'In your private channel, post a clean signal with an SL and two TPs. Within a second, three 0.01 trades open in MetaTrader, all with the stop loss.' },
   { id: 'manage', title: 'Test trade management', ms: 8600, Screen: TestManage, caption: '"Lock half, BE+" closes the TP1 trade and protects the rest. "BUY NOW" enters at once with the safety stop, and the follow-up post sets the real SL and TPs on the same trades.' },
   { id: 'done', title: "You're set", ms: 5600, Screen: Done, caption: 'Watch every trade on Home and in Alerts, and pause any time. Switch a channel to your real account only when your tests behave the way you expect.' },

@@ -184,6 +184,21 @@ def test_mt4_with_an_appdata_data_folder_gets_the_ea_there_and_mt4_startup_forma
     assert "/config:" not in launch
 
 
+def test_setting_up_again_forgets_the_old_link(mac, server):
+    """The EA prefers a saved key: left behind, it stays on the old link and the app waits forever."""
+    prog = mac.terminal(mac.prefix("net.metaquotes.wine.metatrader4"), 4)
+    files = prog / "MQL4/Files"
+    files.mkdir()
+    (files / "PipStream.key").write_text("psk_" + "o" * 40)
+    (files / "other.txt").write_text("mine")
+    mac.app("MetaTrader 4.app")
+    r = mac.run(server, 4)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not (files / "PipStream.key").exists()
+    assert (files / "PipStream.pair").read_text() == TOKEN
+    assert (files / "other.txt").read_text() == "mine"
+
+
 def test_link_for_mt4_on_a_mac_with_only_mt5_says_so(mac, server):
     mac.terminal(mac.prefix(), 5)
     mac.app()

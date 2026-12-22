@@ -117,6 +117,8 @@ try {
   foreach ($d in $targets) {
     [IO.File]::WriteAllText((Join-Path $d "$Mql\Files\PipStream.url"), $Url)
     [IO.File]::WriteAllText((Join-Path $d "$Mql\Files\PipStream.pair"), $Token)
+    # a key from an earlier setup would win over the new token, and the app would wait forever
+    Remove-Item (Join-Path $d "$Mql\Files\PipStream.key") -Force -ErrorAction SilentlyContinue
   }
 
   # a chart on a symbol this broker really has (Exness: EURUSDm)

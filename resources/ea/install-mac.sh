@@ -215,6 +215,9 @@ say "2/3  Linking it to your PipStream account"
 for t in "${TARGETS[@]}"; do
   printf '%s' "$URL" > "$t/$MQL/Files/PipStream.url"
   printf '%s' "$TOKEN" > "$t/$MQL/Files/PipStream.pair"
+  # a key from an earlier setup would win over the new token: the chart says Connected (to the old
+  # link) while the app waits for this one forever
+  rm -f "$t/$MQL/Files/PipStream.key"
 done
 
 # ---- 7. a chart on a symbol this broker has (Exness: EURUSDm), then start MetaTrader with it

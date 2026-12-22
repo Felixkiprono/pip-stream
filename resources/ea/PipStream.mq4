@@ -12,7 +12,7 @@
 //+------------------------------------------------------------------+
 #property copyright "PipStream"
 #property link      "https://pips.stream"
-#property version   "1.15"
+#property version   "1.16"
 #property description "Places, updates and closes the trades from the Telegram channels you copy in PipStream."
 #property strict
 
@@ -22,9 +22,11 @@ input string PipStreamUrl = PS_DEFAULT_URL;  // Server (add it under Tools > Opt
 input int    SlippagePoints = 30;                  // Max slippage for market orders, in points
 
 #define PS_MAGIC 770077
-#define PS_VERSION "1.15"
+#define PS_VERSION "1.16"
 #define PS_KEY_FILE "PipStream.key"
 #define PS_CODE_LABEL "PipStreamPairCode"
+#define PS_OWNER "PipStream.chart"    // which chart runs PipStream in this terminal
+#define PS_BEAT  "PipStream.beat"     // and when it last said so
 
 string   g_results = "";
 string   g_done[];
@@ -59,7 +61,7 @@ int OnInit()
       g_install = "";
    g_key = PipStreamKey;
    g_key = StringTrimRight(StringTrimLeft(g_key));
-   if(g_key == "")
+   if(g_key == "" && g_install == "")   // a fresh setup wins over the key of an earlier one
       g_key = LoadKey();
    if(g_key != "" && StringFind(g_key, "psk_") != 0)
    {
@@ -68,7 +70,9 @@ int OnInit()
    }
    DetectSymbols();
    EventSetMillisecondTimer(g_poll_ms);
-   if(g_key == "")
+   if(!Owner())
+      Standby();
+   else if(g_key == "")
       Pair();
    else
       Sync(true);
@@ -78,12 +82,55 @@ int OnInit()
 void OnDeinit(const int reason)
 {
    EventKillTimer();
+   if(GlobalVariableSetOnCondition(PS_OWNER, 0, (double)ChartID()))
+      GlobalVariableSet(PS_BEAT, 0);   // let another chart take over at once
    Comment("");
    ObjectDelete(0, PS_CODE_LABEL);
 }
 
+// Two charts with PipStream would each place every trade. Only one runs; another one waits and
+// takes over when that chart is closed (or silent for 30 seconds).
+bool Owner()
+{
+   double me = (double)ChartID();
+   if(!GlobalVariableCheck(PS_OWNER))
+      GlobalVariableSet(PS_OWNER, 0);
+   double cur = GlobalVariableGet(PS_OWNER);
+   if(cur != me)
+   {
+      if(cur != 0 && MathAbs((double)TimeLocal() - GlobalVariableGet(PS_BEAT)) < 30)
+         return(false);
+      if(!GlobalVariableSetOnCondition(PS_OWNER, me, cur))
+         return(false);
+   }
+   GlobalVariableSet(PS_BEAT, (double)TimeLocal());
+   return(true);
+}
+
+void Standby()
+{
+   g_key = "";          // read again when this chart takes over: it may have been replaced meanwhile
+   g_install = "";
+   g_pair_token = "";
+   g_pair_code = "";
+   g_last_ok = 0;
+   g_status = "Already running on another chart. You can close this one";
+   Show();
+}
+
 void OnTimer()
 {
+   if(!Owner())
+   {
+      Standby();
+      return;
+   }
+   if(g_key == "" && g_install == "" && g_pair_code == "")
+   {
+      g_key = PipStreamKey;
+      if(g_key == "")
+         g_key = LoadKey();
+   }
    if(g_key == "")
       Pair();
    else
@@ -506,6 +553,18 @@ void Pair()
    int n = StringSplit(text, '|', f);
    if(n >= 3 && f[0] == "PAIR")
    {
+      if(g_install != "")
+      {
+         // the one-time setup link was already used: keep the link this terminal has, if any
+         FileDelete("PipStream.pair");
+         g_install = "";
+         g_key = LoadKey();
+         if(g_key != "")
+         {
+            Sync(true);
+            return;
+         }
+      }
       g_pair_token = f[1];
       g_pair_code = f[2];
    }

@@ -104,8 +104,10 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('telegram/test', [TelegramController::class, 'test'])->middleware('throttle:admin-test');
 
     // ------------------------------------------------------------ channels + copy style
+    Route::get('trading', [HomeController::class, 'trading']);
     Route::get('channels', [ChannelController::class, 'index']);
     Route::post('channels/follow', [ChannelController::class, 'follow']);
+    Route::post('channels/account', [ChannelController::class, 'switchAccount'])->middleware('throttle:writes');
     Route::delete('channels/{channel}', [ChannelController::class, 'unfollow']);
     Route::get('styles', [ChannelController::class, 'styles']);
     Route::put('channels/{channel}/rule', [ChannelController::class, 'rule']);

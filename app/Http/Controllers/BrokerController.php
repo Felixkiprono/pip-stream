@@ -226,7 +226,7 @@ class BrokerController extends Controller
 
     public function index(Request $r)
     {
-        return ['brokers' => $r->user()->brokerAccounts()->where('enabled', true)->orderBy('created_at')->get()->map(fn ($b) => $this->present($b))];
+        return ['brokers' => \App\Pipstream\Trading::sort($r->user()->brokerAccounts()->where('enabled', true)->get())->map(fn ($b) => $this->present($b))];
     }
 
     public function store(Request $r, Bus $bus)

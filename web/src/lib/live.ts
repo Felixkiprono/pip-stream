@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { api } from './api'
 
 // Screens that show live data. When the server's fingerprint changes, these refetch.
-const LIVE_KEYS = [['home'], ['trades'], ['alerts'], ['channels'], ['stats'], ['me']]
+const LIVE_KEYS = [['home'], ['trades'], ['alerts'], ['channels'], ['stats'], ['me'], ['trading']]
 
 /**
  * Live updates for the customer app: polls /pulse (a cheap fingerprint of the customer's

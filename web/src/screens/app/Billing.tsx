@@ -63,6 +63,8 @@ function CurrentPlan({ plan }: { plan: PlanInfo }) {
           ['Broker accounts', `${plan.usage.brokers} / ${plan.limits.brokers}`],
           ['Live trading', plan.limits.live ? 'On' : 'Pro / Max'],
           ['Channels copied', plan.limits.channels != null ? `${plan.usage.channels} / ${plan.limits.channels}` : `${plan.usage.channels}`],
+          ...(plan.limits.live_accounts != null ? [['Live accounts', `${plan.usage.live_accounts ?? 0} / ${plan.limits.live_accounts}`]] : []),
+          ...(plan.limits.orders_month != null ? [['Trades this month', `${plan.usage.orders_month ?? 0} / ${plan.limits.orders_month}`]] : []),
         ].map(([k, v]) => (
           <div key={k}>
             <dt className="text-[11px] text-white/60">{k}</dt>

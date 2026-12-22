@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleX, Loader2, Activity, FlaskConical } from 'lucide-react'
+import { CheckCircle2, CircleX, Loader2, Activity, FlaskConical, Radio } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, post } from '../lib/api'
 import type { Broker } from '../lib/types'
@@ -12,13 +12,28 @@ export type Ping = { broker_id: string; label: string; online: boolean; ms: numb
 export function BrokerTest({ broker, auto }: { broker: Broker; auto?: boolean }) {
   const [test, setTest] = useState<Test | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [busy, setBusy] = useState<null | 'conn' | 'order'>(null)
+  const [busy, setBusy] = useState<null | 'conn' | 'order' | 'ping'>(null)
+  const [ping, setPing] = useState<Ping | null>(null)
+  const ea = broker.connector === 'ea_bridge'
   const timer = useRef<number | null>(null)
   useEffect(() => () => void (timer.current && window.clearTimeout(timer.current)), [])
   // straight after linking, check the connection without making the customer press anything
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => void (auto && run(false)), [])
   const demo = broker.connector === 'paper' || broker.status?.account?.demo === true
+
+  // does the terminal answer right now (a few seconds at most)
+  async function doPing() {
+    setErr(null)
+    setBusy('ping')
+    try {
+      setPing((await post<{ ping: Ping }>(`brokers/${broker.id}/ping`, {})).ping)
+    } catch (e) {
+      setErr((e as ApiError).message)
+    } finally {
+      setBusy(null)
+    }
+  }
 
   async function run(order: boolean) {
     setErr(null)
@@ -50,12 +65,19 @@ export function BrokerTest({ broker, auto }: { broker: Broker; auto?: boolean })
         <Button variant="soft" busy={busy === 'conn'} disabled={!!busy} onClick={() => run(false)}>
           <Activity className="size-4" /> Test connection
         </Button>
+        {ea && (
+          <Button variant="soft" busy={busy === 'ping'} disabled={!!busy} onClick={doPing}>
+            <Radio className="size-4" /> Is it online?
+          </Button>
+        )}
         {demo && (
           <Button variant="soft" busy={busy === 'order'} disabled={!!busy} onClick={() => run(true)}>
             <FlaskConical className="size-4" /> Place a test trade
           </Button>
         )}
       </div>
+      {ping && <PingResult ping={ping} />}
+      {broker.money?.suffix && <p className="text-xs text-ink-3">Your broker adds "{broker.money.suffix}" to symbol names, like XAUUSD{broker.money.suffix}. PipStream does this for you.</p>}
       {demo && !test && <p className="text-xs text-ink-3">A test trade opens the smallest size on this demo account and closes it straight away.</p>}
       {test && (
         <ul className="space-y-1.5 rounded-2xl border border-line bg-surface-2 p-3 text-sm" aria-live="polite">

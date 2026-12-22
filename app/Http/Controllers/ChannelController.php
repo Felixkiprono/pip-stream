@@ -177,6 +177,52 @@ class ChannelController extends Controller
         return ['rule' => $this->rule_out($rule->fresh())];
     }
 
+    /**
+     * The Practice / Live switch: send every channel's trades to one account. Only the account
+     * changes: trade size, stops, limits and on/off stay as the customer set them, and channels on
+     * "watch only" stay that way. Real money asks first, exactly like a single channel does.
+     */
+    public function switchAccount(Request $r, Bus $bus)
+    {
+        $u = $r->user();
+        $data = $r->validate(['broker_account_id' => ['required', 'string'], 'confirm_live' => ['boolean']]);
+        $broker = $u->brokerAccounts()->where('enabled', true)->findOrFail($data['broker_account_id']);
+        $paper = $broker->connector === 'paper';
+        $rules = $u->copyRules()->where('mode', '!=', 'shadow')
+            ->whereIn('channel_id', DB::table('subscriptions')->where('user_id', $u->id)->select('channel_id'))->get();
+        abort_if($rules->isEmpty(), 422, 'Pick a channel to copy first.');
+        abort_if(! in_array($broker->connector, ['paper', 'ea_bridge'], true)
+            && $rules->contains(fn ($x) => (($x->limits ?? [])['strategy'] ?? null) === 'bank_half'), 422,
+            'One of your channels uses a strategy that only works with Practice or MetaTrader with PipStream on a chart.');
+        if (! $paper) {
+            if (! $this->isDemo($broker)) {
+                abort_unless(app(Entitlements::class)->allows($u, 'live'), 402, 'Copying into a real-money account needs Pro or Max.');
+                if ($broker->connector !== 'ea_bridge') {
+                    LiveGate::assertWithinLimit($broker);
+                }
+            }
+            $already = $rules->every(fn ($x) => $x->mode === 'live' && $x->broker_account_id === $broker->id);
+            $this->confirmLive($r, $broker, $already, (bool) ($data['confirm_live'] ?? false));
+        }
+        $moved = DB::transaction(fn () => $rules->filter(function ($rule) use ($broker, $paper) {
+            $limits = (array) ($rule->limits ?? []);
+            if ($rule->broker_account_id !== $broker->id && ($limits['strategy'] ?? null) === 'bank_half') {
+                $limits['strategy_since'] = now()->timestamp;   // its timer must not touch trades already on that account
+            }
+            $rule->fill(['broker_account_id' => $broker->id, 'mode' => $paper ? 'paper' : 'live', 'limits' => $limits]);
+
+            return $rule->isDirty(['broker_account_id', 'mode']) && $rule->save();
+        }));
+        foreach ($moved as $rule) {
+            $bus->publish('config.changed', ['entity' => 'copy_rule', 'entity_id' => $rule->id]);
+        }
+        if ($moved->isNotEmpty()) {
+            AuditLog::record($u->id, 'copy_account_switched', 'broker_account', $broker->id, ['channels' => $moved->count(), 'practice' => $paper]);
+        }
+
+        return ['moved' => $moved->count(), 'trading' => \App\Pipstream\Trading::overview($u)];
+    }
+
     private function followed(Request $r, Channel $channel): void
     {
         abort_unless(DB::table('subscriptions')->where(['user_id' => $r->user()->id, 'channel_id' => $channel->id])->exists(), 404);

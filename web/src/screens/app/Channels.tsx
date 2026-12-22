@@ -6,6 +6,7 @@ import { Page } from '../../components/AppShell'
 import { ChannelCheck } from '../../components/ChannelCheck'
 import { Sheet } from '../../components/Install'
 import { Avatar, Badge, Button, Card, ErrorNote, Spinner, Toggle } from '../../components/ui'
+import { ago } from '../../lib/format'
 import { api, del } from '../../lib/api'
 import { saveRule } from '../../lib/rules'
 import type { Broker, MyChannel, Rule, Style } from '../../lib/types'
@@ -257,7 +258,7 @@ export default function Channels() {
                     <span className="block truncate font-semibold">{c.title}</span>
                     <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-ink-3">
                       {c.rule && !c.rule.enabled ? <Badge>Off</Badge> : c.rule && <Badge tone={MODE[c.rule.mode][1]}>{MODE[c.rule.mode][0]}</Badge>}
-                      <span>{c.signals_7d ? `${c.signals_7d} signal${c.signals_7d === 1 ? '' : 's'} this week` : 'No signals this week'}</span>
+                      <span>{c.signals_7d ? `${c.signals_7d} signal${c.signals_7d === 1 ? '' : 's'} this week` : 'No signals this week'}{c.last_signal_at && `, last ${ago(c.last_signal_at)}`}</span>
                     </span>
                     {c.rule && <span className="mt-0.5 block text-sm text-ink-2">{protectionSummary(c.rule)}</span>}
                   </span>

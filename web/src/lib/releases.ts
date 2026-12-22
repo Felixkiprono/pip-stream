@@ -11,9 +11,9 @@ export const RELEASES: Release[] = [
     date: '2026-12-22',
     title: 'A simpler app',
     items: [
-      'Home now shows just your status, today\'s result and open trades.',
-      'Channel settings are in plain words, with rarely used options tucked away.',
-      'A shorter menu. All your logs are now in Settings, under History.',
+      'A clear Practice / Live switch on Home. Your trade size and limits stay the same when you switch.',
+      'Home shows your live balance, open profit and today\'s result.',
+      'Channel settings are in plain words, and all your logs are in Settings, under History.',
     ],
   },
   {

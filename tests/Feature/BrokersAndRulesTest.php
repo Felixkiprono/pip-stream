@@ -53,7 +53,7 @@ class BrokersAndRulesTest extends TestCase
         app(\App\Pipstream\Bus::class)->redis()->client()->set(config('pipstream.stream_prefix').":acct:{$b->id}:status",
             json_encode(['state' => 'connected', 'detail' => 'MT4 account connected']));
         $this->getJson('/api/v1/brokers')->assertJsonPath('brokers.1.connected', true)
-            ->assertJsonPath('brokers.1.status.state', 'connected');
+            ->assertJsonPath('brokers.0.status.state', 'connected');
         $this->getJson("/api/v1/brokers/{$b->id}")->assertJsonPath('broker.status.detail', 'MT4 account connected');
 
         $this->postJson('/api/v1/brokers', ['connector' => 'metaapi', 'login' => '1', 'password' => 'x', 'server' => 's'])

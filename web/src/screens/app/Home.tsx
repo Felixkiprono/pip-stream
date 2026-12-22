@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Section } from '../../components/AppShell'
 import { Problems } from '../../components/Problems'
+import { TradingCard } from '../../components/TradingSwitch'
 import { BetaPill, CrownMark, ThemeButton } from '../../components/Plan'
 import { Avatar, Badge, Card, Logo, Spinner } from '../../components/ui'
 import { api, post } from '../../lib/api'
@@ -105,26 +106,19 @@ export default function Home() {
         )}
       </div>}
 
+      {h.onboarding.channels > 0 && <TradingCard />}
+
       <Problems />
 
       {user && user.email_verified === false && <ConfirmEmailNote email={user.email} />}
 
       <NextStep h={h} />
 
-      <Link to="/app/results" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-4 shadow-card">
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2 text-sm text-ink-3">Closed today {!h.onboarding.real_broker && <Badge>Practice money</Badge>}</span>
-          <span className={clsx('mt-0.5 block text-3xl font-bold tabular', h.today.closed_profit > 0 ? 'text-up' : h.today.closed_profit < 0 ? 'text-down' : 'text-ink')}>{money(h.today.closed_profit, '')}</span>
-          <span className="block text-sm text-ink-3">{h.today.opened ? `${h.today.opened} trade${h.today.opened === 1 ? '' : 's'} opened today` : 'No trades opened yet today'}</span>
-        </span>
-        <span className="flex shrink-0 items-center text-sm font-semibold text-brand">Results <ChevronRight className="size-4" /></span>
-      </Link>
-
       <div className="space-y-4 lg:grid lg:grid-cols-2 lg:gap-5 lg:space-y-0">
         <Section title="Open trades" action={<Link to="/app/trades" className="text-sm font-semibold text-brand">All trades</Link>}>
           <Card className="py-1">
             {h.positions.length ? (
-              <ul className="divide-y divide-line">{h.positions.slice(0, 5).map((p) => <PositionRow key={p.id} p={p} />)}</ul>
+              <ul className="divide-y divide-line">{h.positions.slice(0, 5).map((p) => <PositionRow key={p.id} p={p} showAccount />)}</ul>
             ) : (
               <p className="py-6 text-center text-ink-3">No open trades right now.</p>
             )}
@@ -184,8 +178,8 @@ function NextStep({ h }: { h: HomeT }) {
     <div className="rounded-3xl border border-brand/30 bg-brand-soft p-4">
       <div className="flex items-start gap-3">
         <span className="min-w-0 flex-1">
-          <span className="block font-bold">You're on practice money</span>
-          <span className="mt-0.5 block text-[15px] text-ink-2">Watch how your channels do. When you're ready, connect MetaTrader. A free demo account is the best place to start.</span>
+          <span className="block font-bold">Trade in your own MetaTrader</span>
+          <span className="mt-0.5 block text-[15px] text-ink-2">Connect MT4 or MT5 with any broker. A free demo account is the best place to start.</span>
         </span>
         <button aria-label="Hide" className="-m-1 grid size-8 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-surface"
           onClick={() => { setHidden(true); try { localStorage.setItem(KEY, '1') } catch {} }}>
@@ -193,7 +187,7 @@ function NextStep({ h }: { h: HomeT }) {
         </button>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
-        <Link to="/app/brokers" className="inline-flex h-11 items-center rounded-2xl bg-brand px-5 font-semibold text-brand-ink">Connect MetaTrader</Link>
+        <Link to="/app/brokers?connect=1" className="inline-flex h-11 items-center rounded-2xl bg-brand px-5 font-semibold text-brand-ink">Connect MetaTrader</Link>
         <Link to="/app/guide" className="text-sm font-semibold text-brand">Watch the 1-minute guide</Link>
       </div>
     </div>

@@ -7,6 +7,7 @@ use App\Notifications\InboxMessage;
 use App\Pipstream\Accounts;
 use App\Pipstream\Bus;
 use App\Pipstream\KillSwitch;
+use App\Pipstream\Trading;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,7 @@ class HomeController extends Controller
         $closedToday = Position::where('user_id', $u->id)->where('status', 'closed')->where('closed_at', '>=', now()->startOfDay())
             ->sum('profit');
         $chanTitles = DB::table('channels')->pluck('title', 'id');
+        $account = $this->accountOf(DB::table('broker_accounts')->where('user_id', $u->id)->get(['id', 'label', 'connector'])->keyBy('id'));
         $signals = DB::table('signals')->join('subscriptions', 'subscriptions.channel_id', '=', 'signals.channel_id')
             ->where('subscriptions.user_id', $u->id)->where('signals.status', 'parsed')
             ->orderByDesc('signals.created_at')->limit(8)
@@ -37,7 +39,8 @@ class HomeController extends Controller
             'positions' => $open->map(fn ($p) => [
                 'id' => $p->id, 'ticket' => $p->ticket, 'symbol' => $p->symbol, 'side' => $p->side, 'volume' => $p->volume,
                 'open_price' => $p->open_price, 'sl' => $p->sl, 'tp' => $p->tp, 'tp_index' => $p->tp_index,
-                'channel' => $chanTitles[$p->channel_id] ?? null, 'opened_at' => $p->opened_at, 'profit' => $p->profit]),
+                'channel' => $chanTitles[$p->channel_id] ?? null, 'opened_at' => $p->opened_at, 'profit' => $p->profit,
+                'account' => $account($p->broker_account_id)]),
             'signals' => $signals->map(fn ($s) => ['id' => $s->id, 'channel' => $chanTitles[$s->channel_id] ?? null,
                 'kind' => $s->kind, 'symbol' => $s->symbol, 'side' => $s->side, 'at' => $s->created_at,
                 'summary' => self::summary(json_decode($s->payload, true))]),
@@ -80,11 +83,22 @@ class HomeController extends Controller
         return ['v' => md5(json_encode($row))];
     }
 
+    /** Practice or live, and the live numbers of each account. Polled every few seconds by Home. */
+    public function trading(Request $r)
+    {
+        return Trading::overview($r->user());
+    }
+
     /** Charts and numbers for the customer's own activity (last N days, their channels only). */
     public function stats(Request $r)
     {
-        $days = (int) ($r->validate(['days' => ['nullable', 'integer', 'in:7,14,30,90']])['days'] ?? 14);
+        $f = $r->validate(['days' => ['nullable', 'integer', 'in:7,14,30,90'], 'money' => ['nullable', 'in:practice,live']]);
+        $days = (int) ($f['days'] ?? 14);
         $u = $r->user()->id;
+        // practice money and MetaTrader results are never added together when one is asked for
+        $ids = DB::table('broker_accounts')->where('user_id', $u)
+            ->when($f['money'] ?? null, fn ($q, $m) => $q->where('connector', $m === 'practice' ? '=' : '!=', 'paper'))->pluck('id')->all();
+        $in = '{'.implode(',', $ids).'}';
         $from = now()->startOfDay()->subDays($days - 1);
         $series = collect(DB::select(<<<'SQL'
             with d as (select generate_series(:from1::date, current_date, interval '1 day')::date as day)
@@ -93,15 +107,15 @@ class HomeController extends Controller
                  where s.status = 'parsed' and s.created_at::date = d.day) as signals,
               (select count(*) from signals s join subscriptions sub on sub.channel_id = s.channel_id and sub.user_id = :u2
                  where s.status = 'rejected' and s.created_at::date = d.day) as ignored,
-              (select count(*) from positions p where p.user_id = :u3 and p.opened_at::date = d.day) as opened,
-              (select coalesce(sum(profit), 0) from positions p where p.user_id = :u4 and p.status = 'closed' and p.closed_at::date = d.day) as pnl
+              (select count(*) from positions p where p.user_id = :u3 and p.broker_account_id = any(:a1::text[]) and p.opened_at::date = d.day) as opened,
+              (select coalesce(sum(profit), 0) from positions p where p.user_id = :u4 and p.broker_account_id = any(:a2::text[]) and p.status = 'closed' and p.closed_at::date = d.day) as pnl
             from d order by d.day
-            SQL, ['from1' => $from->toDateString(), 'u1' => $u, 'u2' => $u, 'u3' => $u, 'u4' => $u]))
+            SQL, ['from1' => $from->toDateString(), 'u1' => $u, 'u2' => $u, 'u3' => $u, 'u4' => $u, 'a1' => $in, 'a2' => $in]))
             ->map(fn ($x) => ['day' => $x->day, 'signals' => (int) $x->signals, 'ignored' => (int) $x->ignored,
                 'opened' => (int) $x->opened, 'pnl' => round((float) $x->pnl, 2)]);
 
-        $closed = DB::table('positions')->where('user_id', $u)->where('status', 'closed');
-        $t = DB::table('positions')->where('user_id', $u)->selectRaw(<<<'SQL'
+        $closed = DB::table('positions')->where('user_id', $u)->whereIn('broker_account_id', $ids)->where('status', 'closed');
+        $t = DB::table('positions')->where('user_id', $u)->whereIn('broker_account_id', $ids)->selectRaw(<<<'SQL'
             count(*) as total, count(*) filter (where status = 'open') as open,
             count(*) filter (where status = 'closed') as closed,
             count(*) filter (where status = 'closed' and profit > 0) as wins,
@@ -109,22 +123,22 @@ class HomeController extends Controller
             coalesce(sum(profit) filter (where status = 'closed'), 0) as pnl,
             max(profit) filter (where status = 'closed') as best, min(profit) filter (where status = 'closed') as worst
             SQL)->first();
-        $latency = DB::table('orders')->where('user_id', $u)->where('action', 'open')->where('status', 'executed')
+        $latency = DB::table('orders')->where('user_id', $u)->whereIn('broker_account_id', $ids)->where('action', 'open')->where('status', 'executed')
             ->where('created_at', '>=', $from)->selectRaw('percentile_cont(0.5) within group (order by latency_ms) as p')->value('p');
 
         $channels = DB::table('subscriptions')->join('channels', 'channels.id', '=', 'subscriptions.channel_id')
             ->where('subscriptions.user_id', $u)->get(['channels.id', 'channels.title'])
-            ->map(function ($c) use ($u, $from) {
+            ->map(function ($c) use ($u, $from, $ids) {
                 $s = DB::table('signals')->where('channel_id', $c->id)->where('created_at', '>=', $from)
                     ->selectRaw("count(*) filter (where status='parsed') as parsed, count(*) filter (where status='rejected') as ignored")->first();
-                $p = DB::table('positions')->where('user_id', $u)->where('channel_id', $c->id)->where('opened_at', '>=', $from)
+                $p = DB::table('positions')->where('user_id', $u)->whereIn('broker_account_id', $ids)->where('channel_id', $c->id)->where('opened_at', '>=', $from)
                     ->selectRaw("count(*) as trades, coalesce(sum(profit) filter (where status='closed'), 0) as pnl")->first();
 
                 return ['id' => $c->id, 'title' => $c->title, 'signals' => (int) $s->parsed, 'ignored' => (int) $s->ignored,
                     'trades' => (int) $p->trades, 'pnl' => round((float) $p->pnl, 2)];
             })->sortByDesc('signals')->values();
 
-        $symbols = DB::table('positions')->where('user_id', $u)->where('opened_at', '>=', $from)
+        $symbols = DB::table('positions')->where('user_id', $u)->whereIn('broker_account_id', $ids)->where('opened_at', '>=', $from)
             ->selectRaw("symbol, count(*) as trades, coalesce(sum(profit) filter (where status='closed'), 0) as pnl")
             ->groupBy('symbol')->orderByDesc('trades')->limit(6)->get()
             ->map(fn ($x) => ['symbol' => $x->symbol, 'trades' => (int) $x->trades, 'pnl' => round((float) $x->pnl, 2)]);

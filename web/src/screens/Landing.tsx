@@ -134,7 +134,7 @@ function Hero() {
           </h1>
           <p className="mt-5 max-w-[46ch] text-[18px] leading-relaxed text-ink-2">
             PipStream watches the Telegram channels and groups you follow, understands each signal, sizes it to your risk and places it on
-            MetaTrader 5, Deriv or a free practice account, in well under a second.
+            MetaTrader 4 or 5, or a free practice account, in well under a second.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Cta />
@@ -238,7 +238,7 @@ function Strip() {
         {[
           ['~150 ms', 'from post to order (median)'],
           ['Channels + groups', 'any you can see in Telegram'],
-          ['MT5 · Deriv', 'plus a free practice account'],
+          ['MT4 + MT5', 'plus a free practice account'],
           payLine(q.data?.payment_methods),
         ].map(([n, l]) => (
           <div key={l}>
@@ -294,7 +294,7 @@ const STAGES: { icon: typeof Radio; title: string; short: string; detail: ReactN
   },
   {
     icon: Landmark, title: 'Places it', short: 'At your broker', color: 'var(--up)',
-    detail: 'The order goes to your MetaTrader 5 or Deriv account, or the practice account while you build trust. One trade per take-profit, each with its own TP and the shared stop loss.',
+    detail: 'The order goes to your MetaTrader 4 or 5 account, or the practice account while you build trust. One trade per take-profit, each with its own TP and the shared stop loss.',
     example: <span>Sold 0.05 + 0.05 XAUUSD @ 2440 · <b className="text-up">filled in 124 ms</b></span>,
   },
   {
@@ -465,7 +465,7 @@ function Setup() {
     [QrCode, 'Connect Telegram', 'Scan a QR from Telegram → Devices, or use your number and code. Takes 30 seconds.'],
     [Radio, 'Pick your chats', 'We list the channels and groups you already follow. Tap the ones that post signals.'],
     [FlaskConical, 'Test it with a post', 'Post a one-time test code in your channel and watch PipStream read it and build the trade, live. Nothing is traded.'],
-    [Gauge, 'Choose your style', 'Careful, Balanced or Bold. Start on practice money; go live with MetaTrader or Deriv when you trust it.'],
+    [Gauge, 'Choose your style', 'Careful, Balanced or Bold. Start on practice money; go live on MetaTrader when you trust it.'],
   ]
   return (
     <Section eyebrow="Setup" title="Copying in four easy steps" sub="No bots to add to channels, no software to install, no admin rights needed.">
@@ -584,7 +584,7 @@ function Features() {
     [Cpu, 'Full trade story', 'Open any trade to see the original post, what was understood and each step with timings.'],
     [BellRing, 'Alerts', 'In the app and in Telegram: every open, close and skipped signal, with the reason.'],
     [Smartphone, 'An app on your phone', 'Install to your home screen from the browser. Light and dark mode.'],
-    [Landmark, 'Your broker', 'Any MetaTrader 5 broker or Deriv, plus a free practice account for everyone.'],
+    [Landmark, 'Your broker', 'Any MetaTrader 4 or 5 broker, plus a free practice account for everyone.'],
   ]
   return (
     <Section eyebrow="Features" title="Everything you'd do by hand, done for you" className="bg-surface">

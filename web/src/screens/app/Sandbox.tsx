@@ -168,7 +168,7 @@ function OwnChannel() {
             Post one of the examples above in your channel. Within seconds it shows under <b>Latest signals</b> on Home, with the trade it opened.
           </Item>
         </ol>
-        {ob?.real_broker && (
+        {brokers.some((b) => b.money?.kind === 'real') && (
           <p className="mt-4 flex items-start gap-2 rounded-2xl bg-warn-soft p-3 text-sm text-warn">
             <CircleAlert className="mt-0.5 size-4 shrink-0" />
             <span>You have a real-money account connected. Set your test channel to copy to Practice or a demo account: <b>Channels → your channel → Copy settings</b>.</span>

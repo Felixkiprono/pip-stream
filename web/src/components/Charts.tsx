@@ -1,6 +1,54 @@
 // Small, dependency-free SVG charts. Colors come from the theme tokens, so they follow light/dark.
 import { useId } from 'react'
 
+const fmtDay = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+
+/** Signals received vs trades opened per day. */
+export function ActivityChart({ series }: { series: { day: string; signals: number; ignored: number; opened: number }[] }) {
+  const W = 600, H = 170, pad = { l: 26, r: 6, t: 8, b: 22 }
+  const max = Math.max(1, ...series.map((s) => Math.max(s.signals + s.ignored, s.opened)))
+  const step = (W - pad.l - pad.r) / Math.max(series.length, 1)
+  const bw = Math.max(3, Math.min(14, step / 2 - 2))
+  const y = (v: number) => H - pad.b - (v / max) * (H - pad.t - pad.b)
+  const ticks = [0, Math.ceil(max / 2), max]
+  const every = Math.ceil(series.length / 7)
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Signals and trades per day">
+      {ticks.map((t) => (
+        <g key={t}>
+          <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeDasharray={t ? '3 4' : undefined} />
+          <text x={pad.l - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--ink-3)">{t}</text>
+        </g>
+      ))}
+      {series.map((s, i) => {
+        const x = pad.l + i * step + step / 2
+        return (
+          <g key={s.day}>
+            <title>{`${fmtDay(s.day)}: ${s.signals} signals, ${s.ignored} ignored posts, ${s.opened} trades`}</title>
+            <rect x={x - bw - 1} y={y(s.signals + s.ignored)} width={bw} height={y(0) - y(s.signals + s.ignored)} rx="2" fill="var(--brand-soft)" />
+            <rect x={x - bw - 1} y={y(s.signals)} width={bw} height={y(0) - y(s.signals)} rx="2" fill="var(--brand)" />
+            <rect x={x + 1} y={y(s.opened)} width={bw} height={y(0) - y(s.opened)} rx="2" fill="var(--up)" />
+            {i % every === 0 && <text x={x} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--ink-3)">{fmtDay(s.day)}</text>}
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
+export function Legend({ items }: { items: [string, string][] }) {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-3">
+      {items.map(([label, color]) => (
+        <span key={label} className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-sm" style={{ background: color }} />
+          {label}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 /** Cumulative closed profit/loss over time. */
 export function PnlCurve({ points }: { points: { t: string; v: number }[] }) {
   const id = useId().replace(/:/g, '')

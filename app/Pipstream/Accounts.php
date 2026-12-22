@@ -248,7 +248,9 @@ class Accounts
     {
         $tg = $user->telegramAccounts()->where('status', 'active')->whereNotNull('session_ciphertext')->exists();
         $channels = DB::table('subscriptions')->where('user_id', $user->id)->count();
-        $realBroker = $user->brokerAccounts()->where('connector', '!=', 'paper')->whereNotNull('credentials_ciphertext')->exists();
+        $realBroker = $user->brokerAccounts()->where('connector', '!=', 'paper')->where('enabled', true)
+            // MetaTrader with PipStream on a chart never gives us a login to keep
+            ->where(fn ($q) => $q->where('connector', 'ea_bridge')->orWhereNotNull('credentials_ciphertext'))->exists();
         $rules = $user->copyRules()->where('enabled', true)->count();
         $steps = [
             'telegram' => $tg,

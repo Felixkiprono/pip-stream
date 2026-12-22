@@ -1,26 +1,30 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { AlertTriangle, CheckCircle2, Cpu, FlaskConical, KeyRound, Loader2, Plus, Wallet, X } from 'lucide-react'
-import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
 import { useSession } from '../../lib/session'
 import { Page } from '../../components/AppShell'
 import { openFeedback } from '../../components/Feedback'
 import { BrokerTest } from '../../components/BrokerTest'
+import { ModeSwitch } from '../../components/TradingSwitch'
 import { RouteChannels } from '../../components/RouteChannels'
 import { EaPair } from '../../components/EaPair'
 import { EaSetup } from '../../components/EaSetup'
 import { Badge, Button, Card, ErrorNote, Spinner } from '../../components/ui'
 import { api, ApiError, del, post } from '../../lib/api'
+import { useTrading } from '../../lib/trading'
 import type { Broker, BrokerStatus } from '../../lib/types'
 import { BrokerForm } from '../onboarding/Broker'
 
-type Adding = null | 'ea_bridge' | 'metaapi' | 'deriv_options'
+type Adding = null | 'ea_bridge' | 'metaapi'
 
 export default function Brokers() {
   const qc = useQueryClient()
   const { user } = useSession()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const trading = useTrading().data
   const q = useQuery({
     queryKey: ['brokers'],
     queryFn: () => api<{ brokers: Broker[] }>('brokers'),
@@ -28,6 +32,8 @@ export default function Brokers() {
     refetchInterval: (query) => (query.state.data?.brokers.some((b) => b.status && b.status.state !== 'connected') ? 3000 : 15000),
   })
   const [adding, setAdding] = useState<Adding>(null)
+  // "Connect MetaTrader" links land here with the form already open
+  useEffect(() => { if (params.has('connect')) setAdding('ea_bridge') }, [params])
   const [guide, setGuide] = useState<{
     broker: Broker
     key?: string | null
@@ -39,6 +45,7 @@ export default function Brokers() {
 
   return (
     <Page title="Brokers">
+      {trading && trading.mode !== 'none' && <ModeSwitch t={trading} />}
       {q.isLoading ? (
         <Spinner />
       ) : (
@@ -67,7 +74,7 @@ export default function Brokers() {
                 {b.connector === 'paper' ? (
                   <Badge tone="brand">Practice</Badge>
                 ) : (
-                  <span className="flex items-center gap-3">
+                  <span className="flex w-full items-center gap-5 pl-13 sm:w-auto sm:gap-3 sm:pl-0">
                     <button className="text-sm font-semibold text-brand" onClick={() => setTesting(testing === b.id ? null : b.id)}>
                       Test
                     </button>
@@ -182,12 +189,12 @@ export default function Brokers() {
       ) : adding ? (
         <Card>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-semibold">{adding === 'metaapi' ? 'Connect MetaTrader (hosted, no terminal needed)' : 'Connect Deriv'}</h2>
+            <h2 className="font-semibold">Connect MetaTrader with your login</h2>
             <button aria-label="Close" className="text-ink-3" onClick={() => setAdding(null)}>
               <X className="size-5" />
             </button>
           </div>
-          {adding === 'metaapi' && user?.plan?.tier !== 'premium' ? (
+          {user?.plan?.tier !== 'premium' ? (
             <div className="space-y-3">
               <p className="text-sm text-ink-2">
                 Hosted MetaTrader runs your account on our servers: nothing to install, and your computer can be off. It's part of <b>Pro</b>. The MetaTrader EA
@@ -230,7 +237,7 @@ export default function Brokers() {
             </button>
             <div className="flex flex-wrap gap-x-5 gap-y-1 px-1 pt-1 text-sm font-semibold text-brand">
               <button className="min-h-10" onClick={() => navigate('/app/hosting')}>No computer? Join the waiting list</button>
-              <button className="min-h-10" onClick={() => setAdding('deriv_options')}>Connect Deriv</button>
+              {user?.plan?.tier === 'premium' && <button className="min-h-10" onClick={() => setAdding('metaapi')}>Connect with my account login</button>}
             </div>
           </div>
         )
@@ -354,10 +361,9 @@ function StatusLine({ s }: { s: BrokerStatus }) {
 }
 
 const ROADMAP: { name: string; status: 'Available' | 'In development' | 'Planned' | 'Under consideration'; note: string }[] = [
-  { name: 'PipStream Practice account', status: 'Available', note: 'Simulated money inside PipStream. No broker needed.' },
   { name: 'MetaTrader 4 and 5 (PipStream EA)', status: 'Available', note: 'Needs MetaTrader open on a Windows/Mac computer or VPS with the EA attached and AutoTrading on. Demo or live; live needs your confirmation per account.' },
   { name: 'MetaTrader 4 and 5 (cloud, MetaApi)', status: 'Available', note: 'Runs through MetaApi, a third-party service; your login is sealed so only the trading engine can use it.' },
-  { name: 'Deriv options', status: 'Available', note: 'Rise/Fall and similar contracts with a Deriv API token.' },
+  { name: 'PipStream Practice account', status: 'Available', note: 'Simulated money inside PipStream. No broker needed.' },
   { name: 'Hosted MetaTrader terminals run by PipStream', status: 'Under consideration', note: 'Being assessed for security and running cost. No date.' },
   { name: 'cTrader, DXtrade, Match-Trader, TradingView alerts', status: 'Under consideration', note: 'Depends on each platform\'s API, permissions and terms. Tell us which you need.' },
 ]

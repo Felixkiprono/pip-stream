@@ -24,10 +24,10 @@ const EXAMPLES: [string, string][] = [
 /** Sandbox: try how PipStream reads signals, then practice with a channel of your own. Never places a real trade. */
 export default function Sandbox() {
   return (
-    <Page title="Sandbox" right={<Badge tone="up">No real money</Badge>}>
+    <Page title="Sandbox" back="/app/settings" right={<Badge tone="up">No real money</Badge>}>
       <div className="flex items-start gap-3 rounded-2xl border border-brand/30 bg-brand-soft p-4 text-[15px] text-ink-2">
         <FlaskConical className="mt-0.5 size-5 shrink-0 text-brand" />
-        <p>Try PipStream safely. Paste a signal to see how it's read, or post signals in a Telegram channel of your own and copy them to a practice or demo account. <b className="text-ink">Nothing on this page places a trade.</b></p>
+        <p>Paste a signal to see how PipStream reads it. <b className="text-ink">Nothing on this page places a trade.</b></p>
       </div>
       <TrySignal />
       <OwnChannel />
@@ -81,7 +81,7 @@ function TrySignal() {
             {chq.data.channels.map((c) => <option key={c.id} value={c.id}>Read it like {c.title}</option>)}
           </select>
         )}
-        <Button block busy={busy} onClick={run} disabled={!text.trim()}>Decode</Button>
+        <Button block busy={busy} onClick={run} disabled={!text.trim()}>Read this signal</Button>
         <ErrorNote>{err}</ErrorNote>
         {res && <Result res={res} />}
       </Card>
@@ -90,7 +90,6 @@ function TrySignal() {
 }
 
 function Result({ res }: { res: Decoded }) {
-  const sure = res.confidence != null ? `${Math.round(res.confidence * 100)}% sure` : null
   if (res.status === 'rejected') {
     return (
       <div className="rounded-2xl bg-surface-2 p-4 text-sm">
@@ -117,8 +116,7 @@ function Result({ res }: { res: Decoded }) {
         </dl>
       )}
       <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-3">
-        <span className="inline-flex items-center gap-1"><ShieldCheck className="size-4" /> Decoded only, nothing was traded</span>
-        {sure && <span>{sure}</span>}
+        <span className="inline-flex items-center gap-1"><ShieldCheck className="size-4" /> Nothing was traded</span>
         <button className="font-semibold text-brand" onClick={() => openFeedback({ category: 'signals', kind: 'problem', prompt: 'This post was read wrong. Paste it here and tell us what it should do.' })}>Read wrong?</button>
       </p>
     </div>
@@ -166,8 +164,8 @@ function OwnChannel() {
             {!demo && <>For the real feel, add a free MT4 or MT5 <b>demo</b> account from your broker.</>}
           </Item>
           <Item n={4} done={false} title="Post a signal and watch what happens"
-            action={<Go to="/app/activity">Activity</Go>}>
-            Post one of the examples above in your channel. Within seconds it shows in <b>Activity</b> with how it was read and what was placed on your practice or demo account.
+            action={<Go to="/app/signal-log">Signals</Go>}>
+            Post one of the examples above in your channel. Within seconds it shows under <b>Latest signals</b> on Home, with the trade it opened.
           </Item>
         </ol>
         {ob?.real_broker && (

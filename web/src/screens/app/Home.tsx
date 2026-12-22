@@ -1,33 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowDownRight, ArrowUpRight, ChevronRight, FlaskConical, Mail, Pause, Play, Radio, TriangleAlert, X } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronRight, Mail, Pause, Play, Radio, TriangleAlert, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Section } from '../../components/AppShell'
-import { HealthPanel } from '../../components/HealthPanel'
-import { InstallCard } from '../../components/Install'
-import { BetaPill, CrownMark, PlanCard, ThemeButton } from '../../components/Plan'
-import { Insights } from './Insights'
-import { openFeedback } from '../../components/Feedback'
+import { Problems } from '../../components/Problems'
+import { BetaPill, CrownMark, ThemeButton } from '../../components/Plan'
 import { Avatar, Badge, Card, Logo, Spinner } from '../../components/ui'
 import { api, post } from '../../lib/api'
 import { ago, money, price, toDate } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import type { Home as HomeT, Position } from '../../lib/types'
-
-/** When it filled, where, the broker's ticket and how fast the terminal answered. */
-function TradeMeta({ p }: { p: Position }) {
-  const at = p.filled_at ?? p.opened_at
-  return (
-    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3 tabular">
-      {p.account?.practice ? <Badge>Practice</Badge> : <Badge tone="brand">{p.account?.label ?? 'Broker'}</Badge>}
-      <span>{stamp(at)}</span>
-      {!p.account?.practice && <span>#{p.ticket}</span>}
-      {p.latency_ms != null && <span>{p.latency_ms < 1000 ? `${p.latency_ms} ms` : `${(p.latency_ms / 1000).toFixed(1)} s`} from post</span>}
-      {p.status === 'closed' && p.closed_at && <span>closed {stamp(p.closed_at)}{p.close_price != null && ` @ ${price(p.close_price)}`}</span>}
-    </span>
-  )
-}
 
 export function stamp(iso: string): string {
   const d = toDate(iso)
@@ -36,8 +19,13 @@ export function stamp(iso: string): string {
   return today ? time : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${time}`
 }
 
-export function PositionRow({ p, action }: { p: Position; action?: ReactNode }) {
+const hm = (iso: string) => toDate(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+
+/** One trade in a list: what, how much, how it is doing. Prices, ticket and timing are on its own page. */
+export function PositionRow({ p, action, showAccount, hideChannel }: { p: Position; action?: ReactNode; showAccount?: boolean; hideChannel?: boolean }) {
   const buy = p.side === 'buy'
+  const closed = p.status === 'closed'
+  const from = p.channel && !hideChannel ? ` · ${p.channel}` : ''
   return (
     <li className="flex items-center gap-2">
       <Link to={`/app/trades/${p.id}`} className="-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 py-3 hover:bg-surface-2 active:bg-surface-2">
@@ -45,22 +33,19 @@ export function PositionRow({ p, action }: { p: Position; action?: ReactNode }) 
         {buy ? <ArrowUpRight className="size-5" /> : <ArrowDownRight className="size-5" />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2 font-semibold">
-          {p.symbol}
-          <span className={clsx('text-xs font-bold uppercase', buy ? 'text-up' : 'text-down')}>{p.side}</span>
-          <span className="text-sm font-medium text-ink-3 tabular">{p.volume}</span>
+        <span className="flex flex-wrap items-center gap-x-2 font-semibold">
+          {buy ? 'Buy' : 'Sell'} {p.symbol}
+          <span className="text-sm font-medium text-ink-3 tabular">{p.volume} lots</span>
+          {showAccount && p.account?.practice && <Badge>Practice</Badge>}
         </span>
-        <span className="block truncate text-sm text-ink-3 tabular">
-          @ {price(p.open_price)}
-          {p.sl != null && ` · SL ${price(p.sl)}`}
-          {p.tp != null && ` · TP ${price(p.tp)}`}
+        <span className="block text-sm text-ink-3 tabular">
+          {closed && p.closed_at
+            ? `Closed ${hm(p.closed_at)}${from}`
+            : p.sl == null && p.tp == null ? `Opened ${hm(p.opened_at)}${from}`
+            : [p.sl != null ? `Stop ${price(p.sl)}` : 'No stop loss', p.tp != null && `Target ${price(p.tp)}`].filter(Boolean).join(' · ')}
         </span>
-        {p.account && <TradeMeta p={p} />}
       </span>
-      <span className="text-right">
-        <span className={clsx('block font-semibold tabular', (p.profit ?? 0) >= 0 ? 'text-up' : 'text-down')}>{p.profit == null ? '—' : money(p.profit, '')}</span>
-        <span className="block text-xs text-ink-3">{p.channel}</span>
-      </span>
+      <span className={clsx('shrink-0 text-right font-semibold tabular', p.profit == null ? 'text-ink-3' : p.profit >= 0 ? 'text-up' : 'text-down')}>{p.profit == null ? '—' : money(p.profit, '')}</span>
       </Link>
       {action}
     </li>
@@ -93,15 +78,13 @@ export default function Home() {
         <span className="flex items-center gap-2 md:hidden"><Link to="/" state={{ site: true }} aria-label="PipStream website"><Logo size={26} /></Link>{user?.beta && <BetaPill />}</span>
         <h1 className="hidden text-3xl font-bold tracking-tight md:block">Home</h1>
         <span className="flex items-center gap-1">
-          <span className="flex items-center gap-1 text-sm text-ink-3">Hi{first ? `, ${first}` : ''} <CrownMark plan={user?.plan} /></span>
+          <span className="flex items-center gap-1 text-sm text-ink-3"><span className="hidden md:inline">Hi{first ? `, ${first}` : ''}</span> <CrownMark plan={user?.plan} /></span>
           <span className="md:hidden"><ThemeButton /></span>
         </span>
       </header>
 
-      {user?.beta && <BetaNote />}
-      {user && user.email_verified === false && <ConfirmEmailNote email={user.email} />}
-
-      <div className={clsx('rounded-3xl p-4 text-white shadow-card', copying ? 'bg-stream' : 'bg-ink-2')}>
+      {/* nothing to copy yet: the next step below says what to do instead */}
+      {(h.onboarding.channels > 0 || h.global_pause) && <div className={clsx('rounded-3xl p-4 text-white shadow-card', copying ? 'bg-stream' : 'bg-ink-2')}>
         <div className="flex items-center gap-3">
           <span className={clsx('relative grid size-12 place-items-center rounded-full bg-white/15')}>
             <Radio className="size-6" />
@@ -120,127 +103,99 @@ export default function Home() {
             {h.paused ? 'Resume copying' : 'Pause copying'}
           </button>
         )}
-      </div>
+      </div>}
 
-      {!h.onboarding.complete && (
-        <Link to={!h.onboarding.steps.telegram ? '/start/telegram' : !h.onboarding.steps.channels ? '/start/channels' : '/start/style'} className="flex items-center gap-3 rounded-3xl bg-warn-soft p-4 text-warn">
-          <TriangleAlert className="size-5 shrink-0" />
-          <span className="flex-1 font-semibold">Finish setting up to start copying</span>
-          <ChevronRight className="size-5" />
-        </Link>
-      )}
+      <Problems />
 
-      {!h.onboarding.real_broker && <SandboxWelcome />}
+      {user && user.email_verified === false && <ConfirmEmailNote email={user.email} />}
 
-      <GuideCard fresh={!h.onboarding.complete || !h.onboarding.real_broker} />
+      <NextStep h={h} />
 
-      <HealthPanel />
+      <Link to="/app/results" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-4 shadow-card">
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 text-sm text-ink-3">Closed today {!h.onboarding.real_broker && <Badge>Practice money</Badge>}</span>
+          <span className={clsx('mt-0.5 block text-3xl font-bold tabular', h.today.closed_profit > 0 ? 'text-up' : h.today.closed_profit < 0 ? 'text-down' : 'text-ink')}>{money(h.today.closed_profit, '')}</span>
+          <span className="block text-sm text-ink-3">{h.today.opened ? `${h.today.opened} trade${h.today.opened === 1 ? '' : 's'} opened today` : 'No trades opened yet today'}</span>
+        </span>
+        <span className="flex shrink-0 items-center text-sm font-semibold text-brand">Results <ChevronRight className="size-4" /></span>
+      </Link>
 
-      <h2 className="px-1 pt-1 text-sm font-semibold tracking-wide text-ink-3 uppercase">Trading results</h2>
-      <div className="grid grid-cols-3 gap-2.5">
-        {[
-          ['Opened today', String(h.today.opened)],
-          ['Closed P/L', money(h.today.closed_profit, '')],
-          ['Failed', String(h.today.failed)],
-        ].map(([l, v]) => (
-          <Card key={l} className="p-3">
-            <span className="block text-xs text-ink-3">{l}</span>
-            <span className="mt-1 block text-lg font-bold tabular">{v}</span>
+      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:gap-5 lg:space-y-0">
+        <Section title="Open trades" action={<Link to="/app/trades" className="text-sm font-semibold text-brand">All trades</Link>}>
+          <Card className="py-1">
+            {h.positions.length ? (
+              <ul className="divide-y divide-line">{h.positions.slice(0, 5).map((p) => <PositionRow key={p.id} p={p} />)}</ul>
+            ) : (
+              <p className="py-6 text-center text-ink-3">No open trades right now.</p>
+            )}
+            {h.positions.length > 5 && <Link to="/app/trades" className="block border-t border-line py-3 text-center text-sm font-semibold text-brand">See the other {h.positions.length - 5}</Link>}
           </Card>
-        ))}
-      </div>
-
-      <Insights channels={h.onboarding.channels} />
-
-      {/* Two balanced columns on wide screens: trades, then plan and next step, beside the signals feed.
-          Phones get one column in reading order: trades, signals, next step, plan. */}
-      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-5 lg:space-y-0">
-        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <Section title="Open trades" action={<Link to="/app/trades" className="text-sm font-semibold text-brand">All trades</Link>}>
-            <Card className="py-1">
-              {h.positions.length ? (
-                <ul className="divide-y divide-line">{h.positions.map((p) => <PositionRow key={p.id} p={p} />)}</ul>
-              ) : (
-                <p className="py-6 text-center text-ink-3">No open trades. They appear here the second a signal is copied.</p>
-              )}
-            </Card>
-          </Section>
-        </div>
-        <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <Section title="Latest signals">
-            <Card className="py-1">
-              {h.signals.length ? (
-                <ul className="divide-y divide-line">
-                  {h.signals.map((s) => (
-                    <li key={s.id}>
-                      <Link to={`/app/signals/${s.id}`} className="-mx-2 flex items-center gap-3 rounded-2xl px-2 py-3 hover:bg-surface-2 active:bg-surface-2">
+        </Section>
+        <Section title="Latest signals">
+          <Card className="py-1">
+            {h.signals.length ? (
+              <ul className="divide-y divide-line">
+                {h.signals.slice(0, 4).map((s) => (
+                  <li key={s.id}>
+                    <Link to={`/app/signals/${s.id}`} className="-mx-2 flex items-center gap-3 rounded-2xl px-2 py-3 hover:bg-surface-2 active:bg-surface-2">
                       <Avatar title={s.channel ?? '?'} size={36} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-semibold">{s.summary || s.kind}</span>
+                        <span className="block truncate text-[15px] font-semibold">{signalTitle(s)}</span>
                         <span className="block truncate text-sm text-ink-3">{s.channel}</span>
                       </span>
                       <span className="shrink-0 text-xs text-ink-3">{ago(s.at)}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="py-6 text-center text-ink-3">Waiting for your channels to post.</p>
-              )}
-            </Card>
-          </Section>
-        </div>
-        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2">
-          {!h.onboarding.real_broker && (
-            <Link to="/app/brokers" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-4">
-              <Badge tone="brand">Practice</Badge>
-              <span className="flex-1 text-[15px]">Trades go to practice money. Next, try a MetaTrader <b>demo</b> account. Going live is up to you, whenever you're comfortable.</span>
-              <ChevronRight className="size-5 text-ink-3" />
-            </Link>
-          )}
-          <PlanCard plan={user?.plan} />
-        </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="py-6 text-center text-ink-3">Waiting for your channels to post.</p>
+            )}
+          </Card>
+        </Section>
       </div>
-      <InstallCard />
     </div>
   )
 }
 
-/** First-time users: the Sandbox, so they can see how PipStream reads signals before anything is at stake.
- *  Shown until they connect a real-money account or hide it; slimmer once they've decoded a signal there. */
-function SandboxWelcome() {
-  const read = (k: string) => { try { return localStorage.getItem(k) === '1' } catch { return false } }
-  const [hidden, setHidden] = useState(() => read('ps.sandbox.hidden'))
-  const tried = read('ps.sandbox.tried')
-  if (hidden) return null
-  const hide = (
-    <button aria-label="Hide sandbox card" className="-m-1 grid size-8 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-surface"
-      onClick={() => { setHidden(true); try { localStorage.setItem('ps.sandbox.hidden', '1') } catch {} }}>
-      <X className="size-4" />
-    </button>
-  )
-  if (tried) {
+/** "Buy XAUUSD" for a new trade; follow-ups keep their short summary ("Close 50%"). */
+const signalTitle = (s: HomeT['signals'][number]) =>
+  s.kind === 'open' && s.side ? `${s.side === 'buy' ? 'Buy' : 'Sell'} ${s.symbol}` : s.summary || s.kind
+
+/** The one thing to do next, never a stack of cards: finish setup, then connect MetaTrader. */
+function NextStep({ h }: { h: HomeT }) {
+  const KEY = 'ps.next.hidden'
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(KEY) === '1' } catch { return false } })
+  const st = h.onboarding.steps
+  if (!h.onboarding.complete) {
     return (
-      <div className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-3 text-[15px]">
-        <span className="grid size-9 place-items-center rounded-full bg-brand-soft text-brand"><FlaskConical className="size-4" /></span>
-        <Link to="/app/sandbox" className="flex-1 font-semibold">Keep practising in the Sandbox</Link>
-        {hide}
-      </div>
+      <Link to={!st.telegram ? '/start/telegram' : !st.channels ? '/start/channels' : '/start/style'} className="flex items-center gap-3 rounded-3xl bg-warn-soft p-4 text-warn">
+        <TriangleAlert className="size-5 shrink-0" />
+        <span className="flex-1">
+          <span className="block font-semibold">{!st.telegram ? 'Connect your Telegram' : !st.channels ? 'Pick a channel to copy' : 'Choose your trade size'}</span>
+          <span className="block text-sm">Finish setting up to start copying.</span>
+        </span>
+        <ChevronRight className="size-5" />
+      </Link>
     )
   }
+  if (h.onboarding.real_broker || hidden) return null
   return (
     <div className="rounded-3xl border border-brand/30 bg-brand-soft p-4">
       <div className="flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand text-brand-ink"><FlaskConical className="size-5" /></span>
-        <div className="min-w-0 flex-1">
-          <div className="text-lg font-bold">New here? Start in the Sandbox</div>
-          <p className="mt-0.5 text-[15px] text-ink-2">Paste any signal and see exactly how PipStream reads it, or post signals in a Telegram channel of your own and copy them to a practice or demo account. <b className="text-ink">No real money, nothing is traded.</b></p>
-        </div>
-        {hide}
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">You're on practice money</span>
+          <span className="mt-0.5 block text-[15px] text-ink-2">Watch how your channels do. When you're ready, connect MetaTrader. A free demo account is the best place to start.</span>
+        </span>
+        <button aria-label="Hide" className="-m-1 grid size-8 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-surface"
+          onClick={() => { setHidden(true); try { localStorage.setItem(KEY, '1') } catch {} }}>
+          <X className="size-4" />
+        </button>
       </div>
-      <Link to="/app/sandbox" className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-brand font-semibold text-brand-ink">
-        Try a signal <ChevronRight className="size-4" />
-      </Link>
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+        <Link to="/app/brokers" className="inline-flex h-11 items-center rounded-2xl bg-brand px-5 font-semibold text-brand-ink">Connect MetaTrader</Link>
+        <Link to="/app/guide" className="text-sm font-semibold text-brand">Watch the 1-minute guide</Link>
+      </div>
     </div>
   )
 }
@@ -273,62 +228,5 @@ function ConfirmEmailNote({ email }: { email: string }) {
         {state !== 'idle' && state !== 'busy' && state !== 'sent' && <span className="block text-down">{state}</span>}
       </span>
     </div>
-  )
-}
-
-/** Beta notice; can be hidden on this device. */
-function BetaNote() {
-  const [hidden, setHidden] = useState(() => {
-    try {
-      return localStorage.getItem('ps.beta.hidden') === '1'
-    } catch {
-      return false
-    }
-  })
-  if (hidden) return null
-  return (
-    <div className="flex items-start gap-3 rounded-3xl border border-warn/30 bg-warn-soft p-4 text-sm">
-      <FlaskConical className="mt-0.5 size-5 shrink-0 text-warn" />
-      <span className="flex-1 text-ink-2">
-        <b className="text-warn">PipStream is in beta.</b> Signals are copied to your Practice account by default, and things may change as we improve. <button className="font-semibold text-brand underline" onClick={() => openFeedback()}>Tell us what you think.</button>
-      </span>
-      <button
-        aria-label="Hide beta notice"
-        className="-m-1 grid size-8 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-surface"
-        onClick={() => {
-          setHidden(true)
-          try {
-            localStorage.setItem('ps.beta.hidden', '1')
-          } catch {}
-        }}
-      >
-        <X className="size-4" />
-      </button>
-    </div>
-  )
-}
-
-/** The setup guide: a big card while someone is still setting up or testing, then a slim link. */
-function GuideCard({ fresh }: { fresh: boolean }) {
-  if (!fresh) {
-    return (
-      <Link to="/app/guide" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-3 text-[15px]">
-        <span className="grid size-9 place-items-center rounded-full bg-brand-soft text-brand"><Play className="ml-0.5 size-4" fill="currentColor" /></span>
-        <span className="flex-1 font-semibold">Setup guide and test signals</span>
-        <ChevronRight className="size-5 text-ink-3" />
-      </Link>
-    )
-  }
-  return (
-    <Link to="/app/guide" className="flex items-center gap-4 overflow-hidden rounded-3xl border border-brand/30 bg-brand-soft p-4">
-      <span className="anim-pulse grid size-14 shrink-0 place-items-center rounded-full bg-brand text-white shadow-card">
-        <Play className="ml-1 size-6" fill="currentColor" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-bold text-ink">Watch the 1-minute setup guide</span>
-        <span className="block text-sm text-ink-2">Connect Telegram and MetaTrader 5, set your copy settings, then test signals in your own private channel.</span>
-      </span>
-      <ChevronRight className="size-5 shrink-0 text-brand" />
-    </Link>
   )
 }

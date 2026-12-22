@@ -9,9 +9,9 @@ import { ApiError, post } from '../../lib/api'
 type Kind = 'paper' | 'metaapi' | 'mt5_bridge' | 'deriv_options'
 
 const OPTIONS: { id: Kind; title: string; blurb: string; tag?: string }[] = [
-  { id: 'paper', title: 'Practice money', blurb: 'A $10,000 practice account. Every signal is copied, nothing is real.', tag: 'Recommended to start' },
+  { id: 'paper', title: 'Practice money', blurb: 'A $10,000 practice account. Signals are copied, but no real money is used.', tag: 'Recommended to start' },
   { id: 'metaapi', title: 'MetaTrader 4 or 5', blurb: 'Exness, IC Markets, XM, HFM and any broker on MT4 or MT5.' },
-  { id: 'deriv_options', title: 'Deriv', blurb: 'Rise/Fall and other options with your Deriv API token.' },
+  { id: 'deriv_options', title: 'Deriv', blurb: 'Options trading with your Deriv account.' },
 ]
 
 export function BrokerForm({ kind, onSaved }: { kind: Exclude<Kind, 'paper'>; onSaved: () => void }) {
@@ -112,7 +112,7 @@ export default function Broker() {
     <Step
       step={5}
       title="Where should trades go?"
-      subtitle="Start on practice money, then a MetaTrader demo account. Use a live account only when you are comfortable: that is your decision, never a requirement."
+      subtitle="Start with practice money. You can connect a broker any time, and real money is always your choice."
       action={
         pick === 'paper' || saved ? (
           <Button block onClick={() => nav('/start/style')}>

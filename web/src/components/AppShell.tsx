@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useQueryClient } from '@tanstack/react-query'
-import { CirclePlay, CreditCard, FileSearch, FlaskConical, Globe, History, Home, Inbox, Info, Landmark, Layers, List, LogOut, Radio, RadioTower, ScrollText, Settings, Shield, ShieldCheck, Sparkles } from 'lucide-react'
+import { ChevronLeft, CirclePlay, CreditCard, Home, Inbox, Landmark, List, LogOut, Radio, Settings, Shield } from 'lucide-react'
 import { useState } from 'react'
 import { FeedbackButton, FeedbackHost } from './Feedback'
 import type { ReactNode } from 'react'
@@ -18,22 +18,12 @@ const TABS = [
   { to: '/app/alerts', label: 'Inbox', icon: Inbox },
   { to: '/app/settings', label: 'Settings', icon: Settings },
 ]
-// The logs; on phones they are reached from Settings.
-export const LOGS = [
-  { to: '/app/signal-log', label: 'Signal log', icon: RadioTower },
-  { to: '/app/trade-log', label: 'Trade log', icon: ScrollText },
-  { to: '/app/position-log', label: 'Position log', icon: Layers },
-  { to: '/app/parsing-log', label: 'Parsing log', icon: FileSearch },
-]
-// Reached from Settings on phones; listed in the sidebar on bigger screens.
+// In the sidebar on bigger screens; on phones these are in Settings. Everything else (history,
+// Sandbox, security, what's new) lives in Settings only, to keep the menu short.
 const MORE = [
-  { to: '/app/sandbox', label: 'Sandbox', icon: FlaskConical },
-  { to: '/app/activity', label: 'Activity log', icon: History },
   { to: '/app/brokers', label: 'Brokers', icon: Landmark },
-  { to: '/app/security', label: 'Security', icon: ShieldCheck },
   { to: '/app/billing', label: 'Plan & billing', icon: CreditCard },
   { to: '/app/guide', label: 'Setup guide', icon: CirclePlay },
-  { to: '/app/whats-new', label: "What's new", icon: Sparkles },
 ]
 
 /** Sign out and land on the home page. Used by the app and the admin console. */
@@ -84,17 +74,9 @@ export function AppShell({ badge }: { badge?: number }) {
         </div>
         <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4">
           {TABS.map((t) => side(t.to, t.label, t.icon, t.end, t.label === 'Inbox' ? badge : undefined))}
-          <span className="mt-4 mb-1 px-3 text-xs font-semibold tracking-wide text-ink-3 uppercase">Logs</span>
-          {LOGS.map((t) => side(t.to, t.label, t.icon))}
-          <span className="mt-4 mb-1 px-3 text-xs font-semibold tracking-wide text-ink-3 uppercase">Account</span>
+          <div className="my-2 border-t border-line" />
           {MORE.map((t) => side(t.to, t.label, t.icon))}
           <FeedbackButton />
-          <Link to="/" state={{ site: true }} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold text-ink-2 hover:bg-surface-2">
-            <Globe className="size-5" /> PipStream website
-          </Link>
-          <Link to="/how-it-works" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold text-ink-2 hover:bg-surface-2">
-            <Info className="size-5" /> How PipStream works
-          </Link>
           <div className="mt-auto space-y-3 pt-4">
             {isAdmin(user) && user?.admin_path && side(user.admin_path, 'Admin console', Shield)}
             <div className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5">
@@ -164,12 +146,16 @@ function LegalUpdate() {
   )
 }
 
-export function Page({ title, right, children }: { title: ReactNode; right?: ReactNode; children: ReactNode }) {
+/** `back`: a page opened from another one gets an arrow to it. */
+export function Page({ title, right, back, children }: { title: ReactNode; right?: ReactNode; back?: string; children: ReactNode }) {
   return (
     <div className="anim-rise px-4 md:px-0">
       {/* stays at the top while the page scrolls */}
       <header className="page-bar flex items-center justify-between gap-3">
-        <h1 className="text-[26px] font-bold tracking-tight md:text-3xl">{title}</h1>
+        <div className="flex min-w-0 items-center gap-1">
+          {back && <Link to={back} aria-label="Back" className="-ml-2 grid size-10 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-surface-2"><ChevronLeft className="size-6" /></Link>}
+          <h1 className="text-[26px] leading-tight font-bold tracking-tight md:text-3xl">{title}</h1>
+        </div>
         {right}
       </header>
       <div className="space-y-4">{children}</div>

@@ -7,6 +7,16 @@ export type Release = { version: string; date: string; title: string; items: str
 
 export const RELEASES: Release[] = [
   {
+    version: '0.8',
+    date: '2026-12-22',
+    title: 'A simpler app',
+    items: [
+      'Home now shows just your status, today\'s result and open trades.',
+      'Channel settings are in plain words, with rarely used options tucked away.',
+      'A shorter menu. All your logs are now in Settings, under History.',
+    ],
+  },
+  {
     version: '0.7',
     date: '2026-12-16',
     title: 'See every post, and why',

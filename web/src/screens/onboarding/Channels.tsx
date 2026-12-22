@@ -71,7 +71,7 @@ export default function Channels() {
       step={fromApp ? undefined : 3}
       back={fromApp ? '/app/channels' : false}
       title="Which chats should we copy?"
-      subtitle="These are the channels and groups on your Telegram. Pick the ones that post trading signals."
+      subtitle="Pick the channels or groups that post trading signals."
       action={
         <Button block busy={busy} disabled={!fresh.length && !already} onClick={() => (fresh.length ? follow() : nav(fromApp ? '/app/channels' : '/start/test'))}>
           {fresh.length ? `Copy ${fresh.length} chat${fresh.length > 1 ? 's' : ''}` : already ? 'Continue' : 'Pick at least one'}

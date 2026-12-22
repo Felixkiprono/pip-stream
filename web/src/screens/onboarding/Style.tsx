@@ -11,7 +11,23 @@ import type { MyChannel, Rule, Style as StyleT } from '../../lib/types'
 
 const LEVEL: Record<string, number> = { careful: 1, balanced: 2, bold: 3, fixed: 0 }
 
-export function StylePicker({ value, onChange, styles }: { value: string; onChange: (s: Rule['style']) => void; styles: StyleT[] }) {
+/** `compact`: four buttons with the chosen one explained below, for the channel settings. */
+export function StylePicker({ value, onChange, styles, compact }: { value: string; onChange: (s: Rule['style']) => void; styles: StyleT[]; compact?: boolean }) {
+  if (compact) {
+    return (
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          {styles.map((s) => (
+            <button key={s.id} type="button" onClick={() => onChange(s.id)} aria-pressed={value === s.id}
+              className={clsx('min-h-11 rounded-xl border-2 bg-surface px-3 text-[15px] font-semibold', value === s.id ? 'border-brand text-brand' : 'border-line')}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-sm text-ink-3">{styles.find((s) => s.id === value)?.blurb}</p>
+      </div>
+    )
+  }
   return (
     <div className="space-y-2.5">
       {styles.map((s) => (
@@ -76,7 +92,7 @@ export default function Style() {
     <Step
       step={6}
       title="How big should each trade be?"
-      subtitle={`PipStream sizes every copy from your balance and the signal's stop loss. This applies to your ${n || ''} channel${n === 1 ? '' : 's'}; you can change it per channel later.`}
+      subtitle="Pick how much to risk on each signal. Not sure? Keep Balanced. You can change it any time."
       action={
         <Button block busy={busy} disabled={!n} onClick={save}>
           Use {styles.data?.styles.find((s) => s.id === style)?.label ?? 'this'} style

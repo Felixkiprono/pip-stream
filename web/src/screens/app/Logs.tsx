@@ -108,8 +108,7 @@ export function SignalLog() {
   const first = q.data?.pages[0]
   const rows: SignalRow[] = q.data?.pages.flatMap((p) => p.rows) ?? []
   return (
-    <Page title="Signal log">
-      <p className="text-[15px] text-ink-2">Every signal PipStream read from your channels and what happened to it. Open one for its step-by-step trace.</p>
+    <Page title="All signals" back="/app/history">
       <AccountChips accounts={first?.accounts.map((a) => ({ id: a.id, label: a.label, practice: a.kind === 'practice' }))} value={account} onChange={setAccount} />
       <Chips label="Outcome" value={status} onChange={setStatus} items={OUTCOME_TABS.map(([k, l]) => [k, l, first?.counts?.[k || 'all']])} />
       {status === 'ignored' && <IgnoredNote />}
@@ -188,13 +187,13 @@ export function ParsingLog() {
     } finally { setBusy(false) }
   }
   return (
-    <Page title="Parsing log">
+    <Page title="Posts not copied" back="/app/history">
       <p className="text-[15px] text-ink-2">Posts from your channels that weren't copied, and why.</p>
       <Chips label="Show" value={tab} onChange={setTab} items={PARSE_TABS.filter(([k]) => !(hidden && k === 'chatter')).map(([k, l]) => [k, l, counts[k]])} />
       {first && (hidden ? (
         <p className="text-sm text-ink-3">Chat & promo posts are hidden. <button disabled={busy} className="font-semibold text-brand" onClick={() => setNoise(false)}>Show them again</button></p>
       ) : tab === 'chatter' && (
-        <p className="text-sm text-ink-3">Don't need these? <button disabled={busy} className="font-semibold text-brand" onClick={() => setNoise(true)}>Hide chat & promo posts</button> from your logs. Missed signals are always shown.</p>
+        <p className="text-sm text-ink-3">Don't need these? <button disabled={busy} className="font-semibold text-brand" onClick={() => setNoise(true)}>Hide chat & promo posts</button> from here. Missed signals are always shown.</p>
       ))}
       {!!first?.channels.length && first.channels.length > 1 && (
         <Chips label="Channel" value={channel} onChange={setChannel} items={[['', 'All channels'], ...first.channels.map((c) => [c.id, c.title] as [string, string])]} />
@@ -286,8 +285,7 @@ export function TradeLog() {
   const at = (t: Position) => (status === 'closed' && t.closed_at ? t.closed_at : t.opened_at)
   const c = first?.counts
   return (
-    <Page title="Trade log">
-      <p className="text-[15px] text-ink-2">Every trade PipStream placed for you, by day. Open one for the signal and orders behind it.</p>
+    <Page title="All trades" back="/app/history">
       <AccountChips accounts={first?.accounts} value={account} onChange={setAccount} />
       <Chips label="Status" value={status} onChange={setStatus} items={[['', 'All', c && c.open + c.closed], ['open', 'Open', c?.open], ['closed', 'Closed', c?.closed]]} />
       {!first ? <Spinner /> : !rows.length ? (
@@ -351,7 +349,7 @@ function GroupRow({ g }: { g: Group }) {
         {open ? <ChevronDown className="size-4 shrink-0 text-ink-3" /> : <ChevronRight className="size-4 shrink-0 text-ink-3" />}
         <Side side={g.side} symbol={g.symbol} />
         <span className="min-w-0 flex-1 truncate text-xs text-ink-3">
-          {g.positions} {g.positions === 1 ? 'position' : 'positions'}
+          {g.positions} {g.positions === 1 ? 'trade' : 'trades'}
           {g.open ? <> · <span className="font-semibold text-brand">{g.open} open</span></> : ' · all closed'}
           {g.channel && ` · ${g.channel}`}
         </span>
@@ -361,7 +359,7 @@ function GroupRow({ g }: { g: Group }) {
       {open && (
         <div className="border-t border-line bg-surface-2/40 px-3 pt-1 pb-3 pl-10">
           <table className="w-full text-xs">
-            <thead className="text-left text-ink-3"><tr><th className="py-1.5 font-semibold">Leg</th><th className="py-1.5 font-semibold">Lots</th><th className="py-1.5 text-right font-semibold">Entry</th><th className="py-1.5 text-right font-semibold">Exit</th><th className="py-1.5 text-right font-semibold">P&amp;L</th><th className="py-1.5 pl-3 font-semibold">Status</th></tr></thead>
+            <thead className="text-left text-ink-3"><tr><th className="py-1.5 font-semibold">Trade</th><th className="py-1.5 font-semibold">Lots</th><th className="py-1.5 text-right font-semibold">Entry</th><th className="py-1.5 text-right font-semibold">Exit</th><th className="py-1.5 text-right font-semibold">P&amp;L</th><th className="py-1.5 pl-3 font-semibold">Status</th></tr></thead>
             <tbody className="divide-y divide-line">
               {g.legs.map((p) => (
                 <tr key={p.id}>
@@ -375,7 +373,7 @@ function GroupRow({ g }: { g: Group }) {
               ))}
             </tbody>
           </table>
-          <Link to={`/app/activity/${g.signal_id}`} className="mt-2 inline-flex items-center gap-0.5 text-xs font-semibold text-brand">Inspect the signal <ChevronRight className="size-3.5" /></Link>
+          <Link to={`/app/activity/${g.signal_id}`} className="mt-2 inline-flex items-center gap-0.5 text-xs font-semibold text-brand">See the full record <ChevronRight className="size-3.5" /></Link>
         </div>
       )}
     </li>
@@ -398,12 +396,11 @@ export function PositionLog() {
   const groups = q.data?.pages.flatMap((p) => p.groups) ?? []
   const c = first?.counts
   return (
-    <Page title="Position log">
-      <p className="text-[15px] text-ink-2">Your positions grouped by the signal that opened them. A signal stays open while any of its legs is open.</p>
+    <Page title="Trades by signal" back="/app/history">
       <AccountChips accounts={first?.accounts} value={account} onChange={setAccount} />
       <Chips label="Status" value={status} onChange={setStatus} items={[['', 'All', c?.all], ['open', 'Open', c?.open], ['closed', 'Closed', c?.closed]]} />
       {!first ? <Spinner /> : !groups.length ? (
-        <Card><p className="py-6 text-center text-ink-3">No positions here yet.</p></Card>
+        <Card><p className="py-6 text-center text-ink-3">No trades here yet.</p></Card>
       ) : (
         <Card className="p-0"><ul className="divide-y divide-line">{groups.map((g) => <GroupRow key={g.signal_id} g={g} />)}</ul></Card>
       )}

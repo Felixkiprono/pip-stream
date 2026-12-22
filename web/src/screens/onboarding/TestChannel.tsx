@@ -35,7 +35,7 @@ export default function TestChannel() {
       step={4}
       back="/start/channels"
       title="Test your channel"
-      subtitle="Post a test signal in your channel and watch PipStream read it and build the trade, live. It's a practice run: nothing is traded."
+      subtitle="See PipStream read a signal from your channel. Nothing is traded. You can skip this."
       action={
         <Button block variant={ok ? 'primary' : 'ghost'} onClick={() => nav('/start/broker')}>
           {ok ? 'Looks good, continue' : 'Skip for now'}

@@ -25,7 +25,7 @@ export function money(v: number | null | undefined, currency = 'USD'): string {
 
 export function price(v: number | null | undefined): string {
   if (v === null || v === undefined) return '—'
-  return String(+v.toFixed(5))
+  return String(+Number(v).toFixed(5)) // the database can send prices as text
 }
 
 export function initials(title: string): string {

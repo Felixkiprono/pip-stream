@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, Plus, SlidersHorizontal, Zap } from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus, Zap } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Page } from '../../components/AppShell'
@@ -8,13 +8,12 @@ import { Sheet } from '../../components/Install'
 import { Avatar, Badge, Button, Card, ErrorNote, Spinner, Toggle } from '../../components/ui'
 import { api, del } from '../../lib/api'
 import { saveRule } from '../../lib/rules'
-import { ago } from '../../lib/format'
 import type { Broker, MyChannel, Rule, Style } from '../../lib/types'
 import { StylePicker } from '../onboarding/Style'
 
 const MODE: Record<Rule['mode'], [string, 'brand' | 'warn' | 'up']> = {
   paper: ['Practice', 'brand'],
-  shadow: ['Watch only', 'warn'],
+  shadow: ['Watching only', 'warn'],
   live: ['Live', 'up'],
 }
 
@@ -44,27 +43,43 @@ function Switch({ title, hint, on, onChange }: { title: string; hint: string; on
 
 function NumberField({ title, unit, hint, value, onChange, placeholder }: { title: string; unit: string; hint: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
   return (
-    <label className="text-sm">
+    <label className="block text-sm">
       <span className="mb-1 block font-medium">{title}</span>
       <span className="flex items-center gap-2">
         <input inputMode="decimal" placeholder={placeholder} className={INPUT} value={value} onChange={(e) => onChange(num(e.target.value))} aria-label={`${title} in ${unit}`} />
-        <span className="text-ink-3">{unit}</span>
+        <span className="whitespace-nowrap text-ink-3">{unit}</span>
       </span>
       <span className="mt-1 block text-ink-3">{hint}</span>
     </label>
   )
 }
 
-/** A one-line summary of a channel's protection settings, shown in the list so they're never hidden. */
+const STYLE_NAME: Record<Rule['style'], string> = { careful: 'Careful', balanced: 'Balanced', bold: 'Bold', fixed: 'Fixed size', custom: 'Custom' }
+
+/** One plain line under a channel: its trade size and its protection, so they're never hidden. */
 export function protectionSummary(r: Rule | null): string {
   if (!r) return ''
   const l = r.limits ?? {}
   return [
-    l.require_sl === false ? 'SL optional' : 'SL required',
-    l.be_after_tp1 ? 'BE after TP1' : null,
-    l.trail_pips ? `trail ${l.trail_pips} pips` : null,
-    l.max_open_trades ? `max ${l.max_open_trades} open` : null,
+    r.style === 'fixed' && r.fixed_lots ? `${r.fixed_lots} lots` : STYLE_NAME[r.style],
+    l.require_sl === false ? 'stop loss not required' : 'stop loss required',
+    l.be_after_tp1 ? 'protects profit' : null,
+    l.trail_pips ? 'stop follows price' : null,
   ].filter(Boolean).join(' · ')
+}
+
+/** Settings most people never touch. Closed by default; the count shows when something in here is on. */
+function MoreOptions({ on, children }: { on: number; children: ReactNode }) {
+  return (
+    <details className="group rounded-2xl bg-surface-2 p-3">
+      <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold [&::-webkit-details-marker]:hidden">
+        <span className="flex-1">More options</span>
+        {on > 0 && <Badge tone="brand">{on} on</Badge>}
+        <ChevronDown className="size-5 text-ink-3 transition group-open:rotate-180" />
+      </summary>
+      <div className="mt-4 space-y-4">{children}</div>
+    </details>
+  )
 }
 
 function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onClose: () => void; initialTab?: 'settings' | 'test' }) {
@@ -157,53 +172,55 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
           <div className="flex items-center gap-3 rounded-2xl bg-warn-soft p-3 text-warn">
             <Zap className="size-5 shrink-0" />
             <span className="flex-1 text-sm font-semibold">
-              {selected?.money?.kind === 'demo' ? 'Copy into this demo account (demo money only)' : 'Live trading: real orders with real money'}
+              {selected?.money?.kind === 'demo' ? 'Place trades in this demo account' : 'Place real trades with real money'}
             </span>
             <Toggle on={live} onChange={setLive} label="Live trading" />
           </div>
         )}
 
-        <Section title="Stop loss and take profit">
-          <Switch title="Require a stop loss" hint="Skip signals that come without a stop loss. Recommended." on={requireSl} onChange={setRequireSl} />
-          <Switch title="Break-even after TP1" hint="When TP1 is hit, the other trades of that signal move their stop loss to entry plus your BE+ pips." on={beTp1} onChange={setBeTp1} />
-          <div className="grid grid-cols-2 gap-3">
-            <NumberField title={'"BE+" keeps'} unit="pips" hint="profit kept when moving to break-even" value={bePlus} onChange={setBePlus} />
-            <NumberField title="Trailing stop" unit="pips" placeholder="Off" hint="Follows price once in profit. Gold: 50 pips = $5" value={trail} onChange={setTrail} />
-          </div>
-          <NumberField title="Max distance from entry" unit="pips" placeholder="Any" hint="Skip the signal if price has already moved further than this from its entry" value={maxDist} onChange={setMaxDist} />
-        </Section>
-
-        <Section title="Trade size and positions">
-          <StylePicker value={style} onChange={setStyle} styles={styles.data?.styles ?? []} />
+        <Section title="Trade size">
+          <StylePicker compact value={style} onChange={setStyle} styles={styles.data?.styles ?? []} />
           {style === 'fixed' && (
-            <NumberField title="Lot size per signal" unit="lots" hint="Split across the channel's TPs: 0.03 gives three 0.01 trades (TP1, TP2, runner)." value={lots} onChange={setLots} />
+            <NumberField title="Lots for each signal" unit="lots" hint="Shared between the signal's targets. Each trade is at least 0.01, so 0.02 can become two trades." value={lots} onChange={setLots} />
           )}
-          <Switch title="Use the lot size the channel posts" hint='When a post says "USE 0.05", trade 0.05 lots, never more than your max lot.' on={chanLots} onChange={setChanLots} />
-          <div className="grid grid-cols-2 gap-3">
-            <NumberField title="Max lot" unit="lots" placeholder={c.rule?.max_lot ? String(c.rule.max_lot) : 'Style default'} hint="Largest size for one signal" value={maxLot} onChange={setMaxLot} />
-            <NumberField title="Max open trades" unit="signals" placeholder={lim.max_open_trades ? String(lim.max_open_trades) : 'Style default'} hint="New signals are skipped until one closes" value={maxOpen} onChange={setMaxOpen} />
-          </div>
-          <NumberField title="Daily loss limit" unit="account currency" placeholder="Off" hint="Stop opening new trades for the day once today's loss reaches this" value={dailyLoss} onChange={setDailyLoss} />
         </Section>
 
-        <Section title="When the channel">
-          <Switch title={'Posts "BUY NOW" / "SELL NOW" first'} hint="Enter straight away with a safety stop loss. The SL/TP post then sets the real levels; if none comes in 3 minutes we tell you." on={onNow} onChange={setOnNow} />
-          {onNow && <NumberField title="Safety stop loss" unit="pips" hint="Gold: 100 pips = $10 of price" value={safety} onChange={setSafety} />}
-          <Switch title="Deletes a post" hint="Unfilled orders are always cancelled. On: running trades are closed too." on={onDelete} onChange={setOnDelete} />
-          <Switch title="Ask me before each trade" hint='The PipStream bot asks "Copy it?" on Telegram. No answer in 5 minutes: skipped.' on={askFirst} onChange={setAskFirst} />
+        <Section title="Stop loss and take profit">
+          <Switch title="Only copy signals with a stop loss" hint="Recommended. Signals without one are skipped." on={requireSl} onChange={setRequireSl} />
+          <Switch title="Protect profit after the first target" hint={`When TP1 is hit, the stop loss on the rest moves to your entry price${Number(bePlus) > 0 ? ` plus ${bePlus} pips` : ''}.`} on={beTp1} onChange={setBeTp1} />
+          <NumberField title="Stop loss follows the price" unit="pips" placeholder="Off" hint="Stays this far behind while you're in profit. On gold, 50 pips is $5." value={trail} onChange={setTrail} />
         </Section>
+
+        <Section title="Limits">
+          <div className="grid grid-cols-2 gap-3">
+            <NumberField title="Most open at once" unit="signals" placeholder={lim.max_open_trades ? String(lim.max_open_trades) : 'Auto'} hint="New signals are skipped until one closes" value={maxOpen} onChange={setMaxOpen} />
+            <NumberField title="Stop after losing" unit="a day" placeholder="Off" hint="In your account's money" value={dailyLoss} onChange={setDailyLoss} />
+          </div>
+        </Section>
+
+        <MoreOptions on={[askFirst, onNow, onDelete, !!Number(maxDist), !!Number(maxLot)].filter(Boolean).length}>
+          <Switch title="Ask me before each trade" hint="We ask on Telegram. No answer in 5 minutes means no trade." on={askFirst} onChange={setAskFirst} />
+          <Switch title={'Trade right away on "BUY NOW"'} hint="Enters with a safety stop loss, then uses the channel's own levels when they are posted." on={onNow} onChange={setOnNow} />
+          {onNow && <NumberField title="Safety stop loss" unit="pips" hint="On gold, 100 pips is $10" value={safety} onChange={setSafety} />}
+          <Switch title="Close my trade if the post is deleted" hint="Orders that haven't opened yet are always cancelled." on={onDelete} onChange={setOnDelete} />
+          <Switch title="Use the lot size the channel posts" hint='For posts like "USE 0.05". Never more than your largest size.' on={chanLots} onChange={setChanLots} />
+          <NumberField title="Largest size for one signal" unit="lots" placeholder={c.rule?.max_lot ? String(c.rule.max_lot) : 'Auto'} hint="No signal goes above this" value={maxLot} onChange={setMaxLot} />
+          <NumberField title="Skip if the price has moved" unit="pips" placeholder="Any" hint="Skips the signal when price is already further than this from its entry" value={maxDist} onChange={setMaxDist} />
+          <NumberField title="Profit to keep when protecting" unit="pips" hint={'How far past your entry the stop loss goes after the first target, or when a post says "BE+"'} value={bePlus} onChange={setBePlus} />
+        </MoreOptions>
         <ErrorNote>{err}</ErrorNote>
       </div>
       <div className="mt-3 grid grid-cols-[auto_1fr] gap-2">
         <Button
           variant="danger"
           onClick={async () => {
+            if (!window.confirm(`Stop following ${c.title}? No new trades will be copied from it.`)) return
             await del(`channels/${c.id}`)
             qc.invalidateQueries({ queryKey: ['channels'] })
             onClose()
           }}
         >
-          Stop
+          Remove
         </Button>
         <Button busy={busy} onClick={save}>
           Save
@@ -238,13 +255,11 @@ export default function Channels() {
                   <Avatar title={c.title} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{c.title}</span>
-                    <span className="flex flex-wrap items-center gap-1.5 text-sm text-ink-3">
+                    <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-ink-3">
                       {c.rule && !c.rule.enabled ? <Badge>Off</Badge> : c.rule && <Badge tone={MODE[c.rule.mode][1]}>{MODE[c.rule.mode][0]}</Badge>}
-                      {c.rule && <span className="capitalize">{c.rule.style}</span>}
-                      <span>· {c.signals_7d} signals this week</span>
-                      {c.last_signal_at && <span>· last {ago(c.last_signal_at)}</span>}
+                      <span>{c.signals_7d ? `${c.signals_7d} signal${c.signals_7d === 1 ? '' : 's'} this week` : 'No signals this week'}</span>
                     </span>
-                    {c.rule && <span className="mt-0.5 flex items-center gap-1 text-sm text-ink-2"><SlidersHorizontal className="size-3.5" /> {protectionSummary(c.rule)}</span>}
+                    {c.rule && <span className="mt-0.5 block text-sm text-ink-2">{protectionSummary(c.rule)}</span>}
                   </span>
                   <ChevronRight className="size-5 text-ink-3" />
                 </button>
@@ -254,7 +269,7 @@ export default function Channels() {
         </Card>
       ) : null}
       {q.data?.channels.length ? (
-        <p className="px-1 text-sm text-ink-3">Tap a channel to set its <b>stop loss, take profit and trade size</b>, or to <b>test</b> that it copies properly.</p>
+        <p className="px-1 text-sm text-ink-3">Tap a channel to change its <b>trade size, stop loss and take profit</b>, or to test it.</p>
       ) : q.isLoading ? null : (
         <p className="rounded-3xl bg-surface-2 p-6 text-center text-ink-2">You're not copying any channel yet.</p>
       )}

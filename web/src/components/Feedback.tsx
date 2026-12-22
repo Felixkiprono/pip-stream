@@ -129,28 +129,22 @@ const STATUS: Record<string, [string, 'neutral' | 'brand' | 'warn' | 'up']> = {
 export function MyFeedback() {
   const q = useQuery({ queryKey: ['feedback'], queryFn: () => api<{ feedback: Fb[] }>('feedback') })
   const items = q.data?.feedback ?? []
+  if (!items.length) return null
   return (
     <Card className="py-1">
-      {!items.length ? (
-        <div className="flex items-center gap-3 py-3">
-          <span className="flex-1 text-sm text-ink-3">Nothing sent yet. Tell us what's confusing or what you'd like next.</span>
-          <FeedbackButton className="shrink-0 text-brand" label="Write" />
-        </div>
-      ) : (
-        <ul className="divide-y divide-line">
-          {items.map((f) => (
-            <li key={f.id} className="py-3 text-sm">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold">{f.reference}</span>
-                <Badge tone={STATUS[f.status]?.[1] ?? 'neutral'}>{STATUS[f.status]?.[0] ?? f.status}</Badge>
-                <span className="ml-auto text-xs text-ink-3">{new Date(f.created_at).toLocaleDateString()}</span>
-              </div>
-              <p className="mt-1 line-clamp-2 text-ink-2">{f.message}</p>
-              {f.reply && <p className="mt-1.5 rounded-xl bg-surface-2 p-2.5 text-ink-2"><b>PipStream:</b> {f.reply}</p>}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="divide-y divide-line">
+        {items.map((f) => (
+          <li key={f.id} className="py-3 text-sm">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold">{f.reference}</span>
+              <Badge tone={STATUS[f.status]?.[1] ?? 'neutral'}>{STATUS[f.status]?.[0] ?? f.status}</Badge>
+              <span className="ml-auto text-xs text-ink-3">{new Date(f.created_at).toLocaleDateString()}</span>
+            </div>
+            <p className="mt-1 line-clamp-2 text-ink-2">{f.message}</p>
+            {f.reply && <p className="mt-1.5 rounded-xl bg-surface-2 p-2.5 text-ink-2"><b>PipStream:</b> {f.reply}</p>}
+          </li>
+        ))}
+      </ul>
     </Card>
   )
 }

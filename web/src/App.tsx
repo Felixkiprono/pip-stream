@@ -34,6 +34,8 @@ import HistoryScreen, { HistoryDetail } from './screens/app/History'
 import SecurityScreen from './screens/app/Security'
 import SandboxScreen from './screens/app/Sandbox'
 import HostingScreen from './screens/app/Hosting'
+import ResultsScreen from './screens/app/Results'
+import RecordsScreen from './screens/app/Records'
 import WhatsNewScreen from './screens/app/WhatsNew'
 import { ParsingLog, PositionLog, SignalLog, TradeLog } from './screens/app/Logs'
 
@@ -141,6 +143,8 @@ export default function App() {
           <Route path="billing" element={<BillingScreen />} />
           <Route path="brokers" element={<BrokersScreen />} />
           <Route path="guide" element={<AppGuide />} />
+          <Route path="results" element={<ResultsScreen />} />
+          <Route path="history" element={<RecordsScreen />} />
           <Route path="signal-log" element={<SignalLog />} />
           <Route path="trade-log" element={<TradeLog />} />
           <Route path="position-log" element={<PositionLog />} />

@@ -288,13 +288,13 @@ function Settings({ t }: { t: number }) {
       )}
       <div className="space-y-1.5 rounded-xl bg-surface-2 p-2">
         <div className="flex items-center gap-2">
-          <span className="flex-1 font-semibold">Enter on "BUY NOW" / "SELL NOW"</span>
+          <span className="flex-1 font-semibold">Trade right away on "BUY NOW"</span>
           <Switch on={nowOn} pressed={tap(t, 3600)} />
         </div>
         {nowOn && (
           <div className="anim-rise grid grid-cols-2 gap-1.5 text-[9.5px]">
             <span><span className="block font-semibold">Safety stop loss</span><span className="mt-0.5 flex h-6 items-center rounded-md border border-line bg-surface px-1.5 font-mono">100 <span className="ml-auto font-sans text-ink-3">pips</span></span></span>
-            <span><span className="block font-semibold">"BE+" keeps</span><span className="mt-0.5 flex h-6 items-center rounded-md border border-line bg-surface px-1.5 font-mono">10 <span className="ml-auto font-sans text-ink-3">pips</span></span></span>
+            <span><span className="block font-semibold">Profit to keep</span><span className="mt-0.5 flex h-6 items-center rounded-md border border-line bg-surface px-1.5 font-mono">10 <span className="ml-auto font-sans text-ink-3">pips</span></span></span>
           </div>
         )}
       </div>

@@ -9,7 +9,7 @@ const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefin
 /** What changed in PipStream, newest first, in plain words. Entries live in lib/releases.ts. */
 export default function WhatsNew() {
   return (
-    <Page title="What's new" right={<BetaPill className="md:hidden" />}>
+    <Page title="What's new" back="/app/settings" right={<BetaPill className="md:hidden" />}>
       {RELEASES.map((r, i) => (
         <Card key={r.version} className="space-y-3">
           <div>

@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleX, Loader2, Activity, FlaskConical, Radio } from 'lucide-react'
+import { CheckCircle2, CircleX, Loader2, Activity, FlaskConical } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, post } from '../lib/api'
 import type { Broker } from '../lib/types'
@@ -12,28 +12,13 @@ export type Ping = { broker_id: string; label: string; online: boolean; ms: numb
 export function BrokerTest({ broker, auto }: { broker: Broker; auto?: boolean }) {
   const [test, setTest] = useState<Test | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [busy, setBusy] = useState<null | 'conn' | 'order' | 'ping'>(null)
-  const [ping, setPing] = useState<Ping | null>(null)
-  const ea = broker.connector === 'ea_bridge'
+  const [busy, setBusy] = useState<null | 'conn' | 'order'>(null)
   const timer = useRef<number | null>(null)
   useEffect(() => () => void (timer.current && window.clearTimeout(timer.current)), [])
   // straight after linking, check the connection without making the customer press anything
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => void (auto && run(false)), [])
   const demo = broker.connector === 'paper' || broker.status?.account?.demo === true
-
-  // "Ping MetaTrader": does the terminal answer right now (a few seconds at most)
-  async function doPing() {
-    setErr(null)
-    setBusy('ping')
-    try {
-      setPing((await post<{ ping: Ping }>(`brokers/${broker.id}/ping`, {})).ping)
-    } catch (e) {
-      setErr((e as ApiError).message)
-    } finally {
-      setBusy(null)
-    }
-  }
 
   async function run(order: boolean) {
     setErr(null)
@@ -47,7 +32,7 @@ export function BrokerTest({ broker, auto }: { broker: Broker; auto?: boolean })
         setTest(r.test)
         if (r.test.state === 'done') return setBusy(null)
         if (Date.now() - started > 30000) {
-          setErr('No answer from the trading engine. Is it running?')
+          setErr('No answer. Try again in a minute.')
           return setBusy(null)
         }
         timer.current = window.setTimeout(poll, 500)
@@ -65,19 +50,13 @@ export function BrokerTest({ broker, auto }: { broker: Broker; auto?: boolean })
         <Button variant="soft" busy={busy === 'conn'} disabled={!!busy} onClick={() => run(false)}>
           <Activity className="size-4" /> Test connection
         </Button>
-        {ea && (
-          <Button variant="soft" busy={busy === 'ping'} disabled={!!busy} onClick={doPing}>
-            <Radio className="size-4" /> Ping MetaTrader
-          </Button>
-        )}
         {demo && (
           <Button variant="soft" busy={busy === 'order'} disabled={!!busy} onClick={() => run(true)}>
-            <FlaskConical className="size-4" /> Test order
+            <FlaskConical className="size-4" /> Place a test trade
           </Button>
         )}
       </div>
-      {ping && <PingResult ping={ping} />}
-      {demo && !test && <p className="text-xs text-ink-3">Test order opens the smallest trade on this demo account and closes it straight away.</p>}
+      {demo && !test && <p className="text-xs text-ink-3">A test trade opens the smallest size on this demo account and closes it straight away.</p>}
       {test && (
         <ul className="space-y-1.5 rounded-2xl border border-line bg-surface-2 p-3 text-sm" aria-live="polite">
           {test.steps.map((s, i) => (
@@ -92,11 +71,11 @@ export function BrokerTest({ broker, auto }: { broker: Broker; auto?: boolean })
           ))}
           {test.state !== 'done' && (
             <li className="flex items-center gap-2 text-ink-2">
-              <Loader2 className="size-4 animate-spin text-brand" /> {test.steps.length ? 'Checking…' : 'Asking your terminal…'}
+              <Loader2 className="size-4 animate-spin text-brand" /> {test.steps.length ? 'Checking…' : 'Asking your MetaTrader…'}
             </li>
           )}
           {test.state === 'done' && (
-            <li className={`pt-1 font-semibold ${test.ok ? 'text-up' : 'text-down'}`}>{test.ok ? 'All good: signals will be copied here.' : 'Not ready yet: fix the red step and test again.'}</li>
+            <li className={`pt-1 font-semibold ${test.ok ? 'text-up' : 'text-down'}`}>{test.ok ? 'All good: signals will be copied here.' : 'Not ready yet. Fix the red step and test again.'}</li>
           )}
         </ul>
       )}

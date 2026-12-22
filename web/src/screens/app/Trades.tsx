@@ -12,7 +12,7 @@ import { dayLabel } from './History'
 import { AccountChips } from './Logs'
 import { PositionRow, stamp } from './Home'
 
-const TABS = { open: 'Open', closed: 'Closed', failed: "Didn't copy" } as const
+const TABS = { open: 'Open', closed: 'Closed', failed: 'Failed' } as const
 
 function FailedRow({ o }: { o: FailedOrder }) {
   return (
@@ -24,14 +24,12 @@ function FailedRow({ o }: { o: FailedOrder }) {
         <span className="flex items-center gap-2 font-semibold">
           {o.symbol ?? '—'}
           {o.side && <span className="text-xs font-bold text-ink-3 uppercase">{o.side}</span>}
-          {o.volume != null && <span className="text-sm font-medium text-ink-3 tabular">{o.volume}</span>}
-          <span className="text-xs font-medium text-ink-3">{o.action}</span>
+          {o.action !== 'open' && <span className="text-xs font-medium text-ink-3">{o.action === 'close' ? 'Closing' : 'Changing stop or target'}</span>}
         </span>
         <span className="block text-sm text-down">{o.error ?? o.status}</span>
         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3 tabular">
           {o.account.practice ? <Badge>Practice</Badge> : <Badge tone="brand">{o.account.label ?? 'Broker'}</Badge>}
           <span>{stamp(o.created_at)}</span>
-          {o.latency_ms != null && <span>{o.latency_ms} ms</span>}
         </span>
       </span>
     </li>
@@ -110,6 +108,7 @@ export default function Trades() {
   const rows = tab === 'failed' ? [] : pages.flatMap((p) => p.trades).filter((t) => t.status === tab)
   const days = new Map(pages.flatMap((p) => p.days).map((d) => [d.day, d]))
   const failed = first?.failed ?? []
+  const many = (first?.accounts.length ?? 0) > 1 // with one account, saying which on every row is noise
   const practiceOpen = rows.filter((t) => t.status === 'open' && t.account?.practice).length
   const at = (p: Position) => (tab === 'closed' && p.closed_at ? p.closed_at : p.opened_at)
   const close = (p: Position) => (p.status === 'open' && p.account?.practice ? <CloseButton p={p} onDone={done} /> : undefined)
@@ -120,7 +119,7 @@ export default function Trades() {
       {signal && (
         <div className="flex items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2 text-sm">
           <span className="min-w-0 flex-1 text-ink-2">Trades from one signal.</span>
-          <Link to={`/app/activity/${signal}`} className="inline-flex items-center gap-0.5 font-semibold text-brand">Inspect <ChevronRight className="size-4" /></Link>
+          <Link to={`/app/signals/${signal}`} className="inline-flex items-center gap-0.5 font-semibold text-brand">See the signal <ChevronRight className="size-4" /></Link>
           <button aria-label="Show all trades" className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface" onClick={() => setParam('signal', '')}><X className="size-4" /></button>
         </div>
       )}
@@ -155,13 +154,22 @@ export default function Trades() {
       {q.isLoading ? (
         <Spinner />
       ) : tab === 'failed' ? (
+        <>
         <Card className="py-1">
           {failed.length ? (
             <ul className="divide-y divide-line">{failed.map((o) => <FailedRow key={o.id} o={o} />)}</ul>
           ) : (
-            <p className="py-8 text-center text-ink-3">Every trade copied so far.</p>
+            <p className="py-8 text-center text-ink-3">No failed trades. All good.</p>
           )}
         </Card>
+        <Link to="/app/parsing-log" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-4">
+          <span className="flex-1">
+            <span className="block font-semibold">Missing a signal?</span>
+            <span className="block text-sm text-ink-3">See the posts we didn't copy, and why</span>
+          </span>
+          <ChevronRight className="size-5 text-ink-3" />
+        </Link>
+        </>
       ) : rows.length ? (
         <Card className="py-1">
           <ul className="divide-y divide-line">
@@ -175,19 +183,19 @@ export default function Trades() {
                     <li className="-mx-4 flex items-baseline gap-2 bg-surface-2/60 px-4 py-1.5 text-xs font-semibold text-ink-3">
                       <span className="tracking-wide uppercase">{dayLabel(at(g[0]))}</span>
                       {t && <span className="tabular">{t.trades} {t.trades === 1 ? 'trade' : 'trades'}</span>}
-                      {t && <span className={clsx('ml-auto tabular', t.profit >= 0 ? 'text-up' : 'text-down')}>{tab === 'open' ? 'floating ' : ''}{money(t.profit, '')}</span>}
+                      {t && <span className={clsx('ml-auto tabular', t.profit >= 0 ? 'text-up' : 'text-down')}>{tab === 'open' ? 'so far ' : ''}{money(t.profit, '')}</span>}
                     </li>
                   )}
                   {g.length === 1 ? (
-                    <PositionRow p={g[0]} action={close(g[0])} />
+                    <PositionRow p={g[0]} action={close(g[0])} showAccount={many} />
                   ) : (
                     <li className="py-1">
-                      <Link to={`/app/activity/${g[0].signal_id}`} className="flex items-center gap-2 pt-2 text-xs font-semibold text-ink-3 hover:text-ink">
-                        <span className="min-w-0 flex-1 truncate">One signal · {g.length} legs{g[0].channel ? ` · ${g[0].channel}` : ''}</span>
+                      <Link to={`/app/signals/${g[0].signal_id}`} className="flex items-center gap-2 pt-2 text-xs font-semibold text-ink-3 hover:text-ink">
+                        <span className="min-w-0 flex-1 truncate">One signal · {g.length} trades{g[0].channel ? ` · ${g[0].channel}` : ''}</span>
                         <span className={clsx('tabular', pnl >= 0 ? 'text-up' : 'text-down')}>{money(pnl, '')}</span>
                         <ChevronRight className="size-4" />
                       </Link>
-                      <ul className="ml-3 border-l border-line pl-2">{g.map((p) => <PositionRow key={p.id} p={p} action={close(p)} />)}</ul>
+                      <ul className="ml-3 border-l border-line pl-2">{g.map((p) => <PositionRow key={p.id} p={p} action={close(p)} showAccount={many} hideChannel />)}</ul>
                     </li>
                   )}
                 </Fragment>

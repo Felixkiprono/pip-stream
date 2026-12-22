@@ -17,19 +17,17 @@ export default function Done() {
       subtitle={`PipStream is now watching ${n} channel${n === 1 ? '' : 's'}. The next signal they post is copied to your practice account, and you'll get an alert.`}
       action={
         <Button block onClick={() => nav('/app', { replace: true })}>
-          Go to my dashboard
+          Go to Home
         </Button>
       }
     >
       <Confetti />
       <div className="rounded-2xl border border-line bg-surface p-4 text-[14.5px] text-ink-2">
-        <p className="font-semibold text-ink">Test safely before any real money</p>
+        <p className="font-semibold text-ink">What to do next</p>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5">
-          <li>Watch a few signals land on the Practice account. Open each in <b>Activity</b> to see exactly how it was read and sized.</li>
-          <li>Send yourself a test signal from <b>Channels → Test</b>, or try any post in the <b>Sandbox</b>.</li>
-          <li>Then connect a MetaTrader <b>demo</b> account and keep testing until you're comfortable with how it behaves.</li>
-          <li>Going live is your call, never a requirement. Demo results can differ from live (spreads, slippage, broker rules).</li>
-          <li>To stop at any moment: <b>Pause copying</b> on Home.</li>
+          <li>Watch a few signals on <b>practice money</b>.</li>
+          <li>Then try a MetaTrader <b>demo</b> account. Real money is your choice, never required, and results can differ from a demo.</li>
+          <li>To stop at any time, tap <b>Pause copying</b> on Home.</li>
         </ol>
       </div>
       <p className="text-center text-sm text-ink-3">

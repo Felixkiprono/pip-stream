@@ -1,19 +1,19 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, CirclePlay, CreditCard, FileSearch, FlaskConical, Globe, History, KeyRound, Layers, LogOut, RadioTower, ScrollText, Mail, Send, Shield, ShieldCheck, Sparkles, Wallet } from 'lucide-react'
+import { ChevronRight, CirclePlay, CreditCard, FlaskConical, Globe, History, KeyRound, LogOut, Mail, Send, Shield, ShieldCheck, Sparkles, Wallet } from 'lucide-react'
 import { FeedbackButton, MyFeedback } from '../../components/Feedback'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Page, Section } from '../../components/AppShell'
-import { PlanCard, ThemeSwitch } from '../../components/Plan'
+import { PlanBadge, ThemeSwitch } from '../../components/Plan'
 import { InstallCard } from '../../components/Install'
 import { Button, Card, ErrorNote, Field, Toggle } from '../../components/ui'
 import { api, ApiError, post, put, settle } from '../../lib/api'
 import { isAdmin, signOut, useSession } from '../../lib/session'
 import type { TgStatus } from '../../lib/types'
-import { COUNTRIES, countryByCode } from '../../lib/countries'
+import { COUNTRIES } from '../../lib/countries'
 
 type S = {
-  name: string; email: string; country: string | null; hide_noise?: boolean; alerts: { telegram: boolean; email: boolean }; bot_username: string | null; bot_ready: boolean
+  name: string; email: string; country: string | null; alerts: { telegram: boolean; email: boolean }; bot_username: string | null; bot_ready: boolean
   bot: { name: string | null; username: string | null; trade_alerts: boolean; daily_summary: boolean; blocked: boolean } | null
 }
 
@@ -118,7 +118,7 @@ function PasswordCard() {
           <Row
             icon={<KeyRound className="size-5" />}
             title="Password"
-            sub={done ? 'Changed. We emailed you a confirmation.' : 'Change the password you sign in with'}
+            sub={done ? 'Changed. We emailed you a confirmation.' : undefined}
             right={<button className="text-sm font-semibold text-brand" onClick={() => { setOpen(true); setDone(false) }}>Change</button>}
           />
         </ul>
@@ -171,95 +171,14 @@ export default function Settings() {
     <Page title="Settings">
       <Card className="flex items-center gap-3">
         <span className="grid size-12 place-items-center rounded-full bg-brand text-lg font-bold text-white">{(user?.name ?? user?.email ?? '?')[0].toUpperCase()}</span>
-        <span className="min-w-0">
-          <span className="block font-semibold">{user?.name}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold">{user?.name}</span>
           <span className="block truncate text-sm text-ink-3">{user?.email}</span>
         </span>
+        <PlanBadge plan={user?.plan} />
       </Card>
 
-      <Section title="Region">
-        <Card className="py-0">
-          <ul>
-            <Row
-              icon={<Globe className="size-5" />}
-              title="Country"
-              sub={s.data?.country
-                ? 'Used for your phone prefix, payment options and local price estimates'
-                : user?.country ? `Not set: we use where you connect from (${countryByCode(user.country)?.name ?? user.country})` : 'Not set: prices in US dollars, card payments'}
-              right={
-                <select
-                  aria-label="Country"
-                  className="h-9 max-w-[11rem] rounded-xl border border-line bg-surface px-2 text-sm text-ink"
-                  value={s.data?.country ?? ''}
-                  disabled={!s.data}
-                  onChange={async (e) => { await set({ country: e.target.value || null }); refresh(); qc.invalidateQueries({ queryKey: ['billing'] }) }}
-                >
-                  <option value="">Automatic</option>
-                  {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.name}</option>)}
-                </select>
-              }
-            />
-          </ul>
-        </Card>
-      </Section>
-
-      <Section title="Logs">
-        <Card className="py-0">
-          <ul className="divide-y divide-line">
-            <Row icon={<RadioTower className="size-5" />} title="Signal log" sub="Every signal and its outcome, by day" to="/app/signal-log" />
-            <Row icon={<ScrollText className="size-5" />} title="Trade log" sub="Every trade with entry, exit and P&L, day totals" to="/app/trade-log" />
-            <Row icon={<Layers className="size-5" />} title="Position log" sub="Positions grouped by the signal that opened them" to="/app/position-log" />
-            <Row icon={<FileSearch className="size-5" />} title="Parsing log" sub="Posts that weren't copied, why, and try them yourself" to="/app/parsing-log" />
-            <li className="flex items-center gap-3 py-3 pl-[52px]"><span className="min-w-0 flex-1"><span className="block font-semibold">Hide chat & promo posts</span><span className="block text-sm text-ink-3">Greetings, adverts and result posts stay out of your logs. Missed signals are always shown.</span></span><Toggle label="Hide chat and promo posts" on={!!s.data?.hide_noise} onChange={(on) => { set({ hide_noise: on }).then(() => qc.invalidateQueries({ queryKey: ['history'] })) }} /></li>
-          </ul>
-        </Card>
-      </Section>
-
-      <Section title="Sign-in and security">
-        <div className="space-y-2">
-          <EmailCard />
-          <PasswordCard />
-          <Card className="py-0">
-            <ul className="divide-y divide-line">
-              <Row icon={<ShieldCheck className="size-5" />} title="Security" sub={user?.two_factor ? 'Two-step sign-in is on · devices · sign-in history' : 'Turn on two-step sign-in · devices · sign-in history'} to="/app/security" />
-              <Row icon={<History className="size-5" />} title="Activity log" sub="Every signal and what PipStream did with it · export" to="/app/activity" />
-            </ul>
-          </Card>
-        </div>
-      </Section>
-
-      <Section title="Your feedback" action={<FeedbackButton className="!px-0 !py-0 text-sm text-brand" label="Send feedback" />}>
-        <MyFeedback />
-      </Section>
-
-      <Section title="Your plan">
-        <PlanCard plan={user?.plan} />
-      </Section>
-
-      <Section title="MetaTrader EA">
-        <Card>
-          <p className="text-[15px] text-ink-2">
-            Copy trades into your own MetaTrader 4 or 5 with the free PipStream EA. Add your account under Brokers to get your personal key and the install steps.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Link to="/app/brokers" className="inline-flex min-h-11 items-center rounded-2xl bg-brand px-4 text-sm font-semibold text-brand-ink">
-              Set up MetaTrader
-            </Link>
-            <a href="/ea/PipStream.mq5" download className="inline-flex min-h-11 items-center rounded-2xl bg-brand-soft px-4 text-sm font-semibold text-brand">
-              EA for MT5
-            </a>
-            <a href="/ea/PipStream.mq4" download className="inline-flex min-h-11 items-center rounded-2xl bg-brand-soft px-4 text-sm font-semibold text-brand">
-              EA for MT4
-            </a>
-          </div>
-        </Card>
-      </Section>
-
-      <Section title="Appearance">
-        <ThemeSwitch />
-      </Section>
-
-      <Section title="Connections">
+      <Section title="Trading">
         <Card className="py-0">
           <ul className="divide-y divide-line">
             <Row
@@ -293,13 +212,9 @@ export default function Settings() {
                 )
               }
             />
-            <Row icon={<Wallet className="size-5" />} title="Brokers" sub="Practice, MetaTrader 4/5 (EA download), Deriv" to="/app/brokers" />
+            <Row icon={<Wallet className="size-5" />} title="Brokers" sub="Connect MetaTrader or use practice money" to="/app/brokers" />
             <Row icon={<CreditCard className="size-5" />} title="Plan and billing" to="/app/billing" />
-            <Row icon={<FlaskConical className="size-5" />} title="Sandbox" sub="Try signals and practice with your own channel, no real money" to="/app/sandbox" />
-            <Row icon={<CirclePlay className="size-5" />} title="Setup guide" sub="1-minute video, steps and test signals" to="/app/guide" />
-            <Row icon={<Sparkles className="size-5" />} title="What's new" sub="The latest improvements to PipStream" to="/app/whats-new" />
-            <Row icon={<Globe className="size-5" />} title="PipStream website" sub="Back to the home page" to="/" site />
-            <Row icon={<Shield className="size-5" />} title="How PipStream works" sub="What is automated, what stays with you, what we store" to="/how-it-works" site />
+            <Row icon={<History className="size-5" />} title="History" sub="Past signals, trades and posts not copied" to="/app/history" />
           </ul>
         </Card>
       </Section>
@@ -311,8 +226,8 @@ export default function Settings() {
               icon={<Send className="size-5" />}
               title="Telegram alerts"
               sub={s.data?.alerts.telegram
-                ? (s.data.bot?.blocked ? 'You blocked the PipStream bot. Open it and tap Restart.' : `Connected to @${s.data.bot_username}. Check trades, pause copying and get help right in Telegram.`)
-                : 'One tap: trade alerts, a daily summary, and buttons to check trades or pause copying in Telegram'}
+                ? (s.data.bot?.blocked ? 'You blocked the PipStream bot. Open it and tap Restart.' : 'On. You can also check trades and pause copying there.')
+                : 'Get a Telegram message for every trade'}
               right={
                 <Toggle
                   label="Telegram alerts"
@@ -345,9 +260,52 @@ export default function Settings() {
                 </li>
               </>
             )}
-            <Row icon={<Mail className="size-5" />} title="Email for failed trades" right={<Toggle label="Email alerts" on={!!s.data?.alerts.email} onChange={(on) => set({ email_alerts: on })} />} />
+            <Row icon={<Mail className="size-5" />} title="Email me when a trade fails" right={<Toggle label="Email alerts" on={!!s.data?.alerts.email} onChange={(on) => set({ email_alerts: on })} />} />
           </ul>
         </Card>
+      </Section>
+
+      <Section title="Account">
+        <div className="space-y-2">
+          <EmailCard />
+          <PasswordCard />
+          <Card className="py-0">
+            <ul className="divide-y divide-line">
+              <Row icon={<ShieldCheck className="size-5" />} title="Security" sub={user?.two_factor ? 'Sign-in codes are on' : 'Add a sign-in code for extra safety'} to="/app/security" />
+            <Row
+              icon={<Globe className="size-5" />}
+              title="Country"
+              right={
+                <select
+                  aria-label="Country"
+                  className="h-9 max-w-[11rem] rounded-xl border border-line bg-surface px-2 text-sm text-ink"
+                  value={s.data?.country ?? ''}
+                  disabled={!s.data}
+                  onChange={async (e) => { await set({ country: e.target.value || null }); refresh(); qc.invalidateQueries({ queryKey: ['billing'] }) }}
+                >
+                  <option value="">Automatic</option>
+                  {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.name}</option>)}
+                </select>
+              }
+            />
+            </ul>
+          </Card>
+          <ThemeSwitch />
+        </div>
+      </Section>
+
+      <Section title="Help" action={<FeedbackButton className="!px-0 !py-0 text-sm text-brand" label="Send feedback" />}>
+        <div className="space-y-2">
+          <Card className="py-0">
+            <ul className="divide-y divide-line">
+              <Row icon={<CirclePlay className="size-5" />} title="Setup guide" sub="1-minute video and easy steps" to="/app/guide" />
+              <Row icon={<FlaskConical className="size-5" />} title="Sandbox" sub="Try a signal safely, no real money" to="/app/sandbox" />
+              <Row icon={<Sparkles className="size-5" />} title="What's new" to="/app/whats-new" />
+              <Row icon={<Shield className="size-5" />} title="How PipStream works" to="/how-it-works" site />
+            </ul>
+          </Card>
+          <MyFeedback />
+        </div>
       </Section>
 
       <InstallCard />

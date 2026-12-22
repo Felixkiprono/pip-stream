@@ -9,13 +9,13 @@ namespace App\Pipstream;
 final class Presets
 {
     public const STYLES = [
-        'careful' => ['label' => 'Careful', 'blurb' => 'Risk 0.5% of balance per signal, at most 3 trades open.',
+        'careful' => ['label' => 'Careful', 'blurb' => 'Risks about 0.5% of your balance per signal. Up to 3 signals open at once.',
             'sizing_mode' => 'risk_pct', 'risk_pct' => 0.5, 'max_lot' => 0.5, 'limits' => ['max_open_trades' => 3]],
-        'balanced' => ['label' => 'Balanced', 'blurb' => 'Risk 1% of balance per signal, at most 5 trades open.',
+        'balanced' => ['label' => 'Balanced', 'blurb' => 'Risks about 1% of your balance per signal. Up to 5 signals open at once.',
             'sizing_mode' => 'risk_pct', 'risk_pct' => 1.0, 'max_lot' => 1.0, 'limits' => ['max_open_trades' => 5]],
-        'bold' => ['label' => 'Bold', 'blurb' => 'Risk 2% of balance per signal, at most 8 trades open.',
+        'bold' => ['label' => 'Bold', 'blurb' => 'Risks about 2% of your balance per signal. Up to 8 signals open at once.',
             'sizing_mode' => 'risk_pct', 'risk_pct' => 2.0, 'max_lot' => 2.0, 'limits' => ['max_open_trades' => 8]],
-        'fixed' => ['label' => 'Fixed size', 'blurb' => 'The same lot size on every signal.',
+        'fixed' => ['label' => 'Fixed size', 'blurb' => 'The same lot size on every signal, whatever your balance.',
             'sizing_mode' => 'fixed', 'fixed_lots' => 0.01, 'max_lot' => 1.0, 'limits' => ['max_open_trades' => 5]],
     ];
 

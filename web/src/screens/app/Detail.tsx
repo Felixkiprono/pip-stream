@@ -9,7 +9,7 @@ import { ago, money, price, toDate } from '../../lib/format'
 
 type Leg = { id: string; ticket: string; symbol: string; side: 'buy' | 'sell' | null; volume: number | null; open_price: number | null; sl: number | null; tp: number | null; tp_index: number | null; status: 'open' | 'closed'; close_price: number | null; profit: number | null; opened_at: string; closed_at: string | null }
 type Story = {
-  signal: { id: string; status: string; kind: string | null; symbol: string | null; side: string | null; confidence: number | null; reason: string | null
+  signal: { id: string; status: string; kind: string | null; symbol: string | null; side: string | null; confidence: number | null; reason: string | null; not_copied?: { title: string; why: string } | null
     entry: { type: string; price: number | null; from: number | null; to: number | null } | null; sl: number | null; tps: number[]; raw_text: string; issues: string[]
     message_id: number; edits: number; posted_at: string | null; parsed_at: string }
   channel: { id: string; title: string | null; username: string | null }
@@ -28,15 +28,8 @@ const STEP: Record<string, [typeof Clock, string]> = {
   closed: [ShieldCheck, 'text-ink-2 bg-surface-2'], skipped: [CircleSlash, 'text-warn bg-warn-soft'],
 }
 
-const time = (t: string) => toDate(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const time = (t: string) => toDate(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 const day = (t: string) => toDate(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
-function since(a: string, b: string) {
-  const ms = toDate(b).getTime() - toDate(a).getTime()
-  if (ms < 1000) return `+${Math.max(0, Math.round(ms))} ms`
-  if (ms < 60_000) return `+${(ms / 1000).toFixed(1)} s`
-  if (ms < 3_600_000) return `+${Math.round(ms / 60_000)} min`
-  return `+${(ms / 3_600_000).toFixed(1)} h`
-}
 function entryText(e: Story['signal']['entry']) {
   if (!e) return '—'
   if (e.type === 'range') return `${price(e.from)} – ${price(e.to)}`
@@ -57,7 +50,6 @@ function Row({ k, children }: { k: string; children: ReactNode }) {
 export function StoryView({ d, focus, alert }: { d: Story; focus?: string; alert?: Resp['alert'] }) {
   const s = d.signal
   const buy = s.side === 'buy'
-  const t0 = d.timeline[0]?.at
   return (
     <div className="space-y-4">
       {/* headline */}
@@ -84,10 +76,10 @@ export function StoryView({ d, focus, alert }: { d: Story; focus?: string; alert
         <div className="flex flex-wrap gap-1.5">
           {alert && <Badge tone="brand">{alert.title}</Badge>}
           {d.broker && <Badge>{d.broker.connector === 'paper' ? 'Practice account' : d.broker.label ?? d.broker.connector}</Badge>}
-          {d.totals.latency_ms != null && <Badge tone="up"><Clock className="size-3" /> copied in {d.totals.latency_ms} ms</Badge>}
-          {s.edits > 0 && <Badge tone="warn">edited {s.edits}×</Badge>}
-          {s.status === 'rejected' && <Badge tone="down">not a signal: {s.reason?.replace(/_/g, ' ')}</Badge>}
+          {s.edits > 0 && <Badge tone="warn">Post was edited</Badge>}
+          {s.status === 'rejected' && <Badge>Not copied</Badge>}
         </div>
+        {s.not_copied && <p className="text-[15px] text-ink-2"><b className="text-ink">{s.not_copied.title}.</b> {s.not_copied.why}</p>}
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -99,13 +91,13 @@ export function StoryView({ d, focus, alert }: { d: Story; focus?: string; alert
             <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md bg-surface-2 px-3.5 py-2.5">
               <span className="mb-0.5 block text-xs font-semibold text-brand">{d.channel.title}</span>
               <p className="text-[15px] break-words whitespace-pre-wrap">{s.raw_text || '(no text)'}</p>
-              <span className="mt-1 block text-right text-[11px] text-ink-3">#{s.message_id}{s.posted_at && ` · ${time(s.posted_at)}`}</span>
+              <span className="mt-1 block text-right text-[11px] text-ink-3">{s.posted_at && time(s.posted_at)}</span>
             </div>
           </div>
           {d.followups.map((f) => (
             <div key={f.id} className="mt-2 flex gap-2.5 pl-10">
               <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md bg-surface-2 px-3.5 py-2">
-                <span className="mb-0.5 flex items-center gap-1 text-xs text-ink-3"><Reply className="size-3" /> reply · read as <b className="text-ink-2">{f.text}</b></span>
+                <span className="mb-0.5 flex items-center gap-1 text-xs text-ink-3"><Reply className="size-3" /> we read this as <b className="text-ink-2">{f.text}</b></span>
                 <p className="text-[15px] whitespace-pre-wrap">{f.raw_text}</p>
                 <span className="mt-0.5 block text-right text-[11px] text-ink-3">{time(f.at)}</span>
               </div>
@@ -115,27 +107,20 @@ export function StoryView({ d, focus, alert }: { d: Story; focus?: string; alert
 
         {/* what it understood */}
         <Card className="min-w-0">
-          <span className="mb-1 flex items-center justify-between gap-2 font-semibold">
-            <span className="flex items-center gap-2"><Sparkles className="size-4 text-brand" /> What PipStream understood</span>
-            {s.confidence != null && <span className={clsx('text-xs font-semibold', s.confidence >= 0.8 ? 'text-up' : 'text-warn')}>{Math.round(s.confidence * 100)}% sure</span>}
-          </span>
-          {s.confidence != null && (
-            <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-surface-2"><div className={clsx('h-full rounded-full', s.confidence >= 0.8 ? 'bg-up' : 'bg-warn')} style={{ width: `${s.confidence * 100}%` }} /></div>
-          )}
+          <span className="mb-1 flex items-center gap-2 font-semibold"><Sparkles className="size-4 text-brand" /> How we read it</span>
           <dl className="divide-y divide-line">
-            <Row k="Direction">{s.side ? <span className={buy ? 'text-up' : 'text-down'}>{s.side.toUpperCase()}</span> : '—'}</Row>
-            <Row k="Symbol">{s.symbol ?? '—'}</Row>
+            <Row k="Buy or sell">{s.side ? <span className={buy ? 'text-up' : 'text-down'}>{s.side.toUpperCase()}</span> : '—'}</Row>
+            <Row k="Market">{s.symbol ?? '—'}</Row>
             {s.kind === 'open' && <Row k="Entry">{entryText(s.entry)}</Row>}
             {s.kind === 'open' && <Row k="Stop loss">{s.sl != null ? price(s.sl) : <span className="text-warn">none</span>}</Row>}
-            {s.kind === 'open' && <Row k="Take profits">{s.tps.length ? s.tps.map((t, i) => <span key={i} className="ml-2 inline-block">TP{i + 1} {price(t)}</span>) : '—'}</Row>}
+            {s.kind === 'open' && <Row k="Take profit">{s.tps.length ? s.tps.map((t, i) => <span key={i} className="ml-2 inline-block">TP{i + 1} {price(t)}</span>) : '—'}</Row>}
           </dl>
-          {s.issues.length > 0 && <p className="mt-2 text-xs text-warn">Notes: {s.issues.map((i) => i.replace(/_/g, ' ')).join(', ')}</p>}
         </Card>
       </div>
 
       {/* trades */}
       <Card className="min-w-0">
-        <span className="mb-2 block font-semibold">Your trades {d.positions.length > 1 && <span className="text-sm font-normal text-ink-3">· one per take-profit</span>}</span>
+        <span className="mb-2 block font-semibold">Your trades {d.positions.length > 1 && <span className="text-sm font-normal text-ink-3">· one for each target</span>}</span>
         {d.positions.length ? (
           <ul className="divide-y divide-line">
             {d.positions.map((p) => (
@@ -143,11 +128,13 @@ export function StoryView({ d, focus, alert }: { d: Story; focus?: string; alert
                 <span className="grid size-10 place-items-center rounded-2xl bg-surface-2 text-xs font-bold text-ink-2">{p.tp_index ? `TP${p.tp_index}` : '—'}</span>
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-2 font-semibold tabular">
-                    {p.volume} lot @ {price(p.open_price)}
-                    <Badge tone={p.status === 'open' ? 'brand' : 'neutral'}>{p.status}</Badge>
+                    {p.volume} lots at {price(p.open_price)}
+                    <Badge tone={p.status === 'open' ? 'brand' : 'neutral'}>{p.status === 'open' ? 'Open' : 'Closed'}</Badge>
                   </span>
                   <span className="block truncate text-sm text-ink-3 tabular">
-                    #{p.ticket}{p.sl != null && ` · SL ${price(p.sl)}`}{p.tp != null && ` · TP ${price(p.tp)}`}{p.close_price != null && ` · closed @ ${price(p.close_price)}`}
+                    {p.status === 'closed'
+                      ? p.close_price != null && `Closed at ${price(p.close_price)}`
+                      : [p.sl != null ? `Stop ${price(p.sl)}` : 'No stop loss', p.tp != null && `Target ${price(p.tp)}`].filter(Boolean).join(' · ')}
                   </span>
                 </span>
                 <span className={clsx('text-right font-semibold tabular', (p.profit ?? 0) > 0 ? 'text-up' : (p.profit ?? 0) < 0 ? 'text-down' : 'text-ink-3')}>
@@ -173,7 +160,7 @@ export function StoryView({ d, focus, alert }: { d: Story; focus?: string; alert
                 <span className="min-w-0 flex-1 pt-1.5">
                   <span className="block text-sm font-semibold">{e.label}</span>
                   <span className="block text-xs text-ink-3 tabular">
-                    {time(e.at)}{t0 && i > 0 && ` · ${since(t0, e.at)}`}{e.ms != null && ` · ${e.ms} ms from the post`}
+                    {time(e.at)}
                   </span>
                 </span>
               </li>
@@ -184,7 +171,7 @@ export function StoryView({ d, focus, alert }: { d: Story; focus?: string; alert
 
       {d.orders.length > 0 && (
         <details className="rounded-[22px] border border-line bg-surface p-4">
-          <summary className="cursor-pointer text-sm font-semibold text-ink-2">Order log ({d.orders.length})</summary>
+          <summary className="cursor-pointer text-sm font-semibold text-ink-2">Order details</summary>
           <ul className="mt-3 divide-y divide-line text-sm">
             {d.orders.map((o) => (
               <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
@@ -196,6 +183,7 @@ export function StoryView({ d, focus, alert }: { d: Story; focus?: string; alert
               </li>
             ))}
           </ul>
+          <Link to={`/app/activity/${s.id}`} className="mt-3 inline-block text-sm font-semibold text-brand">Full record of this signal</Link>
         </details>
       )}
     </div>

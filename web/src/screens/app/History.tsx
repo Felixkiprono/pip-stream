@@ -92,13 +92,12 @@ export default function History() {
   const d = q.data
 
   return (
-    <Page title="Activity" right={
+    <Page title="Search and download" back="/app/history" right={
       <span className="flex gap-2">
         <a href={exportUrl('csv')} className="inline-flex h-10 items-center gap-1.5 rounded-2xl bg-brand-soft px-3 text-sm font-semibold text-brand"><Download className="size-4" /> CSV</a>
         <a href={exportUrl('json')} className="inline-flex h-10 items-center gap-1.5 rounded-2xl bg-surface-2 px-3 text-sm font-semibold text-ink-2">JSON</a>
       </span>
     }>
-      <p className="text-[15px] text-ink-2">Every signal from the channels you follow, and exactly what PipStream did with it. Open one to see each step with its time.</p>
       <Chips label="Outcome" value={f.status} onChange={(v) => set('status', v)} items={OUTCOME_TABS.map(([k, l]) => [k, l, d?.counts?.[k || 'all']] as [string, string, number?])} />
       {f.status === 'ignored' && <IgnoredNote />}
       <Card className="grid grid-cols-2 gap-2 p-3 md:grid-cols-5">
@@ -204,7 +203,7 @@ export function HistoryDetail() {
   const st = d.settings
 
   return (
-    <Page title={<span className="flex items-center gap-2"><Link to="/app/activity" aria-label="Back to activity"><ChevronLeft className="size-6" /></Link>Inspect signal</span>}>
+    <Page title="Full record" back="/app/activity">
       <Card className="space-y-2">
         <p className="text-sm text-ink-3">{d.detail?.channel.title} posted</p>
         <pre className="max-h-48 overflow-auto rounded-xl bg-surface-2 p-3 text-sm whitespace-pre-wrap">{sig?.raw_text || '(no text: a picture or an empty post)'}</pre>

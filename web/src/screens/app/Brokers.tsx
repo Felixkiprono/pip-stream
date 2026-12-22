@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, Cpu, FlaskConical, KeyRound, Loader2, Plus
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useSession } from '../../lib/session'
-import { Page, Section } from '../../components/AppShell'
+import { Page } from '../../components/AppShell'
 import { openFeedback } from '../../components/Feedback'
 import { BrokerTest } from '../../components/BrokerTest'
 import { RouteChannels } from '../../components/RouteChannels'
@@ -107,7 +107,7 @@ export default function Brokers() {
           <div className="mb-4 flex items-start justify-between gap-3">
             <div>
               <h2 className="font-semibold">Set up {guide.broker.label}</h2>
-              <p className="text-sm text-ink-3">The PipStream EA runs in your MetaTrader and places the trades there.</p>
+              <p className="text-sm text-ink-3">PipStream runs inside your MetaTrader and places the trades there.</p>
             </div>
             <button aria-label="Close" className="text-ink-3" onClick={() => setGuide(null)}>
               <X className="size-5" />
@@ -147,7 +147,7 @@ export default function Brokers() {
           <div className="mb-4 flex items-start justify-between gap-3">
             <div>
               <h2 className="font-semibold">Connect MetaTrader</h2>
-              <p className="text-sm text-ink-3">Free, any broker. Your MetaTrader password never leaves your terminal.</p>
+              <p className="text-sm text-ink-3">Free, works with any broker. We never see your MetaTrader password.</p>
             </div>
             <button aria-label="Close" className="text-ink-3" onClick={() => setAdding(null)}>
               <X className="size-5" />
@@ -174,7 +174,7 @@ export default function Brokers() {
                 }}
               />
               <button className="mt-4 text-sm font-semibold text-ink-3 underline" onClick={() => setUseKey(true)}>
-                Prefer to paste a key into the EA instead?
+                Use a key instead of a code
               </button>
             </>
           )}
@@ -222,19 +222,15 @@ export default function Brokers() {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2 font-semibold">
-                  MetaTrader 4 or 5 <Badge tone="up">Free · recommended</Badge>
+                  Connect MetaTrader 4 or 5 <Badge tone="up">Free</Badge>
                 </span>
-                <span className="block text-sm text-ink-2">Install our EA in your MetaTrader. Exness, IC Markets, XM, HFM and more.</span>
+                <span className="block text-sm text-ink-2">Works with Exness, IC Markets, XM, HFM and more. You need MetaTrader open on a computer.</span>
               </span>
               <Plus className="size-5 text-brand" />
             </button>
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="soft" onClick={() => navigate('/app/hosting')}>
-                <Plus className="size-4" /> MetaTrader, hosted <Badge tone="warn">Waiting list</Badge>
-              </Button>
-              <Button variant="soft" onClick={() => setAdding('deriv_options')}>
-                <Plus className="size-4" /> Deriv
-              </Button>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 px-1 pt-1 text-sm font-semibold text-brand">
+              <button className="min-h-10" onClick={() => navigate('/app/hosting')}>No computer? Join the waiting list</button>
+              <button className="min-h-10" onClick={() => setAdding('deriv_options')}>Connect Deriv</button>
             </div>
           </div>
         )
@@ -248,8 +244,7 @@ function subline(b: Broker) {
   if (b.connector === 'paper') return '$10,000 practice money'
   if (b.connector === 'ea_bridge') {
     const a = b.status?.account
-    const sfx = b.money?.suffix ? ` · symbols like XAUUSD${b.money.suffix}` : ''
-    return a?.login ? `${a.company ? a.company + ' · ' : ''}${a.login} · ${a.balance?.toLocaleString()} ${a.currency ?? ''}${sfx}` : 'Runs in your MetaTrader'
+    return a?.login ? `${a.company ? a.company + ' · ' : ''}${a.login} · ${a.balance?.toLocaleString()} ${a.currency ?? ''}` : 'Runs in your MetaTrader'
   }
   return `Login ${b.login_hint ?? ''}`
 }
@@ -371,18 +366,18 @@ const TONE = { Available: 'up', 'In development': 'brand', Planned: 'warn', 'Und
 /** What PipStream connects to today, and what is only being looked at. Nothing unbuilt is offered as available. */
 function Integrations() {
   return (
-    <Section title="Integrations" action={<button className="text-sm font-semibold text-brand" onClick={() => openFeedback({ category: 'broker', kind: 'idea', prompt: 'Which broker or platform should PipStream support next, and why?' })}>Ask for one</button>}>
-      <Card className="py-1">
-        <ul className="divide-y divide-line">
-          {ROADMAP.map((r) => (
-            <li key={r.name} className="flex items-start gap-3 py-3 text-sm">
-              <span className="min-w-0 flex-1"><span className="block font-semibold">{r.name}</span><span className="block text-ink-3">{r.note}</span></span>
-              <Badge tone={TONE[r.status]}>{r.status}</Badge>
-            </li>
-          ))}
-        </ul>
-      </Card>
-      <p className="mt-2 px-1 text-xs text-ink-3">PipStream doesn't connect to broker mobile apps. Your MT4/MT5 mobile app will still show the trades PipStream places through MetaTrader on a computer or VPS.</p>
-    </Section>
+    <details className="group rounded-3xl border border-line bg-surface p-4">
+      <summary className="cursor-pointer text-[15px] font-semibold text-ink-2">Which brokers and apps work with PipStream?</summary>
+      <ul className="mt-2 divide-y divide-line">
+        {ROADMAP.map((r) => (
+          <li key={r.name} className="flex items-start gap-3 py-3 text-sm">
+            <span className="min-w-0 flex-1"><span className="block font-semibold">{r.name}</span><span className="block text-ink-3">{r.note}</span></span>
+            <Badge tone={TONE[r.status]}>{r.status}</Badge>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-sm text-ink-3">PipStream doesn't connect to broker phone apps, but your MT4 or MT5 phone app will show the trades it places.</p>
+      <button className="mt-3 text-sm font-semibold text-brand" onClick={() => openFeedback({ category: 'broker', kind: 'idea', prompt: 'Which broker or platform should PipStream support next, and why?' })}>Ask for another one</button>
+    </details>
   )
 }

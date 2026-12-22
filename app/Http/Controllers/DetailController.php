@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Pipstream\IgnoredPost;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -85,8 +86,8 @@ class DetailController extends Controller
         $firstOrder = $orders->first();
         $timeline = array_values(array_filter([
             $posted ? ['step' => 'posted', 'label' => 'Posted in '.($channel->title ?? 'the channel'), 'at' => $posted] : null,
-            ['step' => 'parsed', 'label' => 'Read and understood by PipStream', 'at' => $s->created_at],
-            $intents->first() ? ['step' => 'planned', 'label' => 'Trade sized and approved ('.$intents->where('signal_id', $s->id)->count().' leg'.($intents->where('signal_id', $s->id)->count() === 1 ? '' : 's').')', 'at' => $intents->first()->created_at] : null,
+            ['step' => 'parsed', 'label' => $s->status === 'rejected' ? 'Read by PipStream, not copied' : 'Read by PipStream', 'at' => $s->created_at],
+            $intents->first() ? ['step' => 'planned', 'label' => 'Trade sized and approved ('.$intents->where('signal_id', $s->id)->count().' trade'.($intents->where('signal_id', $s->id)->count() === 1 ? '' : 's').')', 'at' => $intents->first()->created_at] : null,
             $firstOrder ? ['step' => $firstOrder->status === 'executed' ? 'executed' : 'failed',
                 'label' => $firstOrder->status === 'executed' ? 'Order filled at your broker' : 'Order failed: '.($firstOrder->error ?? 'refused'),
                 'at' => $firstOrder->created_at, 'ms' => $firstOrder->latency_ms] : null,
@@ -103,6 +104,8 @@ class DetailController extends Controller
                 'confidence' => $s->confidence !== null ? (float) $s->confidence : null, 'reason' => $s->reason,
                 'entry' => $payload['entry'] ?? null, 'sl' => $payload['sl'] ?? null, 'tps' => $payload['tps'] ?? [],
                 'raw_text' => $payload['raw_text'] ?? '', 'issues' => $payload['issues'] ?? [],
+                // in plain words, when the post was not read as a trade
+                'not_copied' => $s->status === 'rejected' ? array_intersect_key(IgnoredPost::explain($s->reason), array_flip(['title', 'why'])) : null,
                 'message_id' => $s->message_id, 'edits' => max(0, $versions->count() - 1), 'posted_at' => $posted, 'parsed_at' => $s->created_at,
             ],
             'channel' => ['id' => $s->channel_id, 'title' => $channel->title ?? null, 'username' => $channel->username ?? null],

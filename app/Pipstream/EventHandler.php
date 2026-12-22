@@ -64,6 +64,15 @@ class EventHandler
 
             return;
         }
+        if (($p['order_type'] ?? 'market') !== 'market' && in_array($p['action'], ['open', 'close'], true) && ($p['action'] === 'open' || empty($p['price']))) {
+            // an order that waits for its price is not a trade yet, and taking it back closes nothing
+            $order = strtolower($side).' '.self::n($p['volume']).' '.$sym;
+            $u->notify($p['action'] === 'open'
+                ? new TradeAlert('trade_opened', "Order placed: {$order}{$practice}", 'Waiting for '.self::n($p['price']).($p['sl'] ? ' · SL '.self::n($p['sl']) : '').' · '.$ch, $p + ['trace_id' => $trace])
+                : new TradeAlert('trade_closed', "Order cancelled: {$order}{$practice}", 'Price didn\'t come back to the entry, so no trade was opened. · '.$ch, $p + ['trace_id' => $trace]));
+
+            return;
+        }
         [$kind, $title] = match ($p['action']) {
             'open' => ['trade_opened', ($side === 'SELL' ? 'Sold ' : 'Bought ').self::n($p['volume']).' '.$sym.$practice],
             'modify' => ['trade_modified', "Updated {$sym} #{$p['ticket']}{$practice}"],
@@ -100,8 +109,8 @@ class EventHandler
 
                 return;
             }
-            if (in_array($p['limit'], ['confirm_rejected', 'levels_to_follow', 'post_deleted'], true)) {
-                return; // tapped Skip: they know / "BUY NOW" with Enter on NOW off: the SL/TP post opens it
+            if (in_array($p['limit'], ['confirm_rejected', 'levels_to_follow', 'post_deleted', 'already_banked', 'tps_off'], true)) {
+                return; // tapped Skip: they know / half was banked already, the rest runs on / "BUY NOW" with Enter on NOW off: the SL/TP post opens it
             }
             if ($p['limit'] === 'levels_missing') {
                 $u->notify(new TradeAlert('levels_missing', 'No SL/TP from the channel',
@@ -131,12 +140,18 @@ class EventHandler
                 'sl_not_movable' => 'price had not passed the entry yet, so the stop loss was not moved',
                 'below_min_lot' => ! empty($p['detail']) && str_contains($p['detail'], 'half') ? $p['detail'] : 'the trade size came out below your broker\'s minimum lot',
                 'none_in_profit' => 'no trade was in profit at that moment, so none was closed',
+                'sl_too_far' => 'the new stop loss was so far away that it looks like a typing mistake, so yours stays where it is',
+                'tp_too_far' => 'the new take profit was not a price near this trade, so yours stays where it is',
+                'strategy_size' => 'your trade size can\'t be split in two at this broker. Choose a bigger size for this channel',
+                'strategy_connector' => '"Bank half, protect the rest" works on Practice and on MetaTrader with the PipStream EA',
                 'nothing_pending' => 'the order had already filled, so the running trade was left open',
                 'confirm_expired' => 'you didn\'t tap Copy it within 5 minutes',
                 default => str_replace('_', ' ', $p['limit']),
             };
             $title = match (true) {
                 $p['limit'] === 'nothing_pending' => 'Nothing to cancel',
+                $p['limit'] === 'sl_too_far' => 'Stop loss not changed',
+                $p['limit'] === 'tp_too_far' => 'Take profit not changed',
                 $p['limit'] === 'none_in_profit' => 'Nothing closed',
                 $p['limit'] === 'below_min_lot' && str_contains((string) ($p['detail'] ?? ''), 'half') => 'Profit-taking not applied',
                 default => 'Signal skipped',

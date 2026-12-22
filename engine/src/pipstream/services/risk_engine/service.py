@@ -31,6 +31,16 @@ Signals in pieces (Gold Hunter style: "XAUUSD BUY NOW", then the full SIGNAL ALE
   if price is already past its SL. No alert in time: the legs keep the safety SL and the customer
   is told (risk.limit_hit levels_missing). Without enter_on_now the first post is skipped quietly
   (levels_to_follow) and the alert opens the trade as before.
+
+"Bank half, protect the rest" (limits.strategy = "bank_half", per rule; see strategy.py):
+  a signal is opened as two equal trades with the channel's SL. The channel's first "lock in half"
+  post closes one and moves the other's SL to its entry, once per signal however often it is
+  repeated; the rest runs until its SL, a close post or limits.hold_hours. The channel's TPs are
+  left out unless limits.use_tps. Entry: a limit order at the alert's price that is cancelled after
+  15 minutes, or at once on "BUY NOW" with limits.enter_on_now.
+
+Replies: a follow-up often answers an earlier update ("+60 pips") instead of the signal, so the reply
+is followed back through the channel's posts until it reaches one that opened trades.
 """
 from __future__ import annotations
 
@@ -51,6 +61,7 @@ from ...common.service import Context
 from ...common.signing import IntentSigner
 from ..parser import selftest
 from ..parser.engine import SymbolCatalog
+from . import strategy
 from .filters import check_filters, entry_passed
 from .sizing import SizingError, finalize, resolve_symbol, risk_lots, round_down, split_tps
 
@@ -287,10 +298,16 @@ class RiskEngine:
                     raise Skip("post_deleted", "the channel deleted a post; this rule leaves its trades open")
         if sig.kind in ("modify", "close"):
             return await self._followup(sig, rule)
+        sig = strategy.prepare(sig, rule)
         if sig.source.edit_version > 0:
             existing = await self._open_positions(rule["broker_account_id"], sig.channel_id, sig.source.message_id)
             if existing:
-                return self._edit_to_modify(sig, rule, existing)
+                return await self._edit_to_modify(sig, rule, existing)
+            # the first version of this alert could not be read (a typo): the corrected one belongs to
+            # the trades its "BUY NOW" already opened, it never opens a second set
+            if sig.kind == "open" and not sig.levels_pending and sig.test is None \
+                    and (attached := await self._attach_alert(sig, rule)) is not None:
+                return attached
             if await self._already_copied(sig, rule):
                 raise Skip("duplicate_edit", "this post was already copied; an edit never opens it again")
             if sig.source.posted_at and datetime.now(timezone.utc) - sig.source.posted_at > timedelta(seconds=120):
@@ -401,6 +418,8 @@ class RiskEngine:
         if rule["connector_kind"] == "options":
             raise Skip("unsupported_signal_kind", "CFD signal on an options-only account")
         limits = rule["limits"] or {}
+        if strategy.on(rule) and rule["connector"] not in strategy.CONNECTORS:
+            raise Skip("strategy_connector", "waiting entry orders can only be followed on Practice and MetaTrader with our EA")
         info = await self._account(rule)
         broker_sym = resolve_symbol(sig.symbol, rule["symbol_map"] or {}, set(info.symbols) or None)
         if broker_sym is None:
@@ -413,6 +432,8 @@ class RiskEngine:
         max_pts = limits.get("max_entry_slippage_points")
         if limits.get("max_entry_pips"):  # set in the app, in pips: "skip if price is this far from entry"
             max_pts = float(limits["max_entry_pips"]) * self._pip_for(sig.symbol) / (spec.point or 0.01)
+        if strategy.on(rule) and safety_pips is None:
+            max_pts = None  # the entry order waits for the alert's price instead of chasing it
         if (reason := entry_passed(sig, quote, max_pts, spec.point)):
             raise Skip(reason)
 
@@ -466,12 +487,14 @@ class RiskEngine:
                     raise Skip("sizing", str(e)) from e
         else:
             raise Skip("sizing", f"sizing mode {mode} not valid for CFD signals")
+        if strategy.on(rule):
+            legs_wanted = strategy.LEGS
         n_legs = legs_wanted or (len(tps) + (1 if sig.runner else 0))
-        if sig.lots and not limits.get("ignore_channel_lots"):  # "USE 0.05": the channel's size, within max lot
+        if sig.lots and not limits.get("ignore_channel_lots") and not strategy.on(rule):  # "USE 0.05": the channel's size, within max lot
             vol = float(sig.lots)
-        elif sig.positions:  # "5 positions": five trades of the usual per-trade size
+        elif sig.positions and not strategy.on(rule):  # "5 positions": five trades of the usual per-trade size
             vol = vol * sig.positions / max(n_legs, 1)
-        if sig.positions:
+        if sig.positions and not strategy.on(rule):
             n_legs = sig.positions
         try:
             total = finalize(vol, spec, float(rule["max_lot"]))
@@ -480,8 +503,12 @@ class RiskEngine:
 
         # one leg per TP, plus a runner with no TP for "TP: Open"; legs below the minimum lot merge
         legs = split_tps(total, max(n_legs, 1), spec, rule["tp_split"])
+        if strategy.on(rule) and len(legs) < strategy.LEGS:
+            raise Skip("strategy_size", f"{total:g} lots can't be split in two at this broker (smallest trade {spec.volume_min:g})")
         order_type = sig.entry.type if sig.entry and sig.entry.type in ("limit", "stop") else "market"
         price = sig.entry.price if order_type != "market" else None
+        if safety_pips is None and strategy.on(rule):
+            order_type, price = strategy.entry_order(sig, rule, quote, self._pip_for(sig.symbol, spec))
         out = []
         for i, lots in enumerate(legs):
             tp = tps[i] if i < len(tps) else None
@@ -515,7 +542,7 @@ class RiskEngine:
             if (await self.c.redis.get(rep_key)) != sig.signal_id:
                 raise Skip("duplicate_signal", f"the same {sig.symbol} {sig.side} was posted again within {window} s")
         pips = float(limits["safety_sl_pips"] if limits.get("safety_sl_pips") is not None else self.c.settings.risk_now_safety_sl_pips)
-        legs = int(limits.get("now_legs") or 3) if rule["tp_split"] != "first_only" else 1
+        legs = strategy.LEGS if strategy.on(rule) else int(limits.get("now_legs") or 3) if rule["tp_split"] != "first_only" else 1
         # enter at the live price; a price in the post is only a hint
         bare = sig.model_copy(update={"entry": None, "sl": None, "sl_pips": None, "tps": [], "tp_pips": []})
         return await self._open(bare, rule, safety_pips=pips, legs_wanted=legs)
@@ -555,9 +582,16 @@ class RiskEngine:
         for i, p in enumerate(positions):
             op = float(p["open_price"])
             sl = sig.sl if sig.sl is not None else (round(op - sign * sig.sl_pips * pip, 6) if sig.sl_pips else None)
+            if sl is not None and self._much_wider(sl, p):
+                # price ran away between the two posts, or a digit is wrong: the safety stop is the most
+                # the customer agreed to lose here, so it stays
+                self.c.log.warning("alert's SL is much wider than the safety SL; safety SL kept", extra=ctx(sl=sl, ticket=p["ticket"]))
+                sl = None
             tps = list(sig.tps) or [round(op + sign * t * pip, 6) for t in sig.tp_pips]
             targets = tps + ([None] if sig.runner else []) or [None]
             tp = targets[min(i, len(targets) - 1)]
+            if tp is not None and ((tp - (quote if quote is not None else op)) * sign <= 0 or self._not_a_level(tp, p)):
+                tp = None  # "SELL @4660" while gold is at 3660: a target price has passed already is no target
             if quote is not None and sl is not None and (quote - sl) * sign <= 0:
                 out.append(self._ticket_intent(sig, rule, p, "close", volume=float(p["volume"])))
             else:
@@ -578,7 +612,7 @@ class RiskEngine:
                     raw = await self.c.redis.get(w["key"])
                     if not raw or json.loads(raw).get("signal_id") != w["signal_id"]:
                         continue  # the alert came (or a newer NOW replaced it)
-                    await self.c.redis.delete(w["key"])
+                    # the key stays (it expires by itself): a late or corrected alert still finds its trades
                     n = await self.c.db.fetchval(
                         "select count(*) from positions where broker_account_id=$1 and channel_id=$2 "
                         "and source_message_id=$3 and status='open'", w["broker_account_id"], w["channel_id"], w["message_id"])
@@ -639,6 +673,8 @@ class RiskEngine:
         else:
             positions = await self._open_positions(rule["broker_account_id"], sig.channel_id,
                                                    sig.source.reply_to_id, sig.symbol)
+            if not positions and sig.source.reply_to_id is not None and sig.parser_profile != "deleted":
+                positions = await self._through_replies(rule["broker_account_id"], sig.channel_id, sig.source.reply_to_id)
         if not positions:
             raise Skip("no_open_positions", f"nothing to {sig.kind} for message {sig.source.reply_to_id}")
         if sig.profit_only:
@@ -650,17 +686,20 @@ class RiskEngine:
             positions = await self._pending_only(positions)
             if not positions:
                 raise Skip("nothing_pending", "every order of this signal has already filled, so the running trades stay open")
-            return [self._ticket_intent(sig, rule, p, "close", volume=float(p["volume"])) for p in positions]
+            return [self._cancel_intent(sig, rule, p) for p in positions]
         quote = None
         if sig.move_sl_to_entry:
             q = await self.c.redis.get(f"{self.p}:quote:{positions[0]['symbol']}")
             quote = float(q) if q else None
+        if sig.kind == "modify" and sig.new_tp is not None and sig.new_sl is None and not sig.move_sl_to_entry \
+                and strategy.no_tps(rule):
+            raise Skip("tps_off", "the channel moved a take profit, and this strategy leaves them out")
         if sig.kind == "modify" and sig.new_tp_index and sig.new_sl is None and not sig.move_sl_to_entry:
             # "Change TP3 to 2680": the TP3 trade only (a single-trade copy has just the one TP to change)
             leg = [p for p in positions if (p["tp_index"] or 1) == sig.new_tp_index] if len(positions) > 1 else positions
             if not leg:
                 raise Skip("no_open_positions", f"TP{sig.new_tp_index}'s trade is not open any more")
-            return [self._ticket_intent(sig, rule, p, "modify", tp=sig.new_tp) for p in leg]
+            return [self._ticket_intent(sig, rule, p, "modify", tp=tp) for p in leg if (tp := self._new_tp(sig, rule, p))]
         if sig.kind == "modify":
             out = [i for p in positions if (i := self._move_sl(sig, rule, p, quote))]
             if not out:
@@ -669,6 +708,23 @@ class RiskEngine:
         frac = sig.close_fraction or 1.0
         if frac >= 1.0:
             return [self._ticket_intent(sig, rule, p, "close", volume=float(p["volume"])) for p in positions]
+        cancelled = []
+        if strategy.on(rule):
+            # profit is being taken on a trade this account never got into: the entry is gone
+            waiting = await self._pending_only(positions)
+            cancelled = [self._cancel_intent(sig, rule, p) for p in waiting]
+            positions = [p for p in positions if p not in waiting]
+            if not positions:
+                return cancelled
+            sig = sig.model_copy(update={"move_sl_to_entry": True})
+        if await self._already_banked(sig, rule, positions[0]):
+            # "+90 pips, secure 50%" after "+60 pips, lock in half": the channel repeats itself while the
+            # trade runs. The part that was left running keeps running; only its SL may still move.
+            out = [i for p in positions if (i := self._move_sl(sig, rule, p, quote)) and self._tighter(i, p)] \
+                if sig.move_sl_to_entry or sig.new_sl is not None else []
+            if not (cancelled + out):
+                raise Skip("already_banked", "part of this trade was already closed; the rest keeps running")
+            return cancelled + out
         if len(positions) > 1:  # multi-TP: close the nearest-TP legs fully, never more than asked
             n = max(1, math.floor(len(positions) * frac + 1e-9))
             out = [self._ticket_intent(sig, rule, p, "close", volume=float(p["volume"])) for p in positions[:n]]
@@ -679,6 +735,7 @@ class RiskEngine:
             vol = round_down(float(p["volume"]) * frac, spec.volume_step)
             out = [self._ticket_intent(sig, rule, p, "close", volume=vol)] if vol >= spec.volume_min else []
             rest = positions
+        out = cancelled + out
         # "lock in half and shift to BE+": the legs still open move their SL too
         if sig.move_sl_to_entry or sig.new_sl is not None:
             out += [i for p in rest if (i := self._move_sl(sig, rule, p, quote))]
@@ -703,8 +760,12 @@ class RiskEngine:
         return out
 
     async def _pending_only(self, positions: list[dict]) -> list[dict]:
-        """Legs placed as limit/stop orders that price has not reached yet. Market legs, and any
-        leg we can't price, are treated as filled, so a cancel never closes a running trade."""
+        """Legs placed as limit/stop orders that have not filled yet. The broker says which ones wait
+        (its last snapshot); for an order newer than that, by where price is. Market legs, and any leg
+        we can't price, are treated as filled, so a cancel never closes a running trade."""
+        if not positions:
+            return []
+        snap = json.loads(await self.c.redis.get(f"{self.p}:acct:{positions[0]['broker_account_id']}:waiting") or "{}")
         tickets = [p["ticket"] for p in positions]
         rows = await self.c.db.fetch(
             "select o.ticket, i.payload->>'order_type' as ot from orders o join trade_intents i on i.id = o.intent_id "
@@ -712,10 +773,14 @@ class RiskEngine:
             positions[0]["broker_account_id"], tickets)
         kinds = {r["ticket"]: r["ot"] for r in rows}
         q = await self.c.redis.get(f"{self.p}:quote:{positions[0]['symbol']}")
-        if q is None:
-            return []
-        quote, out = float(q), []
+        quote, out = float(q) if q is not None else None, []
         for p in positions:
+            if kinds.get(p["ticket"]) in ("limit", "stop") and p["opened_at"].timestamp() < snap.get("at", 0) - 15:
+                if p["ticket"] in snap["tickets"]:
+                    out.append(p)
+                continue
+            if quote is None:
+                continue
             ot, op, buy = kinds.get(p["ticket"]), float(p["open_price"] or 0), p["side"] == "buy"
             waiting = ((ot == "limit" and (quote > op if buy else quote < op))
                        or (ot == "stop" and (quote < op if buy else quote > op)))
@@ -727,11 +792,16 @@ class RiskEngine:
         """Entry, entry + the account's BE+ buffer, or the new SL. A level price has not passed
         yet (the broker would refuse it) falls back to plain entry, else nothing."""
         if not sig.move_sl_to_entry:
-            return self._ticket_intent(sig, rule, p, "modify", sl=sig.new_sl, tp=sig.new_tp)
+            if sig.new_sl is not None and (self._much_wider(sig.new_sl, p) or self._not_a_level(sig.new_sl, p)):
+                raise Skip("sl_too_far", f"{sig.new_sl:g} is much further away than the stop loss you have")
+            tp = self._new_tp(sig, rule, p)
+            if sig.new_sl is None and tp is None:
+                return None
+            return self._ticket_intent(sig, rule, p, "modify", sl=sig.new_sl, tp=tp)
         op = float(p["open_price"])
         sign = 1 if p["side"] == "buy" else -1
         sl = op
-        if sig.be_plus:
+        if sig.be_plus and not strategy.on(rule):  # the strategy moves the SL to the entry itself
             lim = rule["limits"] or {}
             pips = float(lim["be_plus_pips"] if lim.get("be_plus_pips") is not None else self.c.settings.risk_be_plus_pips)
             sl = round(op + sign * pips * self._pip_for(p["symbol"]), 6)
@@ -739,10 +809,91 @@ class RiskEngine:
             sl = op
             if (quote - sl) * sign <= 0:
                 return None
-        return self._ticket_intent(sig, rule, p, "modify", sl=sl, tp=sig.new_tp)
+        return self._ticket_intent(sig, rule, p, "modify", sl=sl, tp=self._new_tp(sig, rule, p))
 
-    def _edit_to_modify(self, sig: ParsedSignal, rule: dict, positions: list[dict]) -> list[TradeIntent]:
+    @staticmethod
+    def _not_a_level(price: float, p: dict) -> bool:
+        """More than 10% from the entry: a misread number ("TP1 to be 4142" read as 1), not a level."""
+        return bool(p["open_price"]) and abs(price - float(p["open_price"])) > 0.1 * float(p["open_price"])
+
+    @staticmethod
+    def _much_wider(sl: float, p: dict) -> bool:
+        """One wrong digit in "SL to 4233": would this stop risk several times what the trade risks now?"""
+        if p["sl"] is None or not p["open_price"]:
+            return False
+        op, now = float(p["open_price"]), float(p["sl"])
+        looser = (sl - now) * (1 if p["side"] == "buy" else -1) < 0
+        return looser and abs(sl - op) > 0.01 * op and abs(sl - op) > 3 * abs(now - op)
+
+    def _new_tp(self, sig: ParsedSignal, rule: dict, p: dict) -> float | None:
+        if sig.new_tp is None or strategy.no_tps(rule):
+            return None
+        if self._not_a_level(sig.new_tp, p):
+            raise Skip("tp_too_far", f"{sig.new_tp:g} is not a price near this trade")
+        return sig.new_tp
+
+    @staticmethod
+    def _tighter(i: TradeIntent, p: dict) -> bool:
+        return i.sl is not None and (p["sl"] is None or (i.sl - float(p["sl"])) * (1 if p["side"] == "buy" else -1) > 0)
+
+    async def _through_replies(self, account_id: str, channel_id: str, message_id: int) -> list[dict]:
+        """Follow a reply back through the channel's posts (updates, pictures, stickers) to the one that
+        opened trades here. Stops at the first post that did, even when its trades are closed: an
+        update of a finished signal must never touch another one."""
+        mid: int | None = message_id
+        for _ in range(60):
+            if mid is None:
+                return []
+            source = await self.c.redis.get(f"{self.p}:msgalias:{channel_id}:{mid}")
+            if await self.c.db.fetchval(
+                    "select exists(select 1 from positions where broker_account_id=$1 and channel_id=$2 "
+                    "and source_message_id = any($3::bigint[]))", account_id, channel_id,
+                    [mid, *([int(source)] if source else [])]):
+                return await self._open_positions(account_id, channel_id, mid)
+            row = await self.c.db.fetchrow(
+                "select reply_to_id, status, created_at, coalesce(reason, '') as reason from signals "
+                "where channel_id=$1 and message_id=$2 order by edit_version limit 1", channel_id, mid)
+            if row is None:
+                return []
+            if row["reply_to_id"] is None and row["status"] == "rejected" and row["reason"].startswith("low_confidence"):
+                # an alert that could not be read: its trades are the ones the "BUY NOW" just before it opened
+                head = await self.c.db.fetchval(
+                    "select p.source_message_id from positions p join signals s on s.id = p.signal_id "
+                    "where p.broker_account_id=$1 and p.channel_id=$2 and p.status='open' "
+                    "and p.source_message_id between $3 - 6 and $3 - 1 and s.created_at > $4::timestamptz - interval '5 minutes' "
+                    "order by p.source_message_id desc limit 1", account_id, channel_id, mid, row["created_at"])
+                return await self._open_positions(account_id, channel_id, head) if head is not None else []
+            mid = row["reply_to_id"] if row["reply_to_id"] != mid else None
+        return []
+
+    async def _already_banked(self, sig: ParsedSignal, rule: dict, p: dict) -> bool:
+        """Was part of this signal's trade closed before? The first such post wins; a re-delivery of
+        that same post passes (trade_intents keys stop doubles). "Close another half" is a new order."""
+        if strategy.on(rule) and await self.c.db.fetchval(
+                "select exists(select 1 from positions where broker_account_id=$1 and channel_id=$2 and source_message_id=$3 "
+                "and status='closed' and signal_id=$4 and closed_at > opened_at)", p["broker_account_id"], p["channel_id"],
+                p["source_message_id"], p["signal_id"]) and not await self.c.redis.exists(self._banked_key(rule, p)):
+            return True  # TP1 or the customer already took the first half
+        key = self._banked_key(rule, p)
+        if await self.c.redis.set(key, sig.signal_id, nx=True, ex=14 * 86400):
+            return False
+        return (await self.c.redis.get(key)) != sig.signal_id and not (
+            strategy.ANOTHER.search(sig.raw_text) and not strategy.on(rule))
+
+    def _banked_key(self, rule: dict, p: dict) -> str:
+        return f"{self.p}:banked:{rule['id']}:{p['channel_id']}:{p['source_message_id']}"
+
+    async def _edit_to_modify(self, sig: ParsedSignal, rule: dict, positions: list[dict]) -> list[TradeIntent]:
         out = []
+        waiting = await self._pending_only(positions)
+        if waiting and len(waiting) == len(positions):
+            # nothing filled yet: replace the orders, so entry, SL and TPs are all the corrected ones
+            fresh = await self._open(sig, rule)
+            old = positions[0]
+            if fresh and (fresh[0].price != float(old["open_price"] or 0) or fresh[0].sl != float(old["sl"] or 0)
+                          or fresh[0].order_type == "market"):
+                return [self._cancel_intent(sig, rule, p) for p in waiting] + fresh
+            raise Skip("edit_no_change", "edit did not change SL/TP")
         for p in positions:
             idx = (p["tp_index"] or 1) - 1
             tp = sig.tps[idx] if idx < len(sig.tps) else None
@@ -801,6 +952,48 @@ class RiskEngine:
         if intents:
             self.c.log.info("TP1 hit: rest moved to break-even", extra=ctx(rule=rule["id"], legs=len(intents)))
 
+    async def watch_strategy(self, interval: float = 5.0) -> None:
+        while not self.c.stop.is_set():
+            try:
+                await self.strategy_once()
+            except Exception:
+                self.c.log.exception("strategy watch failed")
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self.c.stop.wait(), interval)
+
+    async def strategy_once(self, now: datetime | None = None) -> None:
+        """The strategy's clock: an entry order that never filled is cancelled after its wait, and what
+        is still open after limits.hold_hours is closed (tried again every 15 minutes if the broker refuses)."""
+        now = now or datetime.now(timezone.utc)
+        rows = [dict(r) for r in await self.c.db.fetch(
+            "select p.*, r.limits as rule_limits from positions p join copy_rules r on r.user_id = p.user_id "
+            "and r.channel_id = p.channel_id and r.broker_account_id = p.broker_account_id "
+            "where p.status = 'open' and r.limits->>'strategy' = $1", strategy.BANK_HALF)]
+        for p in rows:
+            if p["opened_at"].timestamp() < float(p["rule_limits"].get("strategy_since") or 0):
+                continue  # opened before the customer turned the strategy on: not ours to time out
+            age = (now - p["opened_at"]).total_seconds()
+            hold = strategy.hold_seconds(p["rule_limits"])
+            if age < strategy.ENTRY_WAIT_S:
+                continue
+            if await self._pending_only([p]):
+                why = "entry"
+            elif hold and age >= hold and strategy.market_open(p["symbol"], now):
+                why = "hold"
+            else:
+                continue
+            if not (rule := await self._rule_for(p)):
+                continue
+            tag = f"{why}_{p['broker_account_id']}_{p['ticket']}_{int(age // 900)}"
+            if await self.c.db.fetchval("select exists(select 1 from trade_intents where idempotency_key = $1)",
+                                        f"{tag}:{rule['id']}:close:{p['ticket']}"):
+                continue
+            sig = self._auto_sig(p, tag)
+            await self._emit(self._cancel_intent(sig, rule, p) if why == "entry" else
+                             self._ticket_intent(sig, rule, p, "close", volume=float(p["volume"])), tag)
+            self.c.log.info("strategy: " + ("entry order cancelled, price never came" if why == "entry"
+                                            else "time is up, closing the rest"), extra=ctx(rule=rule["id"], ticket=p["ticket"]))
+
     async def watch_trailing(self, interval: float = 3.0) -> None:
         """Trailing stop (per rule, limits.trail_pips): once price is that many pips in profit, the
         SL follows it at that distance, only ever towards profit, in steps of a fifth of the distance."""
@@ -838,6 +1031,10 @@ class RiskEngine:
             except asyncio.TimeoutError:
                 pass
 
+    def _cancel_intent(self, sig, rule, p: dict) -> TradeIntent:
+        """Take back an order that never filled (order_type tells everyone it was not a trade)."""
+        return self._ticket_intent(sig, rule, p, "close", volume=float(p["volume"]), order_type="limit")
+
     def _ticket_intent(self, sig, rule, p: dict, action: str, **kw) -> TradeIntent:
         return TradeIntent(**self._base(
             sig, rule, idempotency_key=f"{sig.signal_id}:{rule['id']}:{action}:{p['ticket']}", action=action,
@@ -850,6 +1047,7 @@ async def main(c: Context) -> None:
         c.bus.subscribe([Topic.SIGNAL_PARSED, Topic.USER_COMMAND, Topic.TRADE_CLOSED], engine.dispatch, consumer=c.consumer),
         engine.watch_now(),
         engine.watch_trailing(),
+        engine.watch_strategy(),
     )
 
 

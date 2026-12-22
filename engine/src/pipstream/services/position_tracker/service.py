@@ -8,6 +8,9 @@
 """
 from __future__ import annotations
 
+import json
+import time
+
 from ...common.events import AccountSnapshot, Event, TradeClosed, TradeResult, Topic
 from ...common.ids import new_id
 from ...common.log import ctx
@@ -35,6 +38,10 @@ class PositionTracker:
         elif tr.action == "modify":
             await db.execute("update positions set sl = coalesce($3, sl), tp = coalesce($4, tp) "
                              "where broker_account_id = $1 and ticket = $2", tr.broker_account_id, tr.ticket, tr.sl, tr.tp)
+        elif tr.action == "close" and tr.order_type != "market" and not tr.price:
+            # an order taken back before it filled was never a trade: it leaves no row in the history
+            await db.execute("delete from positions where broker_account_id = $1 and ticket = $2 and status = 'open'",
+                             tr.broker_account_id, tr.ticket)
         elif tr.action == "close":
             row = await db.fetchrow(
                 "update positions set volume = greatest(volume - $3, 0), "
@@ -49,8 +56,18 @@ class PositionTracker:
                     symbol=row["symbol"], close_price=tr.price, profit=tr.profit, reason="intent"), trace_id=ev.trace_id)
         self.c.log.info("position updated", extra=ctx(trace_id=ev.trace_id, action=tr.action, ticket=tr.ticket))
 
+    async def _waiting(self, snap: AccountSnapshot) -> set[str]:
+        """Remember which orders still wait for their price (the risk engine reads this) and return
+        the ones that waited at the last snapshot, so a fill can be told from an order."""
+        key = f"{self.c.settings.stream_prefix}:acct:{snap.broker_account_id}:waiting"
+        old = json.loads(await self.c.redis.get(key) or "{}").get("tickets", [])
+        now = sorted(p.ticket for p in snap.positions if p.pending)
+        await self.c.redis.set(key, json.dumps({"at": time.time(), "tickets": now}), ex=86400)
+        return set(old)
+
     async def reconcile(self, snap: AccountSnapshot, trace_id: str) -> None:
         live = {p.ticket: p for p in snap.positions}
+        waited = await self._waiting(snap)
         deals = {d.ticket: d for d in snap.closed}
         # deals the broker reports (SL/TP hit) are definitive: close them now, however young
         for d in snap.closed:
@@ -68,8 +85,12 @@ class PositionTracker:
         for r in rows:
             if r["ticket"] in live:
                 p = live[r["ticket"]]
-                await self.c.db.execute("update positions set sl=$3, tp=$4, volume=$5 where broker_account_id=$1 "
-                                        "and ticket=$2", snap.broker_account_id, r["ticket"], p.sl, p.tp, p.volume)
+                # the broker's own fill price: an order can fill better than its price, and "SL to entry" needs it
+                await self.c.db.execute("update positions set sl=$3, tp=$4, volume=$5, "
+                                        "open_price=coalesce(nullif($6::float8, 0), open_price), "
+                                        "opened_at=case when $7 then now() else opened_at end "
+                                        "where broker_account_id=$1 and ticket=$2", snap.broker_account_id, r["ticket"],
+                                        p.sl, p.tp, p.volume, p.open_price, r["ticket"] in waited and not p.pending)
                 continue
             d = deals.get(r["ticket"])
             await self.c.db.execute("update positions set status='closed', closed_at=now(), "

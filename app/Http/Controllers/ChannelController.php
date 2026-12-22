@@ -103,6 +103,10 @@ class ChannelController extends Controller
             'close_on_delete' => ['sometimes', 'boolean'],
             'max_entry_pips' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:5000'],
             'ignore_channel_lots' => ['sometimes', 'boolean'],
+            // "Bank half, protect the rest": see engine/src/pipstream/services/risk_engine/strategy.py
+            'strategy' => ['sometimes', 'nullable', Rule::in(['bank_half'])],
+            'use_tps' => ['sometimes', 'boolean'],
+            'hold_hours' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:72'],
             // the customer's own protection settings (shown up front in the channel's Copy settings)
             'require_sl' => ['sometimes', 'boolean'],
             'max_open_trades' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100'],
@@ -127,6 +131,17 @@ class ChannelController extends Controller
         if ($live) {
             $this->confirmLive($r, $broker, $already, (bool) ($data['confirm_live'] ?? false));
         }
+        $old = (array) ($rule->limits ?? []);
+        $strategy = array_key_exists('strategy', $data) ? $data['strategy'] : ($old['strategy'] ?? null);
+        if ($strategy) {
+            // it closes one of two equal trades, so it needs a size that splits: 0.02 lots or more
+            abort_unless(in_array($broker->connector, ['paper', 'ea_bridge'], true), 422,
+                '"Bank half, protect the rest" works on Practice and on MetaTrader with the PipStream EA.');
+            $data['style'] = 'fixed';
+            $data['fixed_lots'] = (float) ($data['fixed_lots'] ?? max((float) $rule->fixed_lots, 0.02));
+            abort_if($data['fixed_lots'] < 0.02, 422, 'Use at least 0.02 lots, so half can be closed and half can keep running.');
+            abort_if(! empty($data['max_lot']) && $data['max_lot'] < $data['fixed_lots'], 422, 'The largest size for one signal is smaller than your trade size.');
+        }
         $preset = Presets::apply($data['style'], $data);
         // "Ask me before each trade" (answered in the PipStream bot) survives a style change
         $ask = array_key_exists('confirm_first', $data) ? (bool) $data['confirm_first'] : (bool) (($rule->limits ?? [])['confirm_first'] ?? false);
@@ -135,17 +150,22 @@ class ChannelController extends Controller
             $preset['limits']['confirm_first'] = true;
         }
         // like "ask me first", these survive a change of style
-        $old = (array) ($rule->limits ?? []);
+        if ($strategy) {
+            $preset['limits']['strategy'] = $strategy;
+            // trades opened before it was turned on (or on another account) are never closed by its clock
+            $same = ($old['strategy'] ?? null) === $strategy && $rule->broker_account_id === $broker->id;
+            $preset['limits']['strategy_since'] = $same ? ($old['strategy_since'] ?? 0) : now()->timestamp;
+        }
         if (array_key_exists('close_on_delete', $data)) {
             $data['on_delete'] = $data['close_on_delete'] ? 'close' : null;
         }
-        foreach (['enter_on_now', 'safety_sl_pips', 'be_plus_pips', 'be_after_tp1', 'trail_pips', 'on_delete', 'max_entry_pips', 'ignore_channel_lots'] as $k) {
+        foreach (['enter_on_now', 'safety_sl_pips', 'be_plus_pips', 'be_after_tp1', 'trail_pips', 'on_delete', 'max_entry_pips', 'ignore_channel_lots', 'use_tps', 'hold_hours'] as $k) {
             $v = array_key_exists($k, $data) ? $data[$k] : ($old[$k] ?? null);
             if ($v === null || $v === false || (in_array($k, ['trail_pips', 'max_entry_pips'], true) && (float) $v <= 0)) {
                 continue;
             }
             $preset['limits'][$k] = match ($k) {
-                'enter_on_now', 'be_after_tp1', 'ignore_channel_lots' => true,
+                'enter_on_now', 'be_after_tp1', 'ignore_channel_lots', 'use_tps' => true,
                 'on_delete' => 'close',
                 default => (float) $v,
             };

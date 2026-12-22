@@ -144,20 +144,31 @@ _FOLLOW_BE = re.compile(r"\b(?:MOVE|SET|PUT|SHIFT)?\s*(?:SL|S/L|STOP\s*LOSS|STOP
                         r"|\bBE\s*\+|\bRISK\s*FREE\b")
 # "BE+": entry plus a small buffer in profit (the account's be_plus_pips)
 _BE_PLUS = re.compile(r"\b(?:BE|B/E|BREAK\s*EVEN|BREAKEVEN|ENTRY)\s*\+")
-_FOLLOW_NEW_SL = re.compile(rf"\b(?:(?:MOVE|SET|NEW|ADJUST|CHANGE|TRAIL|UPDATE)\s*(?:SL|S/L|STOP\s*LOSS)\s*(?:TO|AT|@|:)?"
-                            rf"|(?:SL|S/L|STOP\s*LOSS)\s+(?:NOW\s+)?(?:TO|@))\s*({NUM})")
+# who a channel talks to in the middle of an instruction: "Adjust your SL Ledgers to 4120"
+_WHO = r"(?:(?:LEDGERS?|GUYS|FAM|TEAM|TRADERS|EVERYONE)\s+)?"
+_OF = r"(?:YOUR|THE|OUR|THEIR)?\s*"
+_FOLLOW_NEW_SL = re.compile(rf"\b(?:(?:MOVE|SET|NEW|ADJUST|CHANGE|TRAIL|UPDATE)\s*{_OF}(?:SL|S/L|STOP\s*LOSS)\s*{_WHO}(?:TO|AT|@|:)?"
+                            rf"|(?:SL|S/L|STOP\s*LOSS)\s+(?:NOW\s+)?(?:TO|@)|\bSTOPS?\s*LOSS\s+IS(?:\s+NOW)?)\s*({NUM})")
 # "Change TP3 to 2680": the 3 is the target's index, not the price
-_FOLLOW_NEW_TP = re.compile(rf"\b(?:NEW|MOVE|SET|ADJUST|CHANGE|UPDATE)\s*(?:TP|T/P|TAKE\s*PROFIT)\s*([1-6](?![\d.]))?\s*(?:TO|AT|@|:)?\s*({NUM})")
+_FOLLOW_NEW_TP = re.compile(rf"\b(?:NEW|MOVE|SET|ADJUST|CHANGE|UPDATE)\s*{_OF}(?:TP|T/P|TAKE\s*PROFIT)\s*([1-6](?![\d.]))?\s*{_WHO}(?:TO\s+BE|TO|AT|@|:)?\s*({NUM})(?!\d|\s*(?:TO|AT|@)\b)")
 # a whole post that is just a new level: "SL -> 4930" (the arrow is stripped to "-"), "TP3 to 4997".
 # A TP needs "to" or a dash, so a "TP1 4318 ✅" result post is not read as a change.
 _BARE_NEW_SL = re.compile(rf"^(?:SL|S/L|STOP\s*LOSS)\s*(?:-|TO|:|=|@)?\s*(?:TO\s*)?({NUM})$")
 _BARE_NEW_TP = re.compile(rf"^(?:TP|T/P)\s*([1-6])?\s*(?:-|TO)\s*({NUM})$")
-_FOLLOW_PARTIAL = re.compile(rf"\b(?:CLOSE|TAKE|SECURE|LOCK(?:\s*IN)?|BOOK|BANK)\s*(?:(HALF|PARTIALS?)|({NUM})\s*%)")
+_FOLLOW_PARTIAL = re.compile(rf"\b(?:CLOSE|TAKE|SECURE|LOCK(?:\s*IN)?|BOOK|BANK)\s*(?:{_OF}(?:(?:AN)?OTHER\s+|REMAINING\s+)?(HALF|PARTIALS?)|({NUM})\s*%)")
 # an instruction to close, not the word in passing ("the trades close at TP2"): close/exit followed
 # by what to close or "now", or a line that starts with it
 _FOLLOW_CLOSE = re.compile(r"\b(?:CLOSE|EXIT)\s+(?:ALL|NOW|FULL|TRADES?|IT|POSITIONS?|EARLY|YOUR|EVERYTHING|"
                            r"(?:THE|THIS|OUR)\s+(?:TRADES?|POSITIONS?|RUNNERS?|ORDERS?)|RUNNERS?|REMAINING|OUT|HERE|MANUALLY)\b"
-                           r"|(?:^|\n|[.!✅🔥]\s*)(?:CLOSE|EXIT)\b(?!\s+(?:AT|TO|ABOVE|BELOW|NEAR|AROUND)\b)")
+                           r"|(?:^|\n|[.!✅🔥]\s*)(?:CLOSE|EXIT)\b(?!\s+(?:AT|TO|ABOVE|BELOW|NEAR|AROUND)\b)"
+                           r"|\bCUT\s*-?\s*LOSS(?:ES)?\b|\bJUST\s+CLOSE\b|\bCLOE\s+NOW\b|\bSET\s*UP\s+(?:HAS\s+)?FAILED\b")
+# "Cutloss ledgers": a stop called by the channel itself. Followed without a reply too when the post is
+# short enough to be nothing else (it goes to the channel's latest open signal).
+_CUTLOSS = re.compile(r"\bCUT\s*-?\s*LOSS\b")
+_CUTLOSS_MAX_LEN = 60
+# "If price breaks the 5min FVG you can close": a plan for later, not an order to close now
+_CONDITIONAL = re.compile(r"\b(?:IF|ONCE|WHEN|UNLESS|IN\s+CASE)\s+(?:THE\s+|THIS\s+)?(?:PRICE|MARKET|GOLD|XAUUSD|CANDLE|IT)\b"
+                          r"|\bIF\s+(?:YOU\s*'?\s*(?:RE|ARE)|YOUR)\s+(?:TOO\s+)?(?:IMPATIENT|SCARED)\b")
 _FOLLOW_CANCEL = re.compile(r"\b(?:CANCEL+|DELETE|REMOVE)\s+(?:THE\s+|ALL\s+|OUR\s+|THIS\s+|THAT\s+|YOUR\s+)*"
                             r"(?:PENDING|(?:BUY\s+|SELL\s+)?(?:LIMITS?|STOPS?\b(?!\s*LOSS))|ORDERS?|ENTR(?:Y|IES)|SIGNAL|SETUP)"
                             r"|\b(?:ORDERS?|SIGNAL|SETUP|LIMITS?|PENDING)\s+(?:IS\s+|HAS\s+BEEN\s+)?CANCEL+ED\b"
@@ -186,8 +197,8 @@ _TP = re.compile(rf"\b(?:TP|T/P|TAKE\s*PROFIT|TARGETS?)(?:\d|\s+\d(?=\s*[:=).]\s
 _TP_OPEN = re.compile(r"\b(?:TP|T/P|TAKE\s*PROFIT|TARGET)\s*\d?\s*[:=@-]?\s*OPEN\b")
 # what may stand next to symbol + direction in a "XAUUSD BUY NOW" post (levels follow later)
 _HEAD_FILLER = re.compile(rf"\b(?:NOW|MARKET|CMP|ASAP|INSTANT|INSTANTLY|IMMEDIATELY|EXECUTION|EXECUTE|ORDER|ENTER|"
-                          rf"ENTRY|PRICE|AT|SIGNAL|ALERT|NEW|TRADE)\b|@|{NUM}")
-_ENTRY_KW = re.compile(rf"\b(?:ENTRY|ENTER|OPEN|PRICE|ZONE)\s*(?:PRICE|ZONE|AT|POINT|LEVEL)?\s*[:=@]?\s*({NUM})"
+                          rf"ENTRY|PRICE|AT|SIGNAL|ALERT|NEW|TRADE|AGAIN|HIGH\s+RISK|SCALP(?:ING)?)\b|@|{NUM}")
+_ENTRY_KW = re.compile(rf"\b(?:ENTRY|ENTER|OPEN|PRICE|ZONE)\s*(?:PRICE|ZONE|AT|POINT|LEVEL)?\s*[:=@]?\s*\(?\s*({NUM})"
                        rf"(?:\s*(?:-|/|~|TO)\s*({NUM}))?")
 
 
@@ -277,6 +288,8 @@ class SignalParser:
 
         # 3) follow-ups (modify / close) for an earlier signal
         if followup_word:
+            if fw["close"] and not (fw["partial"] or fw["be"] or fw["cancel"]) and _CONDITIONAL.search(norm):
+                return reject("conditional_close", 0.5)
             sig, issues = self._extract_followup(norm, text, channel_id, source, profile, symbols, fw)
             if sig:
                 return self._finish(sig, issues, profile, reject, lots, n_pos)
@@ -475,6 +488,10 @@ class SignalParser:
         m = _ENTRY_KW.search(norm)
         if m:
             a = float(m.group(1))
+            # "ORDER TYPE: SELL LIMIT XAUUSD / PRICE @4065-4068": an order at the first price of the zone
+            words = "|".join(re.escape(w.upper()) for w in (profile.buy_words if side == "buy" else profile.sell_words))
+            if order := re.search(rf"(?<![A-Z])(?:{words})\s+(LIMIT|STOP)\b(?!\s*LOSS)", norm):
+                return EntrySpec(type=order.group(1).lower(), price=a)
             if m.group(2):
                 return EntrySpec(type="range", **{"from": a, "to": _expand_shorthand(a, m.group(2))})
             return EntrySpec(type="market", price=a)
@@ -530,6 +547,11 @@ class SignalParser:
         if sl is not None and ((side == "buy" and sl >= anchor) or (side == "sell" and sl <= anchor)):
             issues.append("sl_wrong_side")
             penalty += 0.6
+        elif sl is not None and tps and abs(sl - anchor) > max(0.01 * anchor, 3 * min(abs(t - anchor) for t in tps)):
+            # "SELL 4126, SL 4233": one mistyped digit. A stop more than 1% away and over three times as
+            # far as the first target is not a plan anyone trades; never risk an account on it.
+            issues.append("sl_too_far")
+            penalty += 0.6
         bad_tp = [t for t in tps if (side == "buy" and t <= anchor) or (side == "sell" and t >= anchor)]
         if bad_tp:
             issues.append("tp_wrong_side")
@@ -543,7 +565,8 @@ class SignalParser:
         # not a reply: trusted when the channel is set so, or the post names the market ("close all gold
         # trades now" goes to the latest gold signal); a bare "close all" or "move SL to BE" is not
         named = bool(symbols)
-        conf = 0.95 if source.reply_to_id else (0.85 if profile.followups_without_reply or named else 0.6)
+        cut = bool(_CUTLOSS.search(norm)) and len(norm) <= _CUTLOSS_MAX_LEN
+        conf = 0.95 if source.reply_to_id else (0.85 if profile.followups_without_reply or named or cut else 0.6)
         if not source.reply_to_id:
             issues.append("no_reply_anchor")
         kw = dict(channel_id=channel_id, source=source, symbol=symbols[0] if symbols else None,

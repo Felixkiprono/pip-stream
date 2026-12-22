@@ -190,6 +190,7 @@ class TradeResult(BaseModel):
     mode: Literal["paper", "live"]
     action: Literal["open", "modify", "close"]
     status: Literal["executed", "failed"]
+    order_type: Literal["market", "limit", "stop"] = "market"  # limit/stop: an order waiting for its price
     signal_id: str
     channel_id: str
     source_message_id: int

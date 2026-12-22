@@ -30,6 +30,7 @@ class IgnoredPost
         'missing_sl' => ['No stop loss given', 'The post had no stop loss, so we didn\'t copy it, to protect your account from an open-ended loss.', 'If the channel sends the stop loss in a later post, the next signal with one will be copied as usual.'],
         'unclassified' => ['Not clear enough to copy', 'We couldn\'t read this post clearly enough to trade it safely, so we left it alone.', 'If it was a real signal, tap "Report" and our team will teach PipStream this format.'],
         'low_confidence' => ['Not clear enough to copy', 'Parts of this signal didn\'t add up, so we didn\'t copy it rather than risk a wrong trade.', 'If it was a real signal, tap "Report" and our team will check it.'],
+        'conditional_close' => ['A plan for later', 'The post says to close only if something happens first (like "if price breaks..."), so your trades were left open.', 'When the channel says to close, PipStream follows it.'],
         'photo_no_text' => ['Picture we couldn\'t read', 'The signal was in a picture and we couldn\'t read any text from it.', 'Signals sent as text are always the most reliable.'],
         'photo_followup' => ['Update in a picture', 'Changes like "close half" or "move SL" are only followed from text posts. Charts and screenshots often show those words too.', null],
         'photo_levels_to_follow' => ['Picture without SL or TP', 'The picture said buy or sell but gave no stop loss or take profit yet, so we waited.', null],
@@ -42,6 +43,7 @@ class IgnoredPost
     private const ISSUES = [
         'missing_sl' => 'no stop loss',
         'missing_tp' => 'no take profit',
+        'sl_too_far' => 'the stop loss was so far from the entry that it looks like a typing mistake',
         'sl_unreadable' => 'the stop loss couldn\'t be read',
         'implicit_pips' => 'a level looked like pips rather than a price',
         'sl_wrong_side' => 'the stop loss was on the wrong side of the entry',

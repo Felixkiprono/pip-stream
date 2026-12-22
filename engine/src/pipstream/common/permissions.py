@@ -51,7 +51,7 @@ SERVICES: dict[str, ServicePerms] = {
         # channel self-tests (what it would copy), the duplicate-signal guard, signals held for a yes
         # and signals in pieces: a "BUY NOW" waiting for its alert (now/nowwait), alert -> first post (msgalias)
         rw_keys=("ps:chtest:*", "ps:dup:*", "ps:pending:*", "ps:now:*", "ps:nowwait", "ps:msgalias:*",
-                 "ps:trail:*"),
+                 "ps:trail:*", "ps:banked:*"),
     ),
     # executor = execution router + position tracker (holds broker credentials)
     "executor": ServicePerms(

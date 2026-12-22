@@ -35,7 +35,14 @@ class PaperConnector:
         return float(v) if v else None
 
     async def open(self, intent: TradeIntent) -> OrderResult:
-        price = intent.price or intent.ref_price or await self._quote(intent.symbol)
+        quote = await self._quote(intent.symbol)
+        # a market order fills at the live price, as at a broker; the signal's own price only without one
+        price = intent.price or quote or intent.ref_price
+        buy = intent.side != "sell"
+        # a limit/stop order waits for its price, like at a broker (with no quote it fills at once)
+        waits = quote is not None and price is not None and (
+            (intent.order_type == "limit" and (quote > price if buy else quote < price))
+            or (intent.order_type == "stop" and (quote < price if buy else quote > price)))
         if price is None and intent.options is not None:
             price = 0.0  # options are priced by stake, not by quote
         if price is None:
@@ -44,7 +51,9 @@ class PaperConnector:
             raise ConnectorError("paper: volume must be > 0")
         ticket = str(await self.r.incr(f"{self.k}:seq"))
         pos = Position(ticket=ticket, symbol=intent.symbol, side=intent.side or "buy", volume=intent.volume,
-                       open_price=price, sl=intent.sl, tp=intent.tp, profit=0.0)
+                       open_price=price, sl=intent.sl, tp=intent.tp, profit=0.0, pending=waits)
+        if waits:
+            await self.r.hset(f"{self.k}:waiting", ticket, intent.order_type)
         await self.r.hset(f"{self.k}:positions", ticket, pos.model_dump_json())
         return OrderResult(ok=True, ticket=ticket, price=price, volume=intent.volume)
 
@@ -63,6 +72,10 @@ class PaperConnector:
 
     async def close(self, ticket: str, volume: float | None = None) -> OrderResult:
         pos = await self._get(ticket)
+        if pos.pending:  # an order that never filled: cancelled, no profit or loss
+            await self.r.hdel(f"{self.k}:positions", ticket)
+            await self.r.hdel(f"{self.k}:waiting", ticket)
+            return OrderResult(ok=True, ticket=ticket, price=None, volume=pos.volume, profit=0.0)
         return await self._close_at(pos, await self._quote(pos.symbol) or pos.open_price, volume)
 
     async def _close_at(self, pos: Position, px: float, volume: float | None = None) -> OrderResult:
@@ -89,6 +102,14 @@ class PaperConnector:
         for v in raw.values():
             pos = Position.model_validate_json(v)
             q = await self._quote(pos.symbol)
+            if pos.pending:
+                kind, buy = await self.r.hget(f"{self.k}:waiting", pos.ticket) or "limit", pos.side == "buy"
+                if q is None or (q > pos.open_price if (kind == "limit") == buy else q < pos.open_price):
+                    out.append(pos)
+                    continue
+                pos = pos.model_copy(update={"pending": False})  # price came to the order: filled
+                await self.r.hset(f"{self.k}:positions", pos.ticket, pos.model_dump_json())
+                await self.r.hdel(f"{self.k}:waiting", pos.ticket)
             hit = None
             if q is not None:
                 buy = pos.side == "buy"

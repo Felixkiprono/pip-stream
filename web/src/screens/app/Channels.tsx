@@ -11,6 +11,7 @@ import { api, del } from '../../lib/api'
 import { saveRule } from '../../lib/rules'
 import type { Broker, MyChannel, Rule, Style } from '../../lib/types'
 import { StylePicker } from '../onboarding/Style'
+import { StrategySection } from './Strategy'
 
 const MODE: Record<Rule['mode'], [string, 'brand' | 'warn' | 'up']> = {
   paper: ['Practice', 'brand'],
@@ -21,7 +22,7 @@ const MODE: Record<Rule['mode'], [string, 'brand' | 'warn' | 'up']> = {
 const INPUT = 'h-11 w-full rounded-xl border border-line bg-surface px-3 text-[16px] outline-none focus:border-brand'
 const num = (v: string) => v.replace(/[^\d.]/g, '')
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-3 rounded-2xl bg-surface-2 p-3">
       <h3 className="font-semibold">{title}</h3>
@@ -30,7 +31,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function Switch({ title, hint, on, onChange }: { title: string; hint: string; on: boolean; onChange: (v: boolean) => void }) {
+export function Switch({ title, hint, on, onChange }: { title: string; hint: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <span>
@@ -42,7 +43,7 @@ function Switch({ title, hint, on, onChange }: { title: string; hint: string; on
   )
 }
 
-function NumberField({ title, unit, hint, value, onChange, placeholder }: { title: string; unit: string; hint: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+export function NumberField({ title, unit, hint, value, onChange, placeholder }: { title: string; unit: string; hint: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
   return (
     <label className="block text-sm">
       <span className="mb-1 block font-medium">{title}</span>
@@ -63,6 +64,7 @@ export function protectionSummary(r: Rule | null): string {
   const l = r.limits ?? {}
   return [
     r.style === 'fixed' && r.fixed_lots ? `${r.fixed_lots} lots` : STYLE_NAME[r.style],
+    l.strategy === 'bank_half' ? 'banks half, protects the rest' : null,
     l.require_sl === false ? 'stop loss not required' : 'stop loss required',
     l.be_after_tp1 ? 'protects profit' : null,
     l.trail_pips ? 'stop follows price' : null,
@@ -107,6 +109,9 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
   const [maxLot, setMaxLot] = useState(lim.max_lot_custom ? String(lim.max_lot_custom) : '')
   const [maxOpen, setMaxOpen] = useState(lim.max_open_trades_custom ? String(lim.max_open_trades_custom) : '')
   const [dailyLoss, setDailyLoss] = useState(lim.max_daily_loss ? String(lim.max_daily_loss) : '')
+  const [bankHalf, setBankHalf] = useState(lim.strategy === 'bank_half')
+  const [useTps, setUseTps] = useState(!!lim.use_tps)
+  const [hold, setHold] = useState(String(lim.hold_hours ?? 4))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const selected = brokers.data?.brokers.find((b) => b.id === broker)
@@ -117,12 +122,13 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
     setErr('')
     try {
       const saved = await saveRule(c.id, {
-        style: style === 'custom' ? 'balanced' : style, broker_account_id: broker || undefined, live: live && !isPaper, enabled, confirm_first: askFirst,
+        style: bankHalf ? 'fixed' : style === 'custom' ? 'balanced' : style, broker_account_id: broker || undefined, live: live && !isPaper, enabled, confirm_first: askFirst,
         enter_on_now: onNow, safety_sl_pips: Number(safety) || 100, be_plus_pips: bePlus === '' ? 10 : Number(bePlus),
         be_after_tp1: beTp1, trail_pips: Number(trail) || null, close_on_delete: onDelete, max_entry_pips: Number(maxDist) || null, ignore_channel_lots: !chanLots,
         require_sl: requireSl, max_open_trades: Math.round(Number(maxOpen)) || null, max_daily_loss: Number(dailyLoss) || null,
         max_lot: Number(maxLot) > 0 ? Number(maxLot) : null,
-        ...(style === 'fixed' ? { fixed_lots: Math.max(Number(lots) || 0.01, 0.01) } : {}),
+        strategy: bankHalf ? 'bank_half' : null, use_tps: useTps, hold_hours: Number(hold) || 0,
+        ...(bankHalf ? { fixed_lots: Number(lots) || 0.02 } : style === 'fixed' ? { fixed_lots: Math.max(Number(lots) || 0.01, 0.01) } : {}),
       })
       qc.invalidateQueries({ queryKey: ['channels'] })
       qc.invalidateQueries({ queryKey: ['brokers'] })
@@ -179,16 +185,26 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
           </div>
         )}
 
+        <StrategySection
+          on={bankHalf}
+          onChange={(v) => {
+            setBankHalf(v)
+            if (v && !(Number(lots) >= 0.02)) setLots('0.02')
+            if (v) setStyle('fixed')
+          }}
+          onNow={onNow} setOnNow={setOnNow} safety={safety} setSafety={setSafety} useTps={useTps} setUseTps={setUseTps} hold={hold} setHold={setHold}
+        />
+
         <Section title="Trade size">
-          <StylePicker compact value={style} onChange={setStyle} styles={styles.data?.styles ?? []} />
-          {style === 'fixed' && (
-            <NumberField title="Lots for each signal" unit="lots" hint="Shared between the signal's targets. Each trade is at least 0.01, so 0.02 can become two trades." value={lots} onChange={setLots} />
+          {!bankHalf && <StylePicker compact value={style} onChange={setStyle} styles={styles.data?.styles ?? []} />}
+          {(bankHalf || style === 'fixed') && (
+            <NumberField title="Lots for each signal" unit="lots" hint={bankHalf ? 'At least 0.02, so half can be closed and half keeps running.' : "Shared between the signal's targets. Each trade is at least 0.01, so 0.02 can become two trades."} value={lots} onChange={setLots} />
           )}
         </Section>
 
         <Section title="Stop loss and take profit">
           <Switch title="Only copy signals with a stop loss" hint="Recommended. Signals without one are skipped." on={requireSl} onChange={setRequireSl} />
-          <Switch title="Protect profit after the first target" hint={`When TP1 is hit, the stop loss on the rest moves to your entry price${Number(bePlus) > 0 ? ` plus ${bePlus} pips` : ''}.`} on={beTp1} onChange={setBeTp1} />
+          {(!bankHalf || useTps) && <Switch title="Protect profit after the first target" hint={`When TP1 is hit, the stop loss on the rest moves to your entry price${Number(bePlus) > 0 ? ` plus ${bePlus} pips` : ''}.`} on={beTp1} onChange={setBeTp1} />}
           <NumberField title="Stop loss follows the price" unit="pips" placeholder="Off" hint="Stays this far behind while you're in profit. On gold, 50 pips is $5." value={trail} onChange={setTrail} />
         </Section>
 
@@ -199,12 +215,12 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
           </div>
         </Section>
 
-        <MoreOptions on={[askFirst, onNow, onDelete, !!Number(maxDist), !!Number(maxLot)].filter(Boolean).length}>
+        <MoreOptions on={[askFirst, onNow && !bankHalf, onDelete, !!Number(maxDist), !!Number(maxLot)].filter(Boolean).length}>
           <Switch title="Ask me before each trade" hint="We ask on Telegram. No answer in 5 minutes means no trade." on={askFirst} onChange={setAskFirst} />
-          <Switch title={'Trade right away on "BUY NOW"'} hint="Enters with a safety stop loss, then uses the channel's own levels when they are posted." on={onNow} onChange={setOnNow} />
-          {onNow && <NumberField title="Safety stop loss" unit="pips" hint="On gold, 100 pips is $10" value={safety} onChange={setSafety} />}
+          {!bankHalf && <Switch title={'Trade right away on "BUY NOW"'} hint="Enters with a safety stop loss, then uses the channel's own levels when they are posted." on={onNow} onChange={setOnNow} />}
+          {!bankHalf && onNow && <NumberField title="Safety stop loss" unit="pips" hint="On gold, 100 pips is $10" value={safety} onChange={setSafety} />}
           <Switch title="Close my trade if the post is deleted" hint="Orders that haven't opened yet are always cancelled." on={onDelete} onChange={setOnDelete} />
-          <Switch title="Use the lot size the channel posts" hint='For posts like "USE 0.05". Never more than your largest size.' on={chanLots} onChange={setChanLots} />
+          {!bankHalf && <Switch title="Use the lot size the channel posts" hint='For posts like "USE 0.05". Never more than your largest size.' on={chanLots} onChange={setChanLots} />}
           <NumberField title="Largest size for one signal" unit="lots" placeholder={c.rule?.max_lot ? String(c.rule.max_lot) : 'Auto'} hint="No signal goes above this" value={maxLot} onChange={setMaxLot} />
           <NumberField title="Skip if the price has moved" unit="pips" placeholder="Any" hint="Skips the signal when price is already further than this from its entry" value={maxDist} onChange={setMaxDist} />
           <NumberField title="Profit to keep when protecting" unit="pips" hint={'How far past your entry the stop loss goes after the first target, or when a post says "BE+"'} value={bePlus} onChange={setBePlus} />

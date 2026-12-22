@@ -234,11 +234,12 @@ class ExecutionRouter:
         tr = TradeResult(
             intent_id=intent.intent_id, user_id=intent.user_id, broker_account_id=intent.broker_account_id,
             connector="paper" if intent.mode == "paper" else intent.connector, mode=intent.mode,
-            action=intent.action, status="executed" if ok else "failed", signal_id=intent.signal_id,
+            action=intent.action, status="executed" if ok else "failed", order_type=intent.order_type, signal_id=intent.signal_id,
             channel_id=intent.channel_id, source_message_id=intent.source_message_id, symbol=intent.symbol,
             side=intent.side, ticket=(result.ticket if result else None) or intent.ticket,
             volume=result.volume if result and result.volume else intent.volume,
-            price=result.price if result else None, sl=None if warning else intent.sl,
+            # MetaTrader reports no fill price for an order that still waits: record the order's own price
+            price=(result.price or (intent.price if intent.order_type != "market" else None)) if result else None, sl=None if warning else intent.sl,
             tp=None if warning else intent.tp, tp_index=intent.tp_index,
             closed_volume=intent.volume if intent.action == "close" else None,
             profit=result.profit if result else None,

@@ -225,6 +225,12 @@ def limit_alert(side: str, price: float, sl: float, tp1: float, tp2: float) -> s
     return (f"XAUUSD {side} LIMIT {price}\nSL {sl}\nTP1 {tp1}\nTP2 {tp2}\nTP3 OPEN")
 
 
+async def gone(db, msg):
+    async def none_left():
+        return not await trades(db, msg)
+    await wait_for(none_left, timeout=20)
+
+
 async def test_pending_orders_cancel_and_deleted_posts(stack):  # noqa: F811
     """Limit orders the channel takes back, and posts the channel deletes."""
     db, r = stack["db"], stack["redis"]
@@ -234,8 +240,7 @@ async def test_pending_orders_cancel_and_deleted_posts(stack):  # noqa: F811
     await post(r, 301, limit_alert("BUY", 3510, 3500, 3530, 3540))
     await opened(db, 301)
     await post(r, 302, "Cancel the pending order, setup invalid", reply_to=301)
-    ts = await closed(db, 301, 3)
-    assert pnl(ts) == pytest.approx(0, abs=31)              # never a running trade; just removed
+    await gone(db, 301)                                     # never a trade: not in the history either
 
     # The same cancel on a market trade that is running: nothing is closed
     await price(r, 3512)
@@ -256,7 +261,7 @@ async def test_pending_orders_cancel_and_deleted_posts(stack):  # noqa: F811
     await post(r, 305, limit_alert("SELL", 3500, 3508, 3480, 3470))
     await opened(db, 305)
     await delete_post(r, 305)
-    await closed(db, 305, 3)
+    await gone(db, 305)
 
     # Customer chose "close trades when the channel deletes the post"
     await db.execute("update copy_rules set limits = limits || '{\"on_delete\": \"close\"}' where id = 'rule_fx_paper'")

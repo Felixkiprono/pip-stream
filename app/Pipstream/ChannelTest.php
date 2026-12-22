@@ -221,6 +221,8 @@ class ChannelTest
             'outside_trading_days', 'outside_trading_hours' => 'it is outside the trading hours in your copy settings',
             'below_rule_confidence' => 'the post was not clear enough for your settings',
             'entry_slippage_exceeded' => 'the price has already moved too far from the entry',
+            'strategy_size' => 'your trade size can\'t be split in two at this broker, which "Bank half, protect the rest" needs',
+            'strategy_connector' => '"Bank half, protect the rest" works on Practice and on MetaTrader with the PipStream EA',
             default => str_replace('_', ' ', $l),
         };
     }

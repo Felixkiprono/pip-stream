@@ -36,6 +36,54 @@ class SplitSignalsTest extends TestCase
         $this->putJson("/api/v1/channels/{$ch->id}/rule", ['style' => 'careful', 'safety_sl_pips' => 2])->assertStatus(422);
     }
 
+    public function test_bank_half_strategy_saves_survives_a_style_change_and_turns_off(): void
+    {
+        $u = $this->customer();
+        $ch = Channel::create(['tg_chat_id' => -100780, 'title' => 'Gold', 'parser_profile_id' => 'pp_default']);
+        DB::table('subscriptions')->insert(['user_id' => $u->id, 'channel_id' => $ch->id]);
+        $url = "/api/v1/channels/{$ch->id}/rule";
+        $limits = fn () => (array) json_decode(DB::table('copy_rules')->value('limits'), true);
+
+        // 0.01 can't be halved
+        $this->actingAs($u)->putJson($url, ['style' => 'fixed', 'fixed_lots' => 0.01, 'strategy' => 'bank_half'])->assertStatus(422);
+        $this->putJson($url, ['style' => 'fixed', 'strategy' => 'made_up'])->assertStatus(422);
+
+        // it always trades a fixed size: 0.02 unless the customer picks another
+        $this->putJson($url, ['style' => 'balanced', 'strategy' => 'bank_half', 'hold_hours' => 0])->assertOk();
+        $rule = DB::table('copy_rules')->first();
+        $this->assertSame('fixed', $rule->sizing_mode);
+        $this->assertEquals(0.02, (float) $rule->fixed_lots);
+        $this->assertSame('bank_half', $limits()['strategy']);
+        $this->assertEquals(0, $limits()['hold_hours']);
+        $this->assertArrayNotHasKey('use_tps', $limits());
+        $since = $limits()['strategy_since'];
+        $this->assertEqualsWithDelta(now()->timestamp, $since, 5);
+
+        $this->travel(1)->hours();
+        $this->putJson($url, ['style' => 'fixed', 'fixed_lots' => 0.04, 'use_tps' => true, 'hold_hours' => 4])->assertOk();
+        $this->putJson($url, ['style' => 'bold'])->assertOk();
+        $this->assertEquals(0.04, (float) DB::table('copy_rules')->value('fixed_lots'));
+        $this->assertTrue($limits()['use_tps']);
+        $this->assertEquals(4, $limits()['hold_hours']);
+        $this->assertSame($since, $limits()['strategy_since']);
+
+        $this->putJson($url, ['style' => 'balanced', 'strategy' => null])->assertOk();
+        $this->assertArrayNotHasKey('strategy', $limits());
+        $this->assertSame('risk_pct', DB::table('copy_rules')->value('sizing_mode'));
+    }
+
+    public function test_waiting_orders_are_not_announced_as_trades(): void
+    {
+        $u = $this->customer();
+        $ev = ['user_id' => $u->id, 'status' => 'executed', 'symbol' => 'XAUUSD', 'side' => 'sell', 'volume' => 0.01, 'ticket' => '7',
+            'sl' => 4133, 'tp' => null, 'profit' => null, 'mode' => 'paper', 'signal_id' => 'sig_x', 'order_type' => 'limit'];
+        (new EventHandler)(['topic' => 'trade.executed', 'payload' => ['action' => 'open', 'price' => 4126] + $ev]);
+        (new EventHandler)(['topic' => 'trade.executed', 'payload' => ['action' => 'close', 'price' => null] + $ev]);
+        (new EventHandler)(['topic' => 'risk.limit_hit', 'payload' => ['user_id' => $u->id, 'limit' => 'already_banked', 'signal_id' => 'sig_x']]);
+        $titles = $u->notifications()->get()->pluck('data.title')->sort()->values()->all();
+        $this->assertSame(['Order cancelled: sell 0.01 XAUUSD (practice)', 'Order placed: sell 0.01 XAUUSD (practice)'], $titles);
+    }
+
     public function test_protection_settings_save_and_survive_a_style_change(): void
     {
         $u = $this->customer();

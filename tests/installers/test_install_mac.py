@@ -30,7 +30,9 @@ echo "WINEPREFIX=$WINEPREFIX ARGS=$*" >> "$PS_TEST_LOG"
 for a in "$@"; do
   case "$a" in
     /compile:*)
-      p="${a#/compile:}"; p="${p#C:\\}"; p="$WINEPREFIX/drive_c/$(printf '%s' "$p" | tr '\\' '/')"
+      p="$(printf '%s' "${a#/compile:}" | tr '\\' '/')"
+      case "$p" in *" "*) exit 0 ;; esac          # like the real one: a path with a space builds nothing
+      case "$p" in C:/*) p="$WINEPREFIX/drive_c/${p#C:/}" ;; esac
       [ -n "${PS_TEST_BREAK_BUILD:-}" ] && exit 1
       printf 'built' > "${p%.*}.ex${p##*.mq}" ;;
   esac
@@ -146,7 +148,7 @@ def test_mt5_metaquotes_app_builds_links_and_starts_on_the_brokers_symbol(mac, s
     assert (mql / "Files/PipStream.pair").read_text() == TOKEN
     compile_call = next(l for l in mac.log.read_text().splitlines() if "/compile:" in l)
     assert r"C:\Program Files\MetaTrader 5\metaeditor64.exe" in compile_call
-    assert r"/inc:C:\Program Files\MetaTrader 5\MQL5" in compile_call
+    assert r"/compile:MQL5\Experts\PipStream.mq5" in compile_call      # relative: no space in it
 
     ini = (prog / "config/pipstream-start.ini").read_bytes().decode()
     assert "[StartUp]\r\nExpert=PipStream\r\nSymbol=EURUSDm\r\nPeriod=H1" in ini

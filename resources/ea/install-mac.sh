@@ -190,14 +190,26 @@ if [ -z "$EX_OK" ]; then
     "Reinstall MetaTrader $MT from your broker, open it once, then run this again."
   note "Building it with MetaEditor (takes up to a minute)..."
   MARK="$TMP/mark"; touch "$MARK"; sleep 1
-  SRC_WIN="$(winpath "$BUILD/$MQL/Experts/PipStream.$SRC" "$PREFIX")"
+  built() { [ -s "$BUILD/$MQL/Experts/PipStream.$EXT" ] && [ "$BUILD/$MQL/Experts/PipStream.$EXT" -nt "$MARK" ]; }
+  compile() {  # compile <args...>: until the EA is there, or MetaEditor has finished without it
+    local pid done_for=0
+    (cd "$BUILD" && run_win "$PROG_WIN\\$EDITOR" "$@" "/log" >/dev/null 2>&1) &
+    pid=$!
+    for _ in $(seq 1 "${PS_BUILD_WAIT:-90}"); do
+      built && return 0
+      kill -0 "$pid" 2>/dev/null || done_for=$((done_for + 1))
+      [ "$done_for" -ge 5 ] && return 1
+      sleep 1
+    done
+    built
+  }
+  # MetaEditor under Wine cuts a path at its first space ("C:\Program") and quietly builds nothing,
+  # so it is run from the data folder with a relative path; the full path is the second try
   INC=(); [ -d "$BUILD/$MQL/Include" ] && INC=("/inc:$(winpath "$BUILD/$MQL" "$PREFIX")")
-  (cd "$PROG" && run_win "$PROG_WIN\\$EDITOR" "/compile:$SRC_WIN" ${INC[@]+"${INC[@]}"} "/log" >/dev/null 2>&1) &
-  for _ in $(seq 1 "${PS_BUILD_WAIT:-90}"); do
-    [ -f "$BUILD/$MQL/Experts/PipStream.$EXT" ] && [ "$BUILD/$MQL/Experts/PipStream.$EXT" -nt "$MARK" ] && break
-    sleep 1
-  done
-  if ! { [ -f "$BUILD/$MQL/Experts/PipStream.$EXT" ] && [ "$BUILD/$MQL/Experts/PipStream.$EXT" -nt "$MARK" ]; }; then
+  compile "/compile:$MQL\\Experts\\PipStream.$SRC" \
+    || compile "/compile:$MQL\\Experts\\PipStream.$SRC" "/inc:$MQL" \
+    || compile "/compile:$(winpath "$BUILD/$MQL/Experts/PipStream.$SRC" "$PREFIX")" ${INC[@]+"${INC[@]}"}
+  if ! built; then
     why=""
     [ -f "$BUILD/$MQL/Experts/PipStream.log" ] && why="$(iconv -f UTF-16 -t UTF-8 "$BUILD/$MQL/Experts/PipStream.log" 2>/dev/null | grep -i "error" | head -3)"
     fail "Building the EA failed${why:+: $why}" \

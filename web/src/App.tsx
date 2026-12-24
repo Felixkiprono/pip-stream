@@ -53,6 +53,8 @@ const Admin = {
   Hosting: lazy(() => import('./screens/admin/Hosting')),
   EarlyAccess: lazy(() => import('./screens/admin/EarlyAccess')),
   Plans: lazy(() => import('./screens/admin/Plans')),
+  Members: lazy(() => import('./screens/admin/Members')),
+  Member: lazy(() => import('./screens/admin/Members').then((m) => ({ default: m.AdminMember }))),
   User: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminUser }))),
   System: lazy(() => import('./screens/admin/Admin').then((m) => ({ default: m.AdminSystem }))),
   Email: lazy(() => import('./screens/admin/Email')),
@@ -167,6 +169,8 @@ export default function App() {
           <Route path="skipped" element={<Admin.Skipped />} />
           <Route path="users" element={<Admin.Users />} />
           <Route path="users/:id" element={<Admin.User />} />
+          <Route path="members" element={<Admin.Members />} />
+          <Route path="members/:id" element={<Admin.Member />} />
           <Route path="audit" element={<Admin.Audit />} />
           <Route path="feedback" element={<Admin.Feedback />} />
           <Route path="hosting" element={<Admin.Hosting />} />

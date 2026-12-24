@@ -25,7 +25,7 @@ Change it in `.env`, then `php artisan config:cache && php artisan route:cache` 
 | viewer | See the console (customers, channels, signals, support, system). Change nothing. |
 | support | + answer feedback and the support inbox; pause, ping or sign out a customer. |
 | admin | + kill switch, channels, parser, tests, suspend customers, trials. |
-| superadmin | + Team, My profile, audit log, plans, insights, email, bot, roles. |
+| superadmin | + Team, My profile, audit log, member activity, plans, insights, email, bot, roles. |
 
 The server enforces this (`EnsureAdmin`, `role:admin`, `superadmin` middleware).
 

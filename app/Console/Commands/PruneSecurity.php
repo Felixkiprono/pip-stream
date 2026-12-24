@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Retention, run daily by the scheduler:
  * - two-step codes: deleted a day after they were issued
- * - sign-in history and ended sessions: PS_LOGIN_HISTORY_DAYS (default 180)
+ * - sign-in history, ended sessions and app visits: PS_LOGIN_HISTORY_DAYS (default 180)
  * - idle sessions past SESSION_LIFETIME: marked expired
  * - admin audit log: PS_AUDIT_RETENTION_DAYS (default 730), oldest rows first, so the hash
  *   chain still verifies from the first remaining row. 0 keeps audit rows forever (legal hold).
@@ -29,6 +29,7 @@ class PruneSecurity extends Command
         $days = (int) config('pipstream.login_history_days');
         $attempts = DB::table('login_attempts')->where('created_at', '<', now()->subDays($days))->delete();
         $sessions = DB::table('login_sessions')->whereNotNull('ended_at')->where('ended_at', '<', now()->subDays($days))->delete();
+        $visits = DB::table('member_visits')->where('last_at', '<', now()->subDays($days))->delete();
         $audit = 0;
         if (($keep = (int) config('pipstream.audit_retention_days')) > 0) {
             $audit = DB::transaction(function () use ($keep) {
@@ -40,7 +41,7 @@ class PruneSecurity extends Command
                 AuditLog::record('laravel', 'audit_pruned', 'audit_log', null, ['rows' => $audit, 'older_than_days' => $keep]);
             }
         }
-        $this->info("codes {$codes}, sessions expired {$expired}, sign-ins {$attempts}, ended sessions {$sessions}, audit rows {$audit}");
+        $this->info("codes {$codes}, sessions expired {$expired}, sign-ins {$attempts}, ended sessions {$sessions}, visits {$visits}, audit rows {$audit}");
 
         return self::SUCCESS;
     }

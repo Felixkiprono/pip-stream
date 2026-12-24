@@ -33,7 +33,7 @@ type Insights = {
   top_channels: { id: string; title: string; active: boolean; followers: number }[]
 }
 
-function Panel({ title, action, children, className }: { title: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
+export function Panel({ title, action, children, className }: { title: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={clsx('min-w-0 rounded-[22px] border border-line bg-surface p-4 shadow-[var(--shadow)] md:p-5', className)}>
       <header className="mb-3 flex items-center justify-between gap-3">
@@ -45,7 +45,7 @@ function Panel({ title, action, children, className }: { title: ReactNode; actio
   )
 }
 
-function Stat({ icon: Icon, label, value, foot, color }: { icon: typeof Users; label: ReactNode; value: ReactNode; foot?: ReactNode; color: string }) {
+export function Stat({ icon: Icon, label, value, foot, color }: { icon: typeof Users; label: ReactNode; value: ReactNode; foot?: ReactNode; color: string }) {
   return (
     <div className="min-w-0 rounded-[22px] border border-line bg-surface p-3.5 shadow-[var(--shadow)] sm:p-4">
       <span className="flex items-center gap-2 text-[12px] font-medium text-ink-2 sm:text-[13px]">
@@ -62,7 +62,7 @@ const amount = (m: Money[]) => (m.length ? m.map((r) => `${(r.cents / 100).toLoc
 const RANGES: [number, string][] = [[7, '7d'], [30, '30d'], [90, '90d']]
 const PLAN_COLOR: Record<string, string> = { trial: 'var(--ink-3)', pro: 'var(--brand)', lifetime: 'var(--warn)', none: 'var(--line)' }
 
-function Forbidden({ e }: { e: unknown }) {
+export function Forbidden({ e }: { e: unknown }) {
   return <ErrorNote>{e instanceof ApiError && e.status === 403 ? 'Only the superadmin can see this page.' : 'Could not load this page.'}</ErrorNote>
 }
 
@@ -313,7 +313,7 @@ type BrokerRow = {
   rules: number; live_rules: number; fills_30d: number; failed_30d: number; last_order: string | null; open: number
 }
 
-function useSearch(key = 'q') {
+export function useSearch(key = 'q') {
   const [params, setParams] = useSearchParams()
   const [text, setText] = useState(params.get(key) ?? '')
   useEffect(() => {
@@ -332,7 +332,7 @@ function useSearch(key = 'q') {
   return { params, text, setText, set }
 }
 
-function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
     <label className="relative flex-1">
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
@@ -341,7 +341,7 @@ function SearchBox({ value, onChange, placeholder }: { value: string; onChange: 
   )
 }
 
-function Tabs({ value, options, onChange }: { value: string; options: [string, string][]; onChange: (v: string) => void }) {
+export function Tabs({ value, options, onChange }: { value: string; options: [string, string][]; onChange: (v: string) => void }) {
   return (
     <div className="flex overflow-x-auto rounded-xl bg-surface-2 p-1 text-sm font-semibold">
       {options.map(([v, l]) => (

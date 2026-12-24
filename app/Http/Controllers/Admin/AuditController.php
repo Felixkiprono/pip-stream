@@ -26,7 +26,7 @@ class AuditController extends Controller
         'integrations' => ['broker_%', 'ea_key_rotated', 'channel_%', 'telegram_%', 'bot_%', 'live_confirm'],
         'trading' => ['kill_switch_%', 'rule_%', 'close_all_requested', 'admin_ea_ping', 'channel_test%'],
         'platform' => ['mail_%', 'bot_settings_changed', 'bot_webhook_set', 'parser_profile_updated', 'channel_updated', 'bot_broadcast', 'inbox_message'],
-        'data_access' => ['admin_viewed_%', 'audit_%', 'history_export%', 'history_replayed'],
+        'data_access' => ['admin_viewed_%', 'member_%', 'audit_%', 'history_export%', 'history_replayed'],
     ];
 
     public function index(Request $r)
@@ -155,7 +155,7 @@ class AuditController extends Controller
     }
 
     /** Spreadsheet formula injection: a cell starting with = + - @ is prefixed so Excel shows it as text. */
-    private static function csvSafe(mixed $v): mixed
+    public static function csvSafe(mixed $v): mixed
     {
         return is_string($v) && $v !== '' && in_array($v[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'".$v : $v;
     }

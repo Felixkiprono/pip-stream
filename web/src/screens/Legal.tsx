@@ -240,7 +240,7 @@ function Privacy() {
           <li><b>Account:</b> name, email, a one-way hash of your password, and the documents you accepted (version, time, IP).</li>
           <li><b>Telegram:</b> phone number, the login session (sealed so only the trading engine can use it), the channels you follow and their posts.</li>
           <li><b>Broker:</b> server, account number and login (passwords sealed, never shown again), plus balance, positions and prices your terminal reports.</li>
-          <li><b>Activity:</b> your settings, each signal and what happened to it, orders, alerts, support messages and feedback.</li>
+          <li><b>Activity:</b> when you use PipStream, your settings, each signal and what happened to it, orders, alerts, support messages and feedback.</li>
           <li><b>Security:</b> sign-in times, IP address, approximate location, browser and device.</li>
           <li><b>Website visits:</b> IP, approximate location, browser, referrer and campaign tags, counted on our own server.</li>
           <li><b>Plans:</b> your plan and early access requests. When payments open, payment status from the provider, never full card details.</li>

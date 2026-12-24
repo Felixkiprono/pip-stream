@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Activity, Globe, BarChart3, Landmark, ArrowLeftRight, CheckCircle2, CircleAlert, CircleX, FlaskConical, Inbox, OctagonX, Play, Radio, ScrollText, Search, Send, Server, Users, Menu, X, ChevronRight, ArrowLeft, Crown, Mail, Award, MessageCircle, Bot, Wallet, Tag, UserCog, CircleUser } from 'lucide-react'
+import { Activity, Globe, BarChart3, CalendarDays, Landmark, ArrowLeftRight, CheckCircle2, CircleAlert, CircleX, FlaskConical, Inbox, OctagonX, Play, Radio, ScrollText, Search, Send, Server, Users, Menu, X, ChevronRight, ArrowLeft, Crown, Mail, Award, MessageCircle, Bot, Wallet, Tag, UserCog, CircleUser } from 'lucide-react'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Badge, Button, Card, ErrorNote, Logo, Spinner, Toggle } from '../../components/ui'
@@ -25,6 +25,7 @@ const nav = (): NavItem[] => [
   { to: `${A}/review`, label: 'Review', icon: Inbox },
   { to: `${A}/skipped`, label: 'Skipped signals', icon: OctagonX },
   { to: `${A}/users`, label: 'Customers', icon: Users },
+  { to: `${A}/members`, label: 'Member activity', icon: CalendarDays, min: 'superadmin' },
   { to: `${A}/support`, label: 'Support', icon: MessageCircle },
   { to: `${A}/feedback`, label: 'Feedback', icon: MessageCircle },
   { to: `${A}/audit`, label: 'Audit log', icon: ScrollText, min: 'superadmin' },
@@ -741,7 +742,7 @@ export function AdminUser() {
       <Link to={`${A}/users`} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-ink-3 hover:text-ink"><ArrowLeft className="size-4" /> Customers</Link>
       <div className="mb-5">
         <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight">{u.name || u.email} <UserBadges u={{ ...u, plan: d.billing?.plan, badges: d.badges }} /></h1>
-        <p className="text-ink-2 break-all">{u.email} · joined {ago(u.joined)}{u.last_seen ? ` · seen ${ago(u.last_seen)}` : ''}{user?.role === 'superadmin' && <> · <Link to={`${A}/activity?user=${u.id}`} className="font-semibold text-brand">all copy activity</Link></>}</p>
+        <p className="text-ink-2 break-all">{u.email} · joined {ago(u.joined)}{u.last_seen ? ` · seen ${ago(u.last_seen)}` : ''}{user?.role === 'superadmin' && u.role === 'customer' && <> · <Link to={`${A}/members/${u.id}`} className="font-semibold text-brand">activity report</Link></>}{user?.role === 'superadmin' && <> · <Link to={`${A}/activity?user=${u.id}`} className="font-semibold text-brand">all copy activity</Link></>}</p>
       </div>
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">

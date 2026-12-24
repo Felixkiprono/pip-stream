@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\BotController;
 use App\Http\Controllers\Admin\InboxController;
 use App\Http\Controllers\Admin\InsightsController;
 use App\Http\Controllers\Admin\MailController;
+use App\Http\Controllers\Admin\MemberController;
 use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\ProfileController;
 use App\Http\Controllers\Admin\TeamController;
@@ -226,6 +227,12 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('plans', [PlanController::class, 'index']);
             Route::post('plans', [PlanController::class, 'store'])->middleware('throttle:writes');
             Route::put('plans/{id}', [PlanController::class, 'update'])->middleware('throttle:writes');
+            // member activity report: what each customer has been doing
+            Route::get('members', [MemberController::class, 'index']);
+            Route::get('members/export', [MemberController::class, 'export'])->middleware('throttle:admin-test');
+            Route::get('members/{user}', [MemberController::class, 'show']);
+            Route::get('members/{user}/timeline', [MemberController::class, 'timeline']);
+            Route::get('members/{user}/export', [MemberController::class, 'exportTimeline'])->middleware('throttle:admin-test');
             Route::get('insights', [InsightsController::class, 'insights']);
             Route::get('revenue', [InsightsController::class, 'revenue']);
             Route::get('brokers', [InsightsController::class, 'brokers']);

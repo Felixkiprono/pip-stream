@@ -63,8 +63,11 @@ class Preflight extends Command
         if ($engine['reachable']) {
             $this->check('Engine runs the same code as the site', $engine['same_code'] !== false, 'warn', 'the engine was not rebuilt with this deploy');
         }
-        $this->check('Engine public keys are set', config('pipstream.intake_public_key') && config('pipstream.executor_public_key'), 'fail',
-            'PS_INTAKE_PUBLIC_KEY / PS_EXECUTOR_PUBLIC_KEY (from pipstream keys)');
+        $missing = array_keys(array_filter(['PS_INTAKE_PUBLIC_KEY' => ! config('pipstream.intake_public_key'),
+            'PS_EXECUTOR_PUBLIC_KEY' => ! config('pipstream.executor_public_key')]));
+        // only accounts with a saved login (hosted MetaTrader) need the executor's; MetaTrader with our EA doesn't
+        $this->check('Engine public keys are set', ! $missing, 'fail', implode(' and ', $missing)
+            .' missing in the site .env. Run `pipstream public-keys` in the engine container to see them; don\'t make new keys');
 
         $mail = MailSettings::present();
         $this->check('Email goes out through Resend', $mail['source'] !== 'none', 'fail', "mailer is {$mail['mailer']}: set the Resend key in Admin > Email or RESEND_API_KEY");

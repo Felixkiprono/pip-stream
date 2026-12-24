@@ -3,6 +3,7 @@
   pipstream run engine                 run the engine: intake, risk and executor as child processes
   pipstream run intake|risk|executor   run one worker on its own (dev, or to scale one part)
   pipstream keys                       print fresh secrets for the site-root .env
+  pipstream public-keys                the two public keys that belong to this engine's private keys
   pipstream acl                        render the Redis ACL file from PS_REDIS_PASSWORD_* env vars
   pipstream acl --apply                create those users on a running Redis (no ACL file needed)
   pipstream health SERVICE             container healthcheck (heartbeat under 30 s old)
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import runpy
 import secrets
 import sys
@@ -111,12 +113,20 @@ def keys() -> str:
     return "\n".join(lines) + "\n"
 
 
+def public_keys(env: dict[str, str]) -> str:
+    """For the web app's .env when they got lost: the private keys stay as they are, so linked
+    Telegram accounts and saved broker logins keep working (fresh `keys` would break both)."""
+    from .common.vault import Opener
+    return "".join(f"PS_{n}_PUBLIC_KEY={Opener(env[f'PS_{n}_PRIVATE_KEY']).public_key}\n" for n in ("INTAKE", "EXECUTOR"))
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="pipstream")
     sub = ap.add_subparsers(dest="cmd", required=True)
     rp = sub.add_parser("run")
     rp.add_argument("app", choices=APPS)
     sub.add_parser("keys")
+    sub.add_parser("public-keys")
     ap_acl = sub.add_parser("acl")
     ap_acl.add_argument("--apply", action="store_true",
                         help="create the users on the running Redis (PS_REDIS_ADMIN_URL, or REDIS_URL with PS_REDIS_APPLY_ACL=1)")
@@ -140,6 +150,8 @@ def main(argv: list[str] | None = None) -> None:
         runpy.run_module(f"pipstream.apps.{a.app}", run_name="__main__")
     elif a.cmd == "keys":
         sys.stdout.write(keys())
+    elif a.cmd == "public-keys":
+        sys.stdout.write(public_keys(dict(os.environ)))
     elif a.cmd == "acl":
         if a.apply:
             import os

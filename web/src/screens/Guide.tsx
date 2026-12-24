@@ -15,7 +15,7 @@ import { nextStep, useSession } from '../lib/session'
  * "you should see" after each, pictures of the MetaTrader screens, and a help section at the end.
  */
 
-const EA_VERSION = '1.16'
+const EA_VERSION = '1.17'
 
 function CopyPost({ text }: { text: string }) {
   const [ok, setOk] = useState(false)

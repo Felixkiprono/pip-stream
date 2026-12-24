@@ -53,7 +53,7 @@ export type Rule = {
 }
 export type MyChannel = { id: string; title: string; username?: string | null; signals_7d: number; last_signal_at: string | null; rule: Rule | null }
 export type BrokerAccountState = { balance?: number; equity?: number; currency?: string; login?: string; server?: string; company?: string; positions?: number; demo?: boolean; platform?: string; ea_version?: string; trade_mode?: string }
-export type BrokerStatus = { state: 'connecting' | 'connected' | 'error'; detail: string; at?: number; account?: BrokerAccountState | null; seen_s?: number }
+export type BrokerStatus = { state: 'connecting' | 'connected' | 'error'; detail: string; at?: number; account?: BrokerAccountState | null; seen_s?: number; update?: boolean }
 export type Broker = { id: string; connector: 'paper' | 'ea_bridge' | 'metaapi' | 'mt5_bridge' | 'deriv_options'; label: string; enabled: boolean; connected: boolean; login_hint: string | null; platform?: 'mt4' | 'mt5' | null; status?: BrokerStatus | null; money?: BrokerMoney | null }
 /** Demo or real money, as MetaTrader reports it; real accounts need a yes before PipStream opens trades. */
 export type BrokerMoney = { kind: 'demo' | 'real' | 'unknown'; confirmed: boolean; needs_confirm: boolean; suffix: string | null }

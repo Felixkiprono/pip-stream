@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
 /**
  * One endpoint the PipStream EA calls about once a second from the customer's terminal.
  *
- * Request (JSON): {results: [{id, ok, ticket, price, volume, error, retcode, new_ticket}],
+ * Request (JSON): {results: [{id, ok, ticket, price, volume, error, retcode, new_ticket, profit}],
  *                  state?: {balance, equity, currency, login, server, company, platform, trade_allowed,
  *                           positions: [{ticket, symbol, side, volume, open_price, sl, tp, profit, magic}]},
  *                  specs?: {SYMBOL: {point, tick_size, tick_value, contract_size, volume_min, volume_max, volume_step}}}
@@ -55,6 +55,14 @@ class EaController extends Controller
             ->where('enabled', true)->whereRaw("symbol_map->>'_ea_key_hash' = ?", [$hash])->value('id') ?? '');
 
         return $id ? BrokerAccount::where('id', $id)->where('enabled', true)->first() : null;
+    }
+
+    /** The version of the EA we hand out now, so a terminal running an older one can be told to update. */
+    public static function version(): string
+    {
+        static $v = null;
+
+        return $v ??= preg_match('/#define PS_VERSION "([\d.]+)"/', (string) file_get_contents(resource_path('ea/PipStream.mq4')), $m) ? $m[1] : '0';
     }
 
     /** Where the EA should call: PS_EA_URL, else the address the customer is using right now. */
@@ -220,10 +228,13 @@ class EaController extends Controller
     /**
      * Live prices from a customer's terminal, for practice accounts to fill "buy now" signals at.
      * Stored as the mid price under the broker's name (EURUSDm) and the plain one (EURUSD), for 2 minutes.
+     * The account also keeps its own set: decisions about its trades use its own broker's prices, never
+     * those of another member's terminal.
      */
-    private function storeQuotes($redis, array $quotes): void
+    private function storeQuotes($redis, string $account, array $quotes): void
     {
         $p = config('pipstream.stream_prefix');
+        $own = [];
         foreach (array_slice($quotes, 0, 60, true) as $sym => $q) {
             if (! is_string($sym) || ! preg_match('/^[A-Za-z0-9._#-]{2,30}$/', $sym) || ! is_array($q) || count($q) < 2) {
                 continue;
@@ -233,6 +244,7 @@ class EaController extends Controller
                 continue;
             }
             $mid = (string) round(($bid + $ask) / 2, 6);
+            $own[$sym] = (float) $mid;
             $redis->set("{$p}:quote:{$sym}", $mid, ['ex' => 120]);
             $plain = preg_match('/^([A-Z0-9]{3,})[^A-Z0-9]/', $sym.'|', $m) ? $m[1] : $sym;
             if ($plain !== $sym) {
@@ -241,6 +253,9 @@ class EaController extends Controller
             if ($plain === 'XAUUSD') {   // the channel self-test's sample signal is built around it
                 $redis->set("{$p}:quote:last:XAUUSD", $mid, ['ex' => 3 * 86400]);
             }
+        }
+        if ($own) {
+            $redis->set("{$p}:quote:acct:{$account}", json_encode($own), ['ex' => 120]);
         }
     }
 
@@ -261,6 +276,23 @@ class EaController extends Controller
             dispatch(fn () => app(Watchdog::class)->eaCheckedIn($id))->afterResponse();
         }
 
+        // the state first: once the engine sees a result, the state it reads next must already include it
+        if (is_array($state = $r->input('state'))) {
+            if (($state['broker_connected'] ?? true) !== false) {  // a logged-out terminal shows frozen prices
+                $this->storeQuotes($redis, $b->id, (array) ($state['quotes'] ?? []));
+            }
+            unset($state['quotes']);
+            $state['at'] = $now;
+            $state['positions'] = array_slice((array) ($state['positions'] ?? []), 0, 300);
+            $state['closed'] = array_slice((array) ($state['closed'] ?? []), 0, 50);
+            $redis->set($this->k($b->id, 'state'), json_encode($state), ['ex' => 86400]);
+        } else {
+            $raw = $redis->get($this->k($b->id, 'state'));
+            $state = is_string($raw) ? json_decode($raw, true) : null;
+        }
+        if (is_array($specs = $r->input('specs')) && $specs) {
+            $redis->set($this->k($b->id, 'specs'), json_encode(array_slice($specs, 0, 400, true)), ['ex' => 86400]);
+        }
         foreach (array_slice((array) $r->input('results', []), 0, 50) as $res) {
             $id = preg_replace('/[^A-Za-z0-9]/', '', (string) ($res['id'] ?? ''));
             if ($id === '') {
@@ -272,24 +304,15 @@ class EaController extends Controller
                 'new_ticket' => isset($res['new_ticket']) && $res['new_ticket'] !== '0' ? (string) $res['new_ticket'] : null,
                 'price' => isset($res['price']) ? (float) $res['price'] : null,
                 'volume' => isset($res['volume']) ? (float) $res['volume'] : null,
+                'profit' => is_numeric($res['profit'] ?? null) ? (float) $res['profit'] : null,
                 'retcode' => isset($res['retcode']) ? (int) $res['retcode'] : null,
                 'error' => isset($res['error']) ? mb_substr((string) $res['error'], 0, 200) : null,
             ]), ['ex' => 3600]);
         }
-        if (is_array($state = $r->input('state'))) {
-            if (($state['broker_connected'] ?? true) !== false) {  // a logged-out terminal shows frozen prices
-                $this->storeQuotes($redis, (array) ($state['quotes'] ?? []));
-            }
-            unset($state['quotes']);
-            $state['at'] = $now;
-            $state['positions'] = array_slice((array) ($state['positions'] ?? []), 0, 300);
-            $redis->set($this->k($b->id, 'state'), json_encode($state), ['ex' => 86400]);
-        } else {
-            $raw = $redis->get($this->k($b->id, 'state'));
-            $state = is_string($raw) ? json_decode($raw, true) : null;
-        }
-        if (is_array($specs = $r->input('specs')) && $specs) {
-            $redis->set($this->k($b->id, 'specs'), json_encode(array_slice($specs, 0, 400, true)), ['ex' => 86400]);
+        if ($r->input('results')) {
+            // the engine sends an account's orders one after another: it sees this answer within 50 ms, so
+            // wait a moment and hand the next leg over now instead of a second later
+            usleep(150_000);
         }
 
         // the EA refuses new trades on a real-money login the customer has not confirmed

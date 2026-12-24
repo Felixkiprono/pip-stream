@@ -99,7 +99,8 @@ class BrokerController extends Controller
             return ['state' => 'error', 'detail' => 'EA is running, but Algo Trading is off in MetaTrader. Turn it on in the toolbar.', 'account' => $acct, 'seen_s' => $age];
         }
 
-        return ['state' => 'connected', 'detail' => 'EA running', 'account' => $acct, 'seen_s' => $age];
+        return ['state' => 'connected', 'detail' => 'EA running', 'account' => $acct, 'seen_s' => $age,
+            'update' => isset($st['ea_version']) && version_compare((string) $st['ea_version'], EaController::version(), '<')];
     }
 
     /** A new EA key (the old one stops working). Shown once. */

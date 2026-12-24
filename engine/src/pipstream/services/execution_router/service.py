@@ -236,7 +236,8 @@ class ExecutionRouter:
             connector="paper" if intent.mode == "paper" else intent.connector, mode=intent.mode,
             action=intent.action, status="executed" if ok else "failed", order_type=intent.order_type, signal_id=intent.signal_id,
             channel_id=intent.channel_id, source_message_id=intent.source_message_id, symbol=intent.symbol,
-            side=intent.side, ticket=(result.ticket if result else None) or intent.ticket,
+            side=intent.side, ticket=intent.ticket or (result.ticket if result else None),
+            new_ticket=(result.raw or {}).get("new_ticket") if result else None,
             volume=result.volume if result and result.volume else intent.volume,
             # MetaTrader reports no fill price for an order that still waits: record the order's own price
             price=(result.price or (intent.price if intent.order_type != "market" else None)) if result else None, sl=None if warning else intent.sl,
@@ -256,37 +257,55 @@ class ExecutionRouter:
                                                        latency_ms=latency, attempts=attempts))
 
     # ------------------------------------------------------------------ snapshots
-    async def snapshot_once(self) -> None:
+    async def snapshot_once(self, *, fast: bool = False) -> None:
+        """Report every account in use; fast: only those whose state is already in Redis."""
         rows = await self.c.db.fetch(
             "select b.id, b.user_id, b.symbol_map, bool_or(r.mode = 'live') as any_live "
             "from broker_accounts b join copy_rules r on r.broker_account_id = b.id "
-            "where b.enabled and r.enabled and r.mode in ('paper','live') group by b.id")
-        ttl = int(self.c.settings.router_snapshot_interval_s * 3)
-        for r in rows:
-            mode = "live" if r["any_live"] else "paper"
-            try:
-                async with self.pool.lock(r["id"]):
-                    conn = await self.pool.get(r["id"], mode)
-                    # keys starting with "_" are account notes (login hint, platform, MetaApi id), not symbols
-                    mapped = [v for k, v in (r["symbol_map"] or {}).items() if not k.startswith("_")]
-                    symbols = mapped or list(self.catalog.symbols)
-                    info = await conn.account_info(symbols)
-                    positions = await conn.positions()
-                    closed = await conn.pop_closed() if hasattr(conn, "pop_closed") else []
-            except Exception as e:
-                self.c.log.warning("snapshot failed", extra=ctx(account=r["id"], error=repr(e)))
-                await self.pool.evict(r["id"])
-                continue
-            await self.c.redis.set(f"{self.p}:acct:{r['id']}:info", info.model_dump_json(), ex=ttl)
-            await self.c.bus.publish(Topic.ACCOUNT_SNAPSHOT, AccountSnapshot(
-                broker_account_id=r["id"], user_id=r["user_id"], info=info, positions=positions, closed=closed))
+            "where b.enabled and r.enabled and r.mode in ('paper','live') "
+            "and (not $1 or b.connector in ('paper', 'ea_bridge')) group by b.id", fast)
+        gate = asyncio.Semaphore(16)
+
+        async def one(r) -> None:  # an account waiting for its terminal's answer doesn't hold up the others
+            async with gate:
+                await self._snapshot(r)
+        await asyncio.gather(*(one(r) for r in rows))
+
+    async def _snapshot(self, r) -> None:
+        mode = "live" if r["any_live"] else "paper"
+        try:
+            async with self.pool.lock(r["id"]):
+                conn = await self.pool.get(r["id"], mode)
+                # keys starting with "_" are account notes (login hint, platform, MetaApi id), not symbols
+                mapped = [v for k, v in (r["symbol_map"] or {}).items() if not k.startswith("_")]
+                symbols = mapped or list(self.catalog.symbols)
+                info = await conn.account_info(symbols)
+                positions = await conn.positions()
+                closed = await conn.pop_closed() if hasattr(conn, "pop_closed") else []
+        except Exception as e:
+            self.c.log.warning("snapshot failed", extra=ctx(account=r["id"], error=repr(e)))
+            await self.pool.evict(r["id"])
+            return
+        await self.c.redis.set(f"{self.p}:acct:{r['id']}:info", info.model_dump_json(),
+                               ex=int(self.c.settings.router_snapshot_interval_s * 3))
+        # the symbol specs stay in the key above: left out here they don't fill the stream
+        await self.c.bus.publish(Topic.ACCOUNT_SNAPSHOT, AccountSnapshot(
+            broker_account_id=r["id"], user_id=r["user_id"], info=info.model_copy(update={"symbols": {}}),
+            positions=positions, closed=closed))
 
     async def snapshot_loop(self) -> None:
+        full, fast = self.c.settings.router_snapshot_interval_s, self.c.settings.router_fast_snapshot_s
+        last = 0.0
         while not self.c.stop.is_set():
             t0 = time.monotonic()
-            with contextlib.suppress(Exception):
-                await self.snapshot_once()
-            wait = max(self.c.settings.router_snapshot_interval_s - (time.monotonic() - t0), 1)
+            everyone = t0 - last >= full
+            if everyone:
+                last = t0
+            try:
+                await self.snapshot_once(fast=not everyone)
+            except Exception as e:
+                self.c.log.warning("snapshots failed", extra=ctx(error=repr(e)))
+            wait = max(min(full, fast) - (time.monotonic() - t0), 1)
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(self.c.stop.wait(), wait)
 

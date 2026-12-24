@@ -343,8 +343,9 @@ function LiveConfirm({ broker, onDone }: { broker: Broker; onDone: () => void })
 function StatusLine({ s }: { s: BrokerStatus }) {
   if (s.state === 'connected')
     return (
-      <span className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-up">
+      <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm font-semibold text-up">
         <CheckCircle2 className="size-4" /> Connected
+        {s.update && <span className="font-normal text-warn">New version ready: tap Set up and install it again</span>}
       </span>
     )
   if (s.state === 'error')

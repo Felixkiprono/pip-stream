@@ -79,6 +79,20 @@ class EaBridgeTest extends TestCase
             ->assertJsonPath('broker.status.account.company', 'Exness');
     }
 
+    public function test_an_older_ea_is_told_to_update_and_each_account_keeps_its_own_prices(): void
+    {
+        [$u, $broker, $key] = $this->addEa();
+        $b = $broker['id'];
+        $state = fn (string $v) => ['state' => ['trade_allowed' => true, 'positions' => [], 'ea_version' => $v,
+            'quotes' => ['XAUUSDm' => [4100, 4101]]]];
+        $this->sync($key, $state('1.16'))->assertOk();
+        $this->actingAs($u)->getJson("/api/v1/brokers/{$b}")->assertJsonPath('broker.status.update', true);
+        $this->sync($key, $state(\App\Http\Controllers\EaController::version()))->assertOk();
+        $this->getJson("/api/v1/brokers/{$b}")->assertJsonPath('broker.status.update', false);
+        $own = $this->redis()->get(config('pipstream.stream_prefix').":quote:acct:{$b}");
+        $this->assertSame(4100.5, (float) json_decode($own, true)['XAUUSDm']);
+    }
+
     public function test_new_key_replaces_the_old_one(): void
     {
         [$u, $broker, $key] = $this->addEa();

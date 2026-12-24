@@ -16,7 +16,7 @@ import asyncio
 import json
 import time
 
-from ....common.events import AccountInfo, Position, SymbolSpec, TradeIntent
+from ....common.events import AccountInfo, ClosedDeal, Position, SymbolSpec, TradeIntent
 from .base import ConnectorError, Credentials, Health, NoAnswerError, NotSentError, OrderResult, RetryableError
 from .registry import register
 
@@ -34,6 +34,7 @@ class EABridgeConnector:
         self.redis, self.account_id, self.p = redis, account_id, prefix
         self._sleep, self._clock, self.ttl_s = sleep, clock, ttl_s
         self._queued: set[str] = set()
+        self._closed: dict[str, float] = {}  # ended trades already passed on: ticket -> profit
 
     def _k(self, suffix: str) -> str:
         return f"{self.p}:eares:{self.account_id}:{suffix}"
@@ -72,7 +73,7 @@ class EABridgeConnector:
                     # done, with a caveat: MT4 opened the trade but the broker refused its SL/TP
                     extra["warning"] = str(r["error"])
                 return OrderResult(ok=bool(r.get("ok")), ticket=str(r["ticket"]) if r.get("ticket") else None,
-                                   price=r.get("price") or None, volume=r.get("volume") or None,
+                                   price=r.get("price") or None, volume=r.get("volume") or None, profit=r.get("profit"),
                                    error=None if r.get("ok") else (r.get("error") or "rejected by MetaTrader"),
                                    raw=extra)
             await self._sleep(0.05)
@@ -119,7 +120,23 @@ class EABridgeConnector:
                 continue  # never touch trades the customer opened by hand
             out.append(Position(ticket=str(p["ticket"]), symbol=p["symbol"], side=p["side"],
                                 volume=float(p["volume"]), open_price=float(p.get("open_price") or 0),
-                                sl=p.get("sl") or None, tp=p.get("tp") or None, profit=p.get("profit"), pending=bool(p.get("pending"))))
+                                sl=p.get("sl") or None, tp=p.get("tp") or None, profit=p.get("profit"), pending=bool(p.get("pending")),
+                                from_ticket=str(p["from"]) if p.get("from") else None))
+        return out
+
+    async def pop_closed(self) -> list[ClosedDeal]:
+        """Our trades that ended in the terminal. The EA repeats the last week's on every check-in."""
+        out, now = [], {}
+        for d in (await self._state()).get("closed") or []:
+            try:
+                deal = ClosedDeal(ticket=str(d["ticket"]), price=float(d["price"]), profit=float(d["profit"]),
+                                  reason=d.get("reason", "broker"), total=bool(d.get("total")))
+            except (KeyError, TypeError, ValueError):
+                continue
+            now[deal.ticket] = deal.profit
+            if self._closed.get(deal.ticket) != deal.profit:
+                out.append(deal)
+        self._closed = now
         return out
 
     async def account_info(self, symbols: list[str] | None = None) -> AccountInfo:

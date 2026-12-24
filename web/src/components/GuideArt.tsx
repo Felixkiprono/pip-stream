@@ -60,7 +60,7 @@ export function ArtTerminal() {
       </div>
       <div className="space-y-1 p-3 leading-relaxed">
         <p><span className="text-[#2fd296]">&gt;</span> <span className="rounded bg-[#ffc940]/20 px-1 text-[#ffd25a]">paste your command here, press Enter</span></p>
-        <p className="text-white/60">✓ PipStream EA 1.16 installed in MetaTrader 5</p>
+        <p className="text-white/60">✓ PipStream EA 1.17 installed in MetaTrader 5</p>
         <p className="text-white/60">✓ PipStream allowed in Expert Advisors</p>
         <p className="text-white/60">✓ MetaTrader 5 reopened with PipStream on a chart</p>
         <p className="text-[#2fd296]">✓ Linked to your PipStream account</p>
@@ -104,7 +104,7 @@ export function ArtNavigator() {
 }
 
 /** The chart once PipStream is running: Algo Trading on, the code in gold, version top left. */
-export function ArtChart({ code = '739 214', version = '1.16' }: { code?: string; version?: string }) {
+export function ArtChart({ code = '739 214', version = '1.17' }: { code?: string; version?: string }) {
   return (
     <Win title="MetaTrader 5 · XAUUSD, H1">
       <div className="mb-2 flex items-center gap-2 text-[11px]">

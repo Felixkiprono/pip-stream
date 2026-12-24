@@ -12,7 +12,7 @@
 //+------------------------------------------------------------------+
 #property copyright "PipStream"
 #property link      "https://pips.stream"
-#property version   "1.16"
+#property version   "1.17"
 #property description "Places, updates and closes the trades from the Telegram channels you copy in PipStream."
 #property strict
 
@@ -22,7 +22,7 @@ input string PipStreamUrl = PS_DEFAULT_URL;  // Server (add it under Tools > Opt
 input int    SlippagePoints = 30;                  // Max slippage for market orders, in points
 
 #define PS_MAGIC 770077
-#define PS_VERSION "1.16"
+#define PS_VERSION "1.17"
 #define PS_KEY_FILE "PipStream.key"
 #define PS_CODE_LABEL "PipStreamPairCode"
 #define PS_OWNER "PipStream.chart"    // which chart runs PipStream in this terminal
@@ -197,12 +197,12 @@ bool Busy(const int e)
 }
 
 void AddResult(const string id, const bool ok, const int ticket, const double price, const double volume,
-               const int code, const string error, const int new_ticket = 0)
+               const int code, const string error, const int new_ticket = 0, const string profit = "")
 {
    string r = "{\"id\":\"" + id + "\",\"ok\":" + (ok ? "true" : "false") +
               ",\"ticket\":\"" + IntegerToString(ticket) + "\",\"new_ticket\":\"" + IntegerToString(new_ticket) +
               "\",\"price\":" + Num(price) + ",\"volume\":" + Num(volume) + ",\"retcode\":" + IntegerToString(code) +
-              ",\"error\":\"" + Esc(error) + "\"}";
+              (profit == "" ? "" : ",\"profit\":" + profit) + ",\"error\":\"" + Esc(error) + "\"}";
    g_results = (g_results == "") ? r : g_results + "," + r;
 }
 
@@ -243,11 +243,17 @@ int FindTicket(const int ticket)
 {
    if(OrderSelect(ticket, SELECT_BY_TICKET) && OrderCloseTime() == 0)
       return(ticket);
-   string tag = "from #" + IntegerToString(ticket);
    for(int i = OrdersTotal() - 1; i >= 0; i--)
-      if(OrderSelect(i, SELECT_BY_POS, MODE_TRADES) && StringFind(OrderComment(), tag) >= 0)
+      if(OrderSelect(i, SELECT_BY_POS, MODE_TRADES) && FromTicket() == ticket)
          return(OrderTicket());
    return(-1);
+}
+
+// The ticket the selected order was split from, 0 if it is a trade of its own
+int FromTicket()
+{
+   int at = StringFind(OrderComment(), "from #");
+   return(at < 0 ? 0 : (int)StringToInteger(StringSubstr(OrderComment(), at + 6)));
 }
 
 //+------------------------------------------------------------------+
@@ -356,11 +362,35 @@ string StateJson()
                  ",\"sl\":" + Num(OrderStopLoss()) +
                  ",\"tp\":" + Num(OrderTakeProfit()) +
                  ",\"profit\":" + Num(OrderProfit() + OrderSwap() + OrderCommission(), 2) +
+                 (FromTicket() > 0 ? ",\"from\":\"" + IntegerToString(FromTicket()) + "\"" : "") +
                  ",\"magic\":" + IntegerToString(OrderMagicNumber()) + "}";
       s += (first ? "" : ",") + p;
       first = false;
    }
-   return(s + "]," + QuotesJson() + "}");
+   return(s + "]," + ClosedJson() + "," + QuotesJson() + "}");
+}
+
+// PipStream's own trades that ended in the last week (stop loss, take profit or closed by hand), newest
+// first, so PipStream can show what they made. The terminal only knows what its Account History tab shows.
+string ClosedJson()
+{
+   string s = "\"closed\":[";
+   int n = OrdersHistoryTotal();
+   int sent = 0;
+   for(int i = n - 1; i >= 0 && i >= n - 300 && sent < 30; i--)
+   {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_HISTORY) || OrderMagicNumber() != PS_MAGIC || OrderType() > OP_SELL)
+         continue;
+      if(TimeCurrent() - OrderCloseTime() > 7 * 86400)
+         continue;
+      string why = StringFind(OrderComment(), "[sl]") >= 0 ? "sl" : (StringFind(OrderComment(), "[tp]") >= 0 ? "tp" : "broker");
+      s += (sent > 0 ? "," : "") + "{\"ticket\":\"" + IntegerToString(OrderTicket()) + "\"" +
+           ",\"price\":" + Num(OrderClosePrice()) +
+           ",\"profit\":" + Num(OrderProfit() + OrderSwap() + OrderCommission(), 2) +
+           ",\"reason\":\"" + why + "\"}";
+      sent++;
+   }
+   return(s + "]");
 }
 
 string SpecsJson()
@@ -756,7 +786,8 @@ void Execute(const string line)
       int digits = (int)MarketInfo(OrderSymbol(), MODE_DIGITS);
       double new_sl = (sl > 0) ? NormalizeDouble(sl, digits) : OrderStopLoss();
       double new_tp = (tp > 0) ? NormalizeDouble(tp, digits) : OrderTakeProfit();
-      if(MathAbs(new_sl - OrderStopLoss()) < Point / 2 && MathAbs(new_tp - OrderTakeProfit()) < Point / 2)
+      double half = MarketInfo(OrderSymbol(), MODE_POINT) / 2;   // this trade's symbol, not the chart's
+      if(MathAbs(new_sl - OrderStopLoss()) < half && MathAbs(new_tp - OrderTakeProfit()) < half)
       {
          AddResult(id, true, t, 0, 0, 0, "", t != ticket ? t : 0);   // nothing to change
          return;
@@ -819,9 +850,13 @@ void Execute(const string line)
       {
          int rest = (lots < have) ? FindTicket(t) : 0;
          double closed_at = at;
+         string made = "";
          if(OrderSelect(t, SELECT_BY_TICKET, MODE_HISTORY))
+         {
             closed_at = OrderClosePrice();
-         AddResult(id, true, t, closed_at, lots, 0, "", rest > 0 ? rest : 0);
+            made = Num(OrderProfit() + OrderSwap() + OrderCommission(), 2);
+         }
+         AddResult(id, true, t, closed_at, lots, 0, "", rest > 0 ? rest : 0, made);
       }
       else
          AddResult(id, false, t, 0, 0, cerr, ErrText(cerr));

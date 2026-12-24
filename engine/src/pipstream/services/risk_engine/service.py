@@ -99,6 +99,7 @@ class RiskEngine:
         self.catalog = SymbolCatalog.load(s.symbols_file)
         self.p = s.stream_prefix
         self.checks = s.risk_checks
+        self._turns: dict[str, asyncio.Lock] = {}
         if not self.checks:
             c.log.warning("risk checks are OFF (PS_RISK_CHECKS=false): every parsed signal is traded; "
                           "kill switches and sizing still apply")
@@ -119,25 +120,47 @@ class RiskEngine:
         rules = await self._rules(sig.channel_id)
         if sig.test is not None:
             return await self._self_test(sig, [r for r in rules if r["user_id"] == sig.test.user_id], ev.trace_id)
-        for rule in rules:
-            try:
-                intents = await self.plan(sig, dict(rule))
-            except Skip as s:
-                await self._limit(sig, rule, s, ev.trace_id)
-                continue
-            if any(i.action == "open" for i in intents) and self._asks_first(sig, rule):
-                await self._hold(sig, dict(rule), ev.trace_id)
-                continue
-            if rule["mode"] == "shadow":
-                await self.c.db.execute("insert into shadow_trades (id, copy_rule_id, signal_id, payload) "
-                                        "values ($1,$2,$3,$4)", new_id("shd"), rule["id"], sig.signal_id,
-                                        [i.model_dump(mode="json") for i in intents])
-                self.c.log.info("shadow: would have traded", extra=ctx(trace_id=ev.trace_id, rule=rule["id"],
-                                                                      legs=len(intents)))
-                continue
-            for intent in intents:
-                await self._emit(intent, ev.trace_id)
-            await self._remember_now(sig, dict(rule), intents)
+        # Each customer on their own: one who has to wait, or whose settings break something, never
+        # holds up or stops the others. If it failed for everyone, the post is delivered again.
+        gate = asyncio.Semaphore(32)
+
+        async def one(rule) -> Exception | None:
+            async with gate:
+                for wait in (1, None):
+                    try:
+                        async with self._turn(rule["id"]):
+                            await self._copy(sig, dict(rule), ev.trace_id)
+                        return None
+                    except Exception as e:
+                        self.c.log.exception("copying failed for one rule", extra=ctx(trace_id=ev.trace_id, rule=rule["id"]))
+                        if wait is None:
+                            return e
+                        await asyncio.sleep(wait)
+        errors = await asyncio.gather(*(one(r) for r in rules))
+        if errors and all(errors):
+            raise errors[0]
+
+    def _turn(self, rule_id: str) -> asyncio.Lock:
+        """One thing at a time per customer and channel: two updates (or a tap in the app and a post)
+        at the same moment would both decide on the same trades."""
+        return self._turns.setdefault(rule_id, asyncio.Lock())
+
+    async def _copy(self, sig: ParsedSignal, rule: dict, trace_id: str) -> None:
+        try:
+            intents = await self.plan(sig, rule)
+        except Skip as s:
+            return await self._limit(sig, rule, s, trace_id)
+        if any(i.action == "open" for i in intents) and self._asks_first(sig, rule):
+            return await self._hold(sig, rule, trace_id)
+        if rule["mode"] == "shadow":
+            await self.c.db.execute("insert into shadow_trades (id, copy_rule_id, signal_id, payload) "
+                                    "values ($1,$2,$3,$4)", new_id("shd"), rule["id"], sig.signal_id,
+                                    [i.model_dump(mode="json") for i in intents])
+            self.c.log.info("shadow: would have traded", extra=ctx(trace_id=trace_id, rule=rule["id"], legs=len(intents)))
+            return
+        for intent in intents:
+            await self._emit(intent, trace_id)
+        await self._remember_now(sig, rule, intents)
 
     # ------------------------------------------------------------------ ask first / customer commands
     @staticmethod
@@ -206,12 +229,16 @@ class RiskEngine:
         rule = await self._rule_for(dict(p)) if p else None
         if not rule or not strategy.on(rule) or rule["mode"] == "shadow":
             return
+        async with self._turn(rule["id"]):
+            await self._half_by_hand(cmd, dict(p), rule, trace_id)
+
+    async def _half_by_hand(self, cmd: UserCommand, p: dict, rule: dict, trace_id: str) -> None:
         positions = await self._open_positions(p["broker_account_id"], p["channel_id"], p["source_message_id"])
         waiting = await self._pending_only(positions)
         positions = [x for x in positions if x not in waiting]
         if not positions:
             return
-        sig = self._auto_sig(dict(p), cmd.command_id)
+        sig = self._auto_sig(p, cmd.command_id)
         try:
             intents = await self._cut(sig, rule, positions, by_hand=True)
         except Skip as s:
@@ -312,6 +339,8 @@ class RiskEngine:
                 await self._check_monthly_orders(rule)
             if reason := check_filters(sig, rule["filters"] or {}):
                 raise Skip(reason)
+        if sig.kind in ("modify", "close") or sig.source.edit_version > 0:
+            await self._settled(rule, sig.channel_id)
         if sig.parser_profile == "deleted":
             # unfilled orders of a deleted signal are always cancelled; running trades close only
             # for customers who chose so (limits.on_delete = "close")
@@ -439,6 +468,12 @@ class RiskEngine:
         return SymbolSpec(point=i.point, tick_size=i.point, tick_value=i.point * i.contract_size,
                           contract_size=i.contract_size)
 
+    async def _quote(self, account_id: str, symbol: str) -> float | None:
+        """The live price: from the account's own terminal when it has one, else any member's terminal."""
+        own, shared = await self.c.redis.mget(f"{self.p}:quote:acct:{account_id}", f"{self.p}:quote:{symbol}")
+        price = json.loads(own).get(symbol) if own else None
+        return price or (float(shared) if shared else None)
+
     async def _open(self, sig: ParsedSignal, rule: dict, *, safety_pips: float | None = None,
                     legs_wanted: int | None = None) -> list[TradeIntent]:
         if rule["connector_kind"] == "options":
@@ -453,8 +488,7 @@ class RiskEngine:
         spec = info.symbols.get(broker_sym) or self._default_spec(sig.symbol)
         if spec is None:
             raise Skip("symbol_unavailable", f"no spec for {broker_sym}")
-        q = await self.c.redis.get(f"{self.p}:quote:{broker_sym}")
-        quote = float(q) if q else None
+        quote = await self._quote(rule["broker_account_id"], broker_sym)
         max_pts = limits.get("max_entry_slippage_points")
         if limits.get("max_entry_pips"):  # set in the app, in pips: "skip if price is this far from entry"
             max_pts = float(limits["max_entry_pips"]) * self._pip_for(sig.symbol) / (spec.point or 0.01)
@@ -594,14 +628,14 @@ class RiskEngine:
         if not raw:
             return None
         head = json.loads(raw)
+        await self._settled(rule, sig.channel_id)
         positions = await self._open_positions(rule["broker_account_id"], sig.channel_id, head["message_id"])
         await self.c.redis.delete(key)
         if not positions:
             return None  # the NOW trades are gone (stopped out, closed by hand): treat the alert as new
         await self.c.redis.set(f"{self.p}:msgalias:{sig.channel_id}:{sig.source.message_id}", head["message_id"],
                                ex=14 * 86400)  # replies to the alert reach the trades of the NOW post
-        q = await self.c.redis.get(f"{self.p}:quote:{positions[0]['symbol']}")
-        quote = float(q) if q else None
+        quote = await self._quote(positions[0]["broker_account_id"], positions[0]["symbol"])
         sign = 1 if sig.side == "buy" else -1
         pip = sig.pip or self._pip_for(sig.symbol)
         out = []
@@ -679,6 +713,19 @@ class RiskEngine:
                                          max_lot=None))]
 
     # ------------------------------------------------------------------ follow-ups
+    async def _settled(self, rule: dict, channel_id: str, timeout: float = 12.0) -> None:
+        """MetaTrader fills a signal's trades one by one, so an update posted seconds after the signal
+        could miss the last of them: wait until every order just sent has an answer and is booked."""
+        end = time.monotonic() + timeout
+        while await self.c.db.fetchval(
+                "select exists (select 1 from trade_intents i left join orders o on o.intent_id = i.id "
+                "where i.broker_account_id = $1 and i.action = 'open' and i.created_at > now() - interval '15 seconds' "
+                "and i.payload->>'channel_id' = $2 and (o.id is null or (o.status = 'executed' "
+                "and o.created_at > now() - interval '2 seconds' and not exists (select 1 from positions p "
+                "where p.broker_account_id = o.broker_account_id and p.ticket = o.ticket))))",
+                rule["broker_account_id"], channel_id) and time.monotonic() < end:
+            await asyncio.sleep(0.1)
+
     async def _open_positions(self, account_id: str, channel_id: str, message_id: int | None,
                               symbol: str | None = None) -> list[dict]:
         if message_id is None:  # no reply: latest signal on this channel with open trades
@@ -720,8 +767,7 @@ class RiskEngine:
             return [self._cancel_intent(sig, rule, p) for p in positions]
         quote = None
         if sig.move_sl_to_entry:
-            q = await self.c.redis.get(f"{self.p}:quote:{positions[0]['symbol']}")
-            quote = float(q) if q else None
+            quote = await self._quote(positions[0]["broker_account_id"], positions[0]["symbol"])
         if sig.kind == "modify" and sig.new_tp is not None and sig.new_sl is None and not sig.move_sl_to_entry \
                 and strategy.no_tps(rule):
             raise Skip("tps_off", "the channel moved a take profit, and this strategy leaves them out")
@@ -783,9 +829,9 @@ class RiskEngine:
         """Trades whose price is past their entry now (by the live quote; else the broker's profit)."""
         out = []
         for p in positions:
-            q = await self.c.redis.get(f"{self.p}:quote:{p['symbol']}")
-            if q is not None and p["open_price"]:
-                gain = (float(q) - float(p["open_price"])) * (1 if p["side"] == "buy" else -1)
+            quote = await self._quote(p["broker_account_id"], p["symbol"])
+            if quote is not None and p["open_price"]:
+                gain = (quote - float(p["open_price"])) * (1 if p["side"] == "buy" else -1)
             else:
                 gain = float(p.get("profit") or 0)
             if gain > 0:
@@ -805,8 +851,8 @@ class RiskEngine:
             "where o.broker_account_id = $1 and o.ticket = any($2::text[]) and o.action = 'open'",
             positions[0]["broker_account_id"], tickets)
         kinds = {r["ticket"]: r["ot"] for r in rows}
-        q = await self.c.redis.get(f"{self.p}:quote:{positions[0]['symbol']}")
-        quote, out = float(q) if q is not None else None, []
+        quote = await self._quote(positions[0]["broker_account_id"], positions[0]["symbol"])
+        out = []
         for p in positions:
             if kinds.get(p["ticket"]) in ("limit", "stop") and p["opened_at"].timestamp() < snap.get("at", 0) - 15:
                 if p["ticket"] in snap["tickets"]:
@@ -922,8 +968,8 @@ class RiskEngine:
         first = positions[0]
         key = self._cut_key(rule, first)
         last = json.loads(await self.c.redis.get(key) or "{}")
-        q = await self.c.redis.get(f"{self.p}:quote:{first['symbol']}")
-        quote, now = float(q) if q else None, time.time()
+        quote = await self._quote(first["broker_account_id"], first["symbol"])
+        now = time.time()
         sign = 1 if first["side"] == "buy" else -1
         if last.get("by") == sig.signal_id:  # the same post delivered again: the same trades, never the next half
             closing = [p for p in positions if p["ticket"] in last["tickets"]]
@@ -1033,10 +1079,10 @@ class RiskEngine:
                                                   and (rule["limits"] or {}).get("be_after_tp1"))):
             return
         # without a reported profit (EA accounts), judge by where price is: past entry towards the TP
-        q = await self.c.redis.get(f"{self.p}:quote:{p['symbol']}")
+        quote = await self._quote(p["broker_account_id"], p["symbol"])
         sign = 1 if p["side"] == "buy" else -1
         won = tc.reason == "tp" or (tc.profit is not None and tc.profit > 0) or \
-            (tc.profit is None and q is not None and (float(q) - float(p["open_price"])) * sign > 0)
+            (tc.profit is None and quote is not None and (quote - float(p["open_price"])) * sign > 0)
         if not won:
             return
         rest = [dict(r) for r in await self.c.db.fetch(
@@ -1045,7 +1091,6 @@ class RiskEngine:
         if not rest:
             return
         sig = self._auto_sig(p, f"auto_be_{p['broker_account_id']}_{p['ticket']}", move_sl_to_entry=True, be_plus=True)
-        quote = float(q) if q else None
         intents = [i for x in rest if (i := self._move_sl(sig, rule, x, quote))
                    and i.sl is not None and x_sl_better(i.sl, rest, i.ticket, sign)]
         if strategy.on(rule) and await self.c.redis.set(self._cut_key(rule, p), json.dumps(
@@ -1120,11 +1165,11 @@ class RiskEngine:
                     "and r.broker_account_id = p.broker_account_id and r.enabled "
                     "where p.status = 'open' and coalesce((r.limits->>'trail_pips')::float8, 0) > 0")
                 for p in map(dict, rows):
-                    q = await self.c.redis.get(f"{self.p}:quote:{p['symbol']}")
-                    if not q:
+                    quote = await self._quote(p["broker_account_id"], p["symbol"])
+                    if not quote:
                         continue
                     pip = self._pip_for(p["symbol"])
-                    dist, sign, quote = p["trail"] * pip, (1 if p["side"] == "buy" else -1), float(q)
+                    dist, sign = p["trail"] * pip, (1 if p["side"] == "buy" else -1)
                     if (quote - float(p["open_price"])) * sign < dist:
                         continue  # not far enough in profit yet
                     new = round(quote - sign * dist, 6)

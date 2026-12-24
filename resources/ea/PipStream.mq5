@@ -11,7 +11,7 @@
 //+------------------------------------------------------------------+
 #property copyright "PipStream"
 #property link      "https://pips.stream"
-#property version   "1.16"
+#property version   "1.17"
 #property description "Places, updates and closes the trades from the Telegram channels you copy in PipStream."
 
 #include <Trade\Trade.mqh>
@@ -22,7 +22,7 @@ input string PipStreamUrl = PS_DEFAULT_URL;  // Server (add it under Tools > Opt
 input int    SlippagePoints = 30;                  // Max slippage for market orders, in points
 
 #define PS_MAGIC 770077
-#define PS_VERSION "1.16"
+#define PS_VERSION "1.17"
 #define PS_KEY_FILE "PipStream.key"
 #define PS_CODE_LABEL "PipStreamPairCode"
 #define PS_OWNER "PipStream.chart"    // which chart runs PipStream in this terminal
@@ -191,12 +191,12 @@ void MarkDone(const string id)
 }
 
 void AddResult(const string id, const bool ok, const ulong ticket, const double price, const double volume,
-               const int retcode, const string error)
+               const int retcode, const string error, const string profit = "")
 {
    string r = "{\"id\":\"" + id + "\",\"ok\":" + (ok ? "true" : "false") +
               ",\"ticket\":\"" + (string)ticket + "\",\"price\":" + Num(price) +
               ",\"volume\":" + Num(volume) + ",\"retcode\":" + (string)retcode +
-              ",\"error\":\"" + Esc(error) + "\"}";
+              (profit == "" ? "" : ",\"profit\":" + profit) + ",\"error\":\"" + Esc(error) + "\"}";
    g_results = (g_results == "") ? r : g_results + "," + r;
 }
 
@@ -355,7 +355,62 @@ string StateJson()
       s += (first ? "" : ",") + q;
       first = false;
    }
-   return(s + "]," + QuotesJson() + "}");
+   return(s + "]," + ClosedJson() + "," + QuotesJson() + "}");
+}
+
+// PipStream's own trades that ended in the last week (stop loss, take profit or closed by hand), newest
+// first, so PipStream can show what they made. "total": the profit covers parts closed earlier too.
+string ClosedJson()
+{
+   string s = "\"closed\":[";
+   ulong  ids[];
+   if(!HistorySelect(TimeCurrent() - 7 * 86400, TimeCurrent() + 86400))
+      return(s + "]");
+   int n = HistoryDealsTotal();
+   for(int i = n - 1; i >= 0 && i >= n - 300 && ArraySize(ids) < 30; i--)
+   {
+      ulong d = HistoryDealGetTicket(i);
+      if(d == 0 || HistoryDealGetInteger(d, DEAL_ENTRY) != DEAL_ENTRY_OUT)
+         continue;
+      ulong pid = (ulong)HistoryDealGetInteger(d, DEAL_POSITION_ID);
+      bool seen = PositionSelectByTicket(pid);   // only a part of it was closed
+      for(int k = 0; k < ArraySize(ids) && !seen; k++)
+         seen = (ids[k] == pid);
+      if(seen)
+         continue;
+      ArrayResize(ids, ArraySize(ids) + 1);
+      ids[ArraySize(ids) - 1] = pid;
+   }
+   bool first = true;
+   for(int j = 0; j < ArraySize(ids); j++)
+   {
+      if(!HistorySelectByPosition(ids[j]))
+         continue;
+      bool   mine = false;
+      double made = 0, price = 0;
+      string why = "broker";
+      int    m = HistoryDealsTotal();
+      for(int i = 0; i < m; i++)
+      {
+         ulong d = HistoryDealGetTicket(i);
+         made += HistoryDealGetDouble(d, DEAL_PROFIT) + HistoryDealGetDouble(d, DEAL_SWAP) + HistoryDealGetDouble(d, DEAL_COMMISSION);
+         if(HistoryDealGetInteger(d, DEAL_ENTRY) == DEAL_ENTRY_IN)
+         {
+            mine = mine || HistoryDealGetInteger(d, DEAL_MAGIC) == PS_MAGIC;
+            continue;
+         }
+         price = HistoryDealGetDouble(d, DEAL_PRICE);
+         long r = HistoryDealGetInteger(d, DEAL_REASON);
+         why = (r == DEAL_REASON_SL) ? "sl" : (r == DEAL_REASON_TP ? "tp" : "broker");
+      }
+      if(!mine)
+         continue;
+      s += (first ? "" : ",") + "{\"ticket\":\"" + (string)ids[j] + "\"" +
+           ",\"price\":" + Num(price) + ",\"profit\":" + Num(made, 2) +
+           ",\"reason\":\"" + why + "\",\"total\":true}";
+      first = false;
+   }
+   return(s + "]");
 }
 
 string SpecsJson()
@@ -699,8 +754,11 @@ void Execute(const string line)
       }
       uint rc = g_trade.ResultRetcode();
       bool ok = sent && RetOk(rc);
+      double filled = g_trade.ResultPrice();   // some brokers leave this empty on market orders
+      if(ok && filled <= 0 && PositionSelectByTicket(g_trade.ResultOrder()))
+         filled = PositionGetDouble(POSITION_PRICE_OPEN);
       // for a market order the position id equals the opening order ticket
-      AddResult(id, ok, g_trade.ResultOrder(), g_trade.ResultPrice(), g_trade.ResultVolume(), (int)rc,
+      AddResult(id, ok, g_trade.ResultOrder(), filled, g_trade.ResultVolume(), (int)rc,
                 ok ? "" : g_trade.ResultRetcodeDescription());
       return;
    }
@@ -764,7 +822,11 @@ void Execute(const string line)
       }
       uint rc = g_trade.ResultRetcode();
       bool ok = sent && RetOk(rc);
-      AddResult(id, ok, ticket, g_trade.ResultPrice(), volume, (int)rc, ok ? "" : g_trade.ResultRetcodeDescription());
+      string made = "";
+      ulong  deal = g_trade.ResultDeal();
+      if(ok && deal > 0 && HistoryDealSelect(deal))
+         made = Num(HistoryDealGetDouble(deal, DEAL_PROFIT) + HistoryDealGetDouble(deal, DEAL_SWAP) + HistoryDealGetDouble(deal, DEAL_COMMISSION), 2);
+      AddResult(id, ok, ticket, g_trade.ResultPrice(), volume, (int)rc, ok ? "" : g_trade.ResultRetcodeDescription(), made);
       return;
    }
    AddResult(id, false, 0, 0, 0, 0, "unknown action " + action);

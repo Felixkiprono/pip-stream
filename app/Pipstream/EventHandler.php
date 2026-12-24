@@ -94,7 +94,7 @@ class EventHandler
             $body = match ($p['reason']) {
                 'tp' => "Take profit hit{$at}.{$money}",
                 'sl' => "Stop loss hit{$at}.{$money}",
-                'broker' => 'Closed at your broker (stop-loss, take-profit or by hand).',
+                'broker' => 'Closed at your broker (stop-loss, take-profit or by hand).'.$money,
                 default => 'Closed by the channel.',
             };
             $u->notify(new TradeAlert('position_closed', "{$p['symbol']} #{$p['ticket']} closed", $body, $p));
@@ -135,6 +135,7 @@ class EventHandler
                 'kill_switch' => 'copying is paused',
                 'no_subscription' => 'your plan has ended',
                 'orders_month_limit' => 'your plan\'s orders for this month are used up ('.($p['detail'] ?? 'limit reached').'); copying starts again on the 1st',
+                'no_account_snapshot' => 'your MetaTrader was not connected to PipStream (open it, with AutoTrading on)',
                 'max_open_trades' => 'you reached your open-trade limit',
                 'max_daily_loss' => 'today\'s loss limit was reached',
                 'sizing' => 'the post gave no price to size the trade from',

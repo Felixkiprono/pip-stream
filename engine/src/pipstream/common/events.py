@@ -197,6 +197,7 @@ class TradeResult(BaseModel):
     symbol: str
     side: Literal["buy", "sell"] | None = None
     ticket: str | None = None
+    new_ticket: str | None = None  # MT4 gives what is left of a partly closed trade a new ticket
     volume: float | None = None
     price: float | None = None
     sl: float | None = None
@@ -254,15 +255,17 @@ class Position(BaseModel):
     tp: float | None = None
     profit: float | None = None
     pending: bool = False  # a limit/stop order that has not filled yet
+    from_ticket: str | None = None  # MT4: what is left of this ticket after part of it was closed
 
 
 class ClosedDeal(BaseModel):
-    """A position the broker closed by itself since the last snapshot (SL or TP hit), with the
-    price and profit, when the connector can tell (paper can; others leave closed empty)."""
+    """A position closed since the last snapshot (SL or TP hit, or by hand in MetaTrader), with the
+    price and profit, when the connector can tell (paper and our EA from 1.17 can)."""
     ticket: str
     price: float
     profit: float
     reason: Literal["sl", "tp", "broker"] = "broker"
+    total: bool = False  # profit already includes the parts closed earlier (MT5)
 
 
 class AccountSnapshot(BaseModel):

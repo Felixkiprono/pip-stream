@@ -77,6 +77,9 @@ class Settings(BaseModel):
     # Router
     router_global_max_lot: float = 5.0
     router_snapshot_interval_s: float = 30.0
+    # Practice and our EA report into Redis, so reading them costs nothing: a hit TP or a trade closed
+    # by hand is seen within seconds, and what follows from it (SL to entry, the next half) isn't late.
+    router_fast_snapshot_s: float = 5.0
     # Modify / close orders that failed for a passing reason (terminal offline, timeout, network)
     # are tried again after these delays in seconds. Opens are never retried after their 5 s
     # window: a late or doubled entry is worse than a missed one.

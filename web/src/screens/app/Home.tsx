@@ -188,7 +188,7 @@ function NextStep({ h }: { h: HomeT }) {
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
         <Link to="/app/brokers?connect=1" className="inline-flex h-11 items-center rounded-2xl bg-brand px-5 font-semibold text-brand-ink">Connect MetaTrader</Link>
-        <Link to="/app/guide" className="text-sm font-semibold text-brand">Watch the 1-minute guide</Link>
+        <Link to="/app/guide" className="text-sm font-semibold text-brand">Watch the setup video</Link>
       </div>
     </div>
   )

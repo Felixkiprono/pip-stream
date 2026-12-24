@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Check, CheckCircle2, ChevronLeft, Download, Loader2, Pause, Play, RotateCcw, Send, ShieldCheck, Zap } from 'lucide-react'
+import { Check, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Pause, Play, RotateCcw, Send, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Mark } from './ui'
@@ -213,93 +213,121 @@ function Channels({ t }: { t: number }) {
 }
 
 function Broker({ t }: { t: number }) {
-  const steps: [string, ReactNode, number][] = [
-    ['Download PipStream EA', <span key="d" className="inline-flex items-center gap-1 rounded-md bg-brand px-1.5 py-0.5 text-[9px] font-semibold text-white"><Download className="size-2.5" /> PipStream.mq5</span>, 700],
-    ['Allow algorithmic trading', 'Tools → Options → Expert Advisors', 1900],
-    ['Drag PipStream onto one chart', 'Then turn on Algo Trading', 3100],
-    ['Type the pairing code', <span key="c" className="font-mono font-bold tracking-widest text-ink">{typed('739 214', t, 4000, 9)}</span>, 4800],
+  const mt5 = on(t, 700)
+  const got = on(t, 1900)
+  const lines: [string, number][] = [
+    ['PipStream EA 1.17 installed', 3600],
+    ['Allowed in MetaTrader 5', 4300],
+    ['MetaTrader reopened with PipStream on a chart', 5000],
   ]
-  const connected = on(t, 6200)
+  const connected = on(t, 6000)
   return (
     <>
-      <H sub="Brokers → Connect MetaTrader. Or run the one-line setup.">Connect MetaTrader 5</H>
-      <ol className="space-y-2">
-        {steps.map(([title, sub, done], i) => (
-          <li key={title} className="flex gap-2">
-            <span className={clsx('grid size-5 shrink-0 place-items-center rounded-full text-[9.5px] font-bold transition', on(t, done) ? 'bg-up text-white' : 'bg-brand-soft text-brand')}>
-              {on(t, done) ? <Check className="size-3" strokeWidth={3} /> : i + 1}
-            </span>
-            <span className="min-w-0">
-              <span className="block font-semibold">{title}</span>
-              <span className="block text-[9.5px] text-ink-3">{sub}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
+      <H sub="Brokers → Connect MetaTrader. One command, about a minute.">Connect MetaTrader</H>
+      <div className="mb-2 grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-0.5 text-center text-[10px] font-semibold">
+        <span className="py-1 text-ink-3">MetaTrader 4</span>
+        <span className={clsx('rounded-md py-1 transition', mt5 ? 'bg-surface shadow-card' : 'text-ink-3', tap(t, 700) && 'scale-95')}>MetaTrader 5</span>
+      </div>
+      <Btn pressed={tap(t, 1500)}>{got ? <><Check className="size-3.5" /> Copied</> : 'Get my setup command'}</Btn>
+      {got && (
+        <div className="anim-rise mt-2 rounded-xl bg-[#0b1220] p-2 font-mono text-[9px] leading-relaxed text-[#d7e0f2]">
+          <p><span className="text-[#2fd296]">&gt;</span> {typed('irm pips.stream/ea/install… | iex', t, 2300, 18)}</p>
+          {lines.map(([l, at]) => on(t, at) && <p key={l} className="anim-rise text-white/70">✓ {l}</p>)}
+        </div>
+      )}
       <div className={clsx('mt-auto rounded-xl border p-2 transition', connected ? 'border-up/40 bg-up-soft' : 'border-line bg-surface-2')}>
         {connected ? (
           <p className="anim-rise flex items-start gap-1.5 font-semibold text-up">
             <CheckCircle2 className="mt-px size-3.5 shrink-0" />
-            <span>Connected<span className="block text-[9.5px] font-normal text-ink-2">Demo account · 10,000.00 USD</span></span>
+            <span>Connected<span className="block text-[9.5px] font-normal text-ink-2">MetaTrader 5 · Demo · 10,000.00 USD</span></span>
           </p>
         ) : (
-          <p className="flex items-center gap-1.5 text-[10px] text-ink-2"><Loader2 className="size-3 animate-spin text-brand" /> Waiting for your terminal to check in…</p>
+          <p className="flex items-center gap-1.5 text-[10px] text-ink-2"><Loader2 className="size-3 animate-spin text-brand" /> Waiting for MetaTrader to link…</p>
         )}
       </div>
     </>
   )
 }
 
-function Settings({ t }: { t: number }) {
-  const fixed = on(t, 1500)
-  const nowOn = on(t, 3600)
-  const saved = on(t, 6400)
+function Sandbox({ t }: { t: number }) {
+  const text = typed('XAUUSD SELL 3772\nSL 3780\nTP 3764 / 3756', t, 500, 20)
+  const read = on(t, 3300)
+  const rows: [string, string][] = [['Pair', 'XAUUSD'], ['Direction', 'SELL'], ['Entry', '3772'], ['Stop loss', '3780'], ['Take profits', '3764 / 3756']]
   return (
     <>
-      <div className="mt-1 mb-2 flex items-center gap-2">
-        <span className="grid size-7 place-items-center rounded-full bg-gold-soft text-[9px] font-bold text-gold-ink">GH</span>
-        <span className="text-[14px] font-bold">Gold Hunter VIP</span>
+      <div className="mt-2 mb-2 flex items-center justify-between">
+        <p className="text-[17px] font-bold tracking-tight">Sandbox</p>
+        <span className="rounded-full bg-up-soft px-2 py-0.5 text-[9px] font-semibold text-up">No real money</span>
       </div>
-      <div className="mb-2 grid grid-cols-2 gap-0.5 rounded-lg bg-surface-2 p-0.5 text-center text-[9.5px] font-semibold">
-        <span className="rounded-md bg-surface py-1 shadow-card">Copy settings</span>
-        <span className="py-1 text-ink-3">Test this channel</span>
+      <p className="mb-1.5 text-[10px] text-ink-2">Paste a post from any channel.</p>
+      <div className={clsx('mb-2 h-[62px] rounded-xl border bg-bg p-2 font-mono text-[10px] whitespace-pre-wrap', read ? 'border-line' : 'border-brand')}>{text}</div>
+      <Btn pressed={tap(t, 2900)}>Read this signal</Btn>
+      {read && (
+        <div className="anim-rise mt-2 rounded-xl bg-up-soft p-2">
+          <p className="flex items-center gap-1 text-[10.5px] font-semibold text-up"><CheckCircle2 className="size-3" /> PipStream reads this as</p>
+          <p className="mt-0.5 text-[11.5px] font-bold">Sell gold at 3772</p>
+          <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-[9.5px]">
+            {rows.map(([k, v], i) => on(t, 3600 + i * 180) && [<dt key={k} className="text-ink-3">{k}</dt>, <dd key={k + 'v'} className="font-semibold">{v}</dd>])}
+          </dl>
+          {on(t, 4900) && <p className="anim-rise mt-1.5 flex items-center gap-1 text-[9.5px] text-ink-3"><ShieldCheck className="size-3" /> Nothing was traded</p>}
+        </div>
+      )}
+    </>
+  )
+}
+
+function Settings({ t }: { t: number }) {
+  const fixed = on(t, 1300)
+  const more = on(t, 4300)
+  const nowOn = on(t, 5200)
+  const saved = on(t, 6900)
+  const Row = ({ title, isOn, at }: { title: string; isOn: boolean; at?: number }) => (
+    <div className="flex items-center gap-2 py-0.5">
+      <span className="flex-1 font-semibold">{title}</span>
+      <Switch on={isOn} pressed={at != null && tap(t, at)} />
+    </div>
+  )
+  return (
+    <>
+      <div className="mt-1 mb-1.5 flex items-center gap-2">
+        <span className="grid size-6 place-items-center rounded-full bg-gold-soft text-[9px] font-bold text-gold-ink">GH</span>
+        <span className="text-[13px] font-bold">Gold Hunter VIP</span>
       </div>
       <p className="mb-1 text-[9.5px] font-semibold text-ink-3">Send trades to</p>
-      <div className="mb-2 flex gap-1">
+      <div className="mb-1.5 flex gap-1">
         <span className="rounded-full border-2 border-line px-2 py-0.5 text-[9.5px] font-semibold">Practice</span>
-        <span className={clsx('rounded-full border-2 px-2 py-0.5 text-[9.5px] font-semibold transition', on(t, 500) ? 'border-brand bg-brand-soft text-brand' : 'border-line', tap(t, 500) && 'scale-95')}>
+        <span className={clsx('rounded-full border-2 px-2 py-0.5 text-[9.5px] font-semibold transition', on(t, 400) ? 'border-brand bg-brand-soft text-brand' : 'border-line', tap(t, 400) && 'scale-95')}>
           MT5 <span className="text-ink-3">Demo</span>
         </span>
       </div>
       <p className="mb-1 text-[9.5px] font-semibold text-ink-3">Trade size</p>
-      <div className="mb-1.5 grid grid-cols-2 gap-1 text-center text-[9px] font-semibold">
-        {['A % of my balance', 'Same lot size'].map((s) => (
-          <span key={s} className={clsx('rounded-lg border-2 py-1 transition', (s === 'Same lot size') === fixed ? 'border-brand bg-brand-soft text-brand' : 'border-line', s === 'Same lot size' && tap(t, 1500) && 'scale-95')}>{s}</span>
+      <div className="mb-1 grid grid-cols-2 gap-1 text-center text-[9px] font-semibold">
+        {['A % of my balance', 'Same lots every time'].map((s, i) => (
+          <span key={s} className={clsx('rounded-lg border-2 py-1 transition', (i === 1) === fixed ? 'border-brand bg-brand-soft text-brand' : 'border-line', i === 1 && tap(t, 1300) && 'scale-95')}>{s}</span>
         ))}
       </div>
       {fixed && (
-        <div className="anim-rise mb-2">
-          <span className="flex items-center gap-1.5">
-            <span className={clsx('flex h-7 flex-1 items-center rounded-lg border bg-surface px-2 font-mono', t < 2900 ? 'border-brand' : 'border-line')}>{typed('0.03', t, 1900, 5) || ' '}</span>
-            <span className="text-ink-3">lots</span>
-          </span>
-          <span className="mt-0.5 block text-[9px] text-ink-3">Split across TPs: 0.03 = three 0.01 trades (TP1, TP2, runner)</span>
+        <span className="anim-rise mb-1.5 flex items-center gap-1.5">
+          <span className={clsx('flex h-6 flex-1 items-center rounded-lg border bg-surface px-2 font-mono', t < 2600 ? 'border-brand' : 'border-line')}>{typed('0.03', t, 1700, 5) || ' '}</span>
+          <span className="text-ink-3">lots for each signal</span>
+        </span>
+      )}
+      <p className="mb-0.5 text-[9.5px] font-semibold text-ink-3">Stop loss and take profit</p>
+      <div className="mb-1.5 rounded-xl bg-surface-2 px-2 py-1 text-[10px]">
+        <Row title="Only copy signals with a stop loss" isOn />
+        <Row title="Protect profit after the first target" isOn={on(t, 3000)} at={3000} />
+      </div>
+      <p className={clsx('flex items-center justify-between rounded-xl bg-surface-2 px-2 py-1 text-[10px] font-semibold', tap(t, 4300) && 'ring-4 ring-brand/30')}>
+        More options <span className="text-ink-3">{more ? '▴' : '▾'}</span>
+      </p>
+      {more && (
+        <div className="anim-rise mt-1 rounded-xl bg-surface-2 px-2 py-1 text-[10px]">
+          <Row title={'Trade right away on "BUY NOW"'} isOn={nowOn} at={5200} />
+          {nowOn && <p className="anim-rise text-[9px] text-ink-3">Safety stop loss <b className="text-ink">100 pips</b> · Profit to keep <b className="text-ink">10 pips</b></p>}
         </div>
       )}
-      <div className="space-y-1.5 rounded-xl bg-surface-2 p-2">
-        <div className="flex items-center gap-2">
-          <span className="flex-1 font-semibold">Trade right away on "BUY NOW"</span>
-          <Switch on={nowOn} pressed={tap(t, 3600)} />
-        </div>
-        {nowOn && (
-          <div className="anim-rise grid grid-cols-2 gap-1.5 text-[9.5px]">
-            <span><span className="block font-semibold">Safety stop loss</span><span className="mt-0.5 flex h-6 items-center rounded-md border border-line bg-surface px-1.5 font-mono">100 <span className="ml-auto font-sans text-ink-3">pips</span></span></span>
-            <span><span className="block font-semibold">Profit to keep</span><span className="mt-0.5 flex h-6 items-center rounded-md border border-line bg-surface px-1.5 font-mono">10 <span className="ml-auto font-sans text-ink-3">pips</span></span></span>
-          </div>
-        )}
-      </div>
       <div className="mt-auto">
-        <Btn pressed={tap(t, 6000)} done={saved}>{saved ? <><Check className="size-3.5" /> Saved</> : 'Save'}</Btn>
+        <Btn pressed={tap(t, 6500)} done={saved}>{saved ? <><Check className="size-3.5" /> Saved</> : 'Save'}</Btn>
       </div>
     </>
   )
@@ -317,9 +345,9 @@ function TestSignal({ t }: { t: number }) {
         <Post text={sent ? SIGNAL : text} show={t > 300} typing={!sent} time="16:41" />
         <Alert show={on(t, 3700)} title="Copied in 0.4 s · BUY XAUUSD">
           <ul className="mt-1 space-y-0.5 font-mono text-[9.5px]">
-            <li>0.01 @ 3758.6 · TP1 3761.5</li>
-            <li>0.01 @ 3758.6 · TP2 3765.5</li>
-            <li>0.01 @ 3758.6 · runner</li>
+            <li>0.01 @ 3758.6 · TP 3761.5</li>
+            <li>0.01 @ 3758.6 · TP 3765.5</li>
+            <li>0.01 @ 3758.6 · no TP, rides on</li>
           </ul>
           <span className="mt-1 block">All with SL 3751.5 on your MT5 demo.</span>
         </Alert>
@@ -337,11 +365,11 @@ function TestSignal({ t }: { t: number }) {
 function TestManage({ t }: { t: number }) {
   return (
     <>
-      <div className="mt-2 flex flex-col gap-1.5">
-        <Post text="Lock half, BE+" show={on(t, 300)} time="16:43" />
-        <Alert show={on(t, 1300)} title="Profit locked">TP1 trade closed. SL moved to entry +10 pips on the other 2.</Alert>
+      <div className="mt-1 flex flex-col gap-1">
+        <Alert show={on(t, 300)} title="TP1 reached · +2.90 USD" />
+        <Alert show={on(t, 1500)} tone="brand" title="Profit protected">Other 2: stop loss at entry + 10 pips.</Alert>
         <Post text="XAUUSD BUY NOW" show={on(t, 3000)} time="16:44" />
-        <Alert show={on(t, 3800)} tone="warn" title="Bought 3 × 0.01 now">Safety SL 100 pips until the levels come.</Alert>
+        <Alert show={on(t, 3800)} tone="warn" title="Bought 3 × 0.01 now">100 pip safety stop loss for now.</Alert>
         <Post text={'SL 3750.5\nTP1 3762.5\nTP2 3766.5'} show={on(t, 5600)} time="16:44" />
         <Alert show={on(t, 6500)} title="Levels set on the same 3 trades">Nothing new opened.</Alert>
       </div>
@@ -358,26 +386,89 @@ function TgComposer({ active }: { active?: boolean }) {
   )
 }
 
-function Done({ t }: { t: number }) {
+function Logs({ t }: { t: number }) {
+  const closed = on(t, 1100)
+  const history = on(t, 4400)
+  if (history) {
+    const pages: [string, string][] = [
+      ['Posts not copied', 'What we left alone, and why'],
+      ['All signals', 'Every signal and what happened to it'],
+      ['All trades', 'Entry, exit and profit for each trade'],
+      ['Trades by signal', 'Which trades came from which signal'],
+      ['Search and download', 'Filter by date or market, save a file'],
+    ]
+    return (
+      <>
+        <H sub="Settings → History">History</H>
+        <ul className="divide-y divide-line rounded-xl border border-line bg-surface px-2">
+          {pages.map(([p, s], i) => (
+            <li key={p} className={clsx('flex items-center gap-2 py-1.5 transition duration-300', on(t, 4500 + i * 150) ? 'opacity-100' : 'opacity-0', p === 'All trades' && on(t, 5900) && '-mx-2 rounded-lg bg-brand-soft px-2')}>
+              <span className="min-w-0 flex-1"><span className="block font-semibold">{p}</span><span className="block truncate text-[9px] text-ink-3">{s}</span></span>
+              <ChevronRight className="size-3 text-ink-3" />
+            </li>
+          ))}
+        </ul>
+      </>
+    )
+  }
+  const rows: [string, string, string, string][] = closed
+    ? [['BUY 0.01', '3758.6 → 3761.5', 'TP', '+2.90'], ['BUY 0.01', '3758.6 → 3759.6', 'SL', '+1.00'], ['SELL 0.02', '3772.0 → 3780.0', 'SL', '-16.00'], ['BUY 0.01', '3755.1 → 3757.4', 'By hand', '+2.30']]
+    : [['BUY 0.01', '@ 3758.6 · SL 3759.6', '', '+1.42'], ['BUY 0.01', '@ 3760.2 · SL 3750.5', '', '+0.84']]
   return (
     <>
-      <div className="mt-2 rounded-2xl bg-stream p-3 text-white">
-        <p className="flex items-center gap-2 text-[13px] font-bold"><span className="relative grid size-7 place-items-center rounded-full bg-white/15"><Zap className="size-3.5" /><span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-[#5dffb7]" /></span> Copying is on</p>
-        <p className="mt-0.5 text-[10px] opacity-85">Watching 2 channels</p>
+      <H>Trades</H>
+      <div className="mb-2 grid grid-cols-3 gap-0.5 rounded-lg bg-surface-2 p-0.5 text-center text-[10px] font-semibold">
+        {['Open', 'Closed', 'Failed'].map((x) => (
+          <span key={x} className={clsx('rounded-md py-1 transition', (x === 'Closed') === closed ? 'bg-surface shadow-card' : 'text-ink-3', x === 'Closed' && tap(t, 1100) && 'scale-95')}>{x}</span>
+        ))}
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
-        {[['Opened', '6'], ['Closed P/L', '+18.40'], ['Failed', '0']].map(([l, v], i) => (
-          <span key={l} className={clsx('rounded-xl border border-line bg-surface p-1.5 transition duration-500', on(t, 400 + i * 250) ? 'opacity-100' : 'opacity-0')}>
+      <ul key={String(closed)} className="anim-rise divide-y divide-line rounded-xl border border-line bg-surface px-2">
+        {rows.map(([a, b, c, d], i) => (
+          <li key={i} className="flex items-center gap-2 py-1.5">
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">XAUUSD <span className={a.startsWith('BUY') ? 'text-up' : 'text-down'}>{a}</span></span>
+              <span className="block text-[9px] text-ink-3">{b}{c && <> · <b className="text-ink-2">{c}</b></>}</span>
+            </span>
+            <span className={clsx('font-bold tabular-nums', d.startsWith('-') ? 'text-down' : 'text-up')}>{d}</span>
+          </li>
+        ))}
+      </ul>
+      {closed && on(t, 2400) && <p className="anim-rise mt-2 text-[9.5px] text-ink-3">Closed by TP, stop loss or by hand in MetaTrader: every one shows its profit.</p>}
+    </>
+  )
+}
+
+function Done({ t }: { t: number }) {
+  const ask = on(t, 2600) && !on(t, 5200)
+  const live = on(t, 5200)
+  return (
+    <>
+      <div className="mt-2 grid grid-cols-2 gap-0.5 rounded-xl bg-surface-2 p-0.5 text-center text-[10px] font-semibold">
+        <span className={clsx('rounded-lg py-1', !live ? 'bg-surface shadow-card' : 'text-ink-3')}>Practice<span className="block text-[8.5px] font-normal text-ink-3">Pretend money</span></span>
+        <span className={clsx('rounded-lg py-1 transition', live ? 'bg-surface text-up shadow-card' : 'text-ink-3', tap(t, 2200) && 'scale-95 ring-4 ring-brand/30')}>Live<span className="block text-[8.5px] font-normal text-ink-3">Your MetaTrader</span></span>
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-1.5">
+        {[['Balance', live ? '1,250.00' : '10,000.00'], ['Open trades', live ? '0' : '2'], ['Open profit', live ? '0.00' : '+2.26'], ['Closed today', live ? '0.00' : '+6.20']].map(([l, v], i) => (
+          <span key={l} className={clsx('rounded-xl border border-line bg-surface p-1.5 transition duration-500', on(t, 300 + i * 200) ? 'opacity-100' : 'opacity-0')}>
             <span className="block text-[8.5px] text-ink-3">{l}</span>
-            <span className={clsx('block text-[12px] font-bold', l === 'Closed P/L' && 'text-up')}>{v}</span>
+            <span className={clsx('block text-[12px] font-bold', v.startsWith('+') && 'text-up')}>{v}</span>
           </span>
         ))}
       </div>
-      <div className={clsx('mt-3 flex items-start gap-2 rounded-xl border border-warn/40 bg-warn-soft p-2 transition duration-500', on(t, 1600) ? 'opacity-100' : 'opacity-0')}>
-        <ShieldCheck className="size-4 shrink-0 text-warn" />
-        <span className="text-[10px] text-ink-2"><b className="text-warn">Go live only when the tests behave.</b> Then switch the channel to your real account in Copy settings.</span>
-      </div>
-      <p className={clsx('mt-auto text-center text-[10px] text-ink-3 transition duration-500', on(t, 2600) ? 'opacity-100' : 'opacity-0')}>Pause any time from Home.</p>
+      {ask && (
+        <div className="anim-rise absolute inset-x-2 bottom-3 rounded-2xl border border-line bg-surface p-3 shadow-card">
+          <p className="text-[12px] font-bold">Trade with real money?</p>
+          <p className="mt-1 text-[9.5px] text-ink-2">Every new signal will open a real trade. You can lose money.</p>
+          <Btn className="mt-2" pressed={tap(t, 4800)}>Yes, trade with real money</Btn>
+          <p className="mt-1 text-center text-[10px] font-semibold text-ink-3">Not now</p>
+        </div>
+      )}
+      {live && (
+        <div className="anim-rise mt-3 flex items-start gap-2 rounded-xl border border-warn/40 bg-warn-soft p-2">
+          <ShieldCheck className="size-4 shrink-0 text-warn" />
+          <span className="text-[10px] text-ink-2"><b className="text-warn">Live.</b> Only switch when your tests behave. Pause or go back to Practice any time from Home.</span>
+        </div>
+      )}
     </>
   )
 }
@@ -386,11 +477,13 @@ export const SCENES: Scene[] = [
   { id: 'signup', title: 'Create your account', ms: 6200, Screen: SignUp, caption: 'Sign up with your email. You start on practice money, so nothing real is at risk while you learn.' },
   { id: 'telegram', title: 'Connect Telegram', ms: 7000, Screen: Telegram, caption: 'Use the Telegram account that is in your signal channels and type the code Telegram sends you, or scan the QR. PipStream only reads the chats you pick and never posts.' },
   { id: 'channels', title: 'Pick your channels', ms: 6600, Screen: Channels, caption: 'Tick the channels that post signals. Tip: make a private Telegram channel of your own and tick it too. That is where you post test signals safely.' },
-  { id: 'broker', title: 'Connect MetaTrader 5', ms: 8000, Screen: Broker, caption: 'Brokers → Connect MetaTrader. Run the one-line setup, or add the PipStream EA by hand: allow algo trading, drag it onto a chart and type the pairing code. Start with a demo account.' },
-  { id: 'settings', title: 'Set your copy settings', ms: 8200, Screen: Settings, caption: 'Open the channel → Copy settings. Send trades to your MT5 demo, pick The same lot size every time and type 0.03 lots (one 0.01 per TP plus a runner), and turn on Enter on BUY NOW with a 100 pip safety stop. BE+ keeps 10 pips.' },
-  { id: 'test', title: 'Post a test signal', ms: 7600, Screen: TestSignal, caption: 'In your private channel, post a clean signal with an SL and two TPs. Within a second, three 0.01 trades open in MetaTrader, all with the stop loss.' },
-  { id: 'manage', title: 'Test trade management', ms: 8600, Screen: TestManage, caption: '"Lock half, BE+" closes the TP1 trade and protects the rest. "BUY NOW" enters at once with the safety stop, and the follow-up post sets the real SL and TPs on the same trades.' },
-  { id: 'done', title: "You're set", ms: 5600, Screen: Done, caption: 'Watch every trade on Home and in Alerts, and pause any time. Switch a channel to your real account only when your tests behave the way you expect.' },
+  { id: 'broker', title: 'Connect MetaTrader', ms: 7600, Screen: Broker, caption: 'Brokers → Connect MetaTrader. Pick MetaTrader 4 or 5, copy the one-line setup and paste it in PowerShell (Windows) or Terminal (Mac). It installs the PipStream EA 1.17 and links it. Start with a demo account.' },
+  { id: 'sandbox', title: 'Try a signal in the Sandbox', ms: 6800, Screen: Sandbox, caption: 'Settings → Sandbox. Paste any post from your channel and tap Read this signal to see exactly how PipStream understands it. Nothing is traded.' },
+  { id: 'settings', title: 'Set your copy settings', ms: 8400, Screen: Settings, caption: 'Tap your channel. Send trades to your MT5 demo, choose the same lot size every time (0.03), keep Only copy signals with a stop loss on and turn on Protect profit after the first target. In More options, Trade right away on "BUY NOW" enters at once with a 100 pip safety stop.' },
+  { id: 'test', title: 'Post a test signal', ms: 7600, Screen: TestSignal, caption: 'In your private channel, post a signal with a stop loss and two targets. Within a second, three 0.01 trades open in MetaTrader, all with the stop loss.' },
+  { id: 'manage', title: 'Watch it manage the trades', ms: 8400, Screen: TestManage, caption: 'When TP1 is hit, the stop loss on the rest moves past your entry. "BUY NOW" enters at once with the safety stop, and the follow-up post sets the real levels on the same trades.' },
+  { id: 'logs', title: 'Check your trades and logs', ms: 7800, Screen: Logs, caption: 'Trades shows what is open, closed and failed, with the profit of every closed trade. Settings → History has every signal, every trade and the posts that were not copied, and why.' },
+  { id: 'done', title: 'Go live when ready', ms: 7400, Screen: Done, caption: 'Home shows your balance and profit. When your tests behave, tap Live and confirm: every channel moves to your MetaTrader account. Switch back to Practice any time.' },
 ]
 
 export const GUIDE_LENGTH = SCENES.reduce((a, s) => a + s.ms, 0)
@@ -510,8 +603,8 @@ export function GuideVideo({ cta, className, autoplay = true }: { cta?: { to: st
                 <button onClick={toggle} aria-label="Play the setup guide" className="anim-pulse grid size-20 place-items-center rounded-full bg-brand text-white shadow-card transition hover:scale-105">
                   <Play className="ml-1 size-9" fill="currentColor" />
                 </button>
-                <p className="font-semibold">Set up PipStream in about a minute</p>
-                <p className="max-w-[40ch] text-sm text-ink-2">Sign up, connect Telegram and MetaTrader 5, choose your settings and test signals safely.</p>
+                <p className="font-semibold">Set up PipStream step by step</p>
+                <p className="max-w-[40ch] text-sm text-ink-2">Sign up, connect Telegram and MetaTrader, try the Sandbox, choose your settings, test signals and check your trade logs.</p>
               </>
             )}
           </div>

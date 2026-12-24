@@ -298,7 +298,7 @@ export default function Settings() {
         <div className="space-y-2">
           <Card className="py-0">
             <ul className="divide-y divide-line">
-              <Row icon={<CirclePlay className="size-5" />} title="Setup guide" sub="1-minute video and easy steps" to="/app/guide" />
+              <Row icon={<CirclePlay className="size-5" />} title="Setup guide" sub="Short video and easy steps" to="/app/guide" />
               <Row icon={<FlaskConical className="size-5" />} title="Sandbox" sub="Try a signal safely, no real money" to="/app/sandbox" />
               <Row icon={<Sparkles className="size-5" />} title="What's new" to="/app/whats-new" />
               <Row icon={<Shield className="size-5" />} title="How PipStream works" to="/how-it-works" site />

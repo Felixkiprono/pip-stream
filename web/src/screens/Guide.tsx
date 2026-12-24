@@ -94,7 +94,7 @@ function Faq({ q, children }: { q: string; children: ReactNode }) {
 }
 
 const TESTS: { name: string; post: string; expect: string }[] = [
-  { name: 'Test 1 · a normal signal', post: 'XAUUSD BUY 3758\nSL 3751.5\nTP1 3761.5\nTP2 3765.5', expect: 'three 0.01 buys open in MetaTrader: one for TP1, one for TP2 and a runner, all with the stop loss. Change the prices to be close to the gold price right now.' },
+  { name: 'Test 1 · a normal signal', post: 'XAUUSD BUY 3758\nSL 3751.5\nTP1 3761.5\nTP2 3765.5', expect: 'three 0.01 buys open in MetaTrader: one for TP1, one for TP2 and one with no take profit that rides on, all with the stop loss. Change the prices to be close to the gold price right now.' },
   { name: 'Test 2 · lock profit', post: 'Lock half, BE+', expect: 'the TP1 trade closes and the other two move their stop loss to entry + 10 pips (or to entry if price is not there yet).' },
   { name: 'Test 3 · enter now, levels later', post: 'XAUUSD BUY NOW', expect: 'three 0.01 buys open straight away with the 100 pip safety stop loss. Post the next message within 3 minutes.' },
   { name: 'Test 4 · the levels', post: 'SL 3750.5\nTP1 3762.5\nTP2 3766.5', expect: 'the stop loss and take profits are set on the same three trades from test 3. Nothing new opens.' },
@@ -103,7 +103,7 @@ const TESTS: { name: string; post: string; expect: string }[] = [
 /** The video, then the parts, then help. Used on /guide and inside the app. */
 export function GuideContent({ cta, inApp }: { cta: { to: string; label: string }; inApp?: boolean }) {
   const site = typeof window === 'undefined' ? 'https://pips.stream' : window.location.origin
-  const parts: [string, string][] = [['before', 'Before you start'], ['account', '1 · Account'], ['telegram', '2 · Telegram'], ['channels', '3 · Channels'], ['metatrader', '4 · MetaTrader'], ['settings', '5 · Settings'], ['test', '6 · Test'], ['live', '7 · Go live'], ['help', 'Help']]
+  const parts: [string, string][] = [['before', 'Before you start'], ['account', '1 · Account'], ['telegram', '2 · Telegram'], ['channels', '3 · Channels'], ['metatrader', '4 · MetaTrader'], ['settings', '5 · Settings'], ['test', '6 · Test'], ['logs', '7 · Trades and logs'], ['live', '8 · Go live'], ['help', 'Help']]
   return (
     <div className="space-y-12">
       <GuideVideo cta={cta} />
@@ -216,19 +216,26 @@ export function GuideContent({ cta, inApp }: { cta: { to: string; label: string 
           <p>The <b>Copy settings</b> tab opens.</p>
         </S>
         <S n={2} title="Send trades to your MetaTrader demo">
-          <p>Under <b>Send trades to</b>, tap your MetaTrader account, then switch on <b>Copy into this demo account</b>.</p>
+          <p>Under <b>Send trades to</b>, tap your MetaTrader account, then switch on <b>Place trades in this demo account</b>.</p>
         </S>
         <S n={3} title="Set the trade size">
-          <p>Under <b>Trade size</b>, choose <b>The same lot size every time</b> and type <b>0.03</b> lots. PipStream splits it into one 0.01 trade per take profit, plus a runner. Not sure? 0.03 on a demo is a good start.</p>
+          <p>Under <b>Trade size</b>, choose <b>The same lot size every time</b> and type <b>0.03</b> lots. A signal with several targets shares this total: 0.03 gives three 0.01 trades. Not sure? 0.03 on a demo is a good start.</p>
         </S>
-        <S n={4} title={<>Turn on Trade right away on “BUY NOW”</>} see="“Saved”.">
+        <S n={4} title="Keep your trades protected">
+          <p>Under <b>Stop loss and take profit</b>, leave <b>Only copy signals with a stop loss</b> on, and turn on <b>Protect profit after the first target</b>: when TP1 is hit, the stop loss on the rest moves to your entry plus a little profit.</p>
+          <p>Under <b>Limits</b> you can set <b>Most open at once</b> and <b>Stop after losing</b> a set amount in a day.</p>
+        </S>
+        <S n={5} title={<>Turn on Trade right away on “BUY NOW”</>} see="“Saved”.">
           <p>Open <b>More options</b>. Many channels post “BUY NOW” first and the stop loss and take profits a minute later. With this on, PipStream enters straight away with a <b>safety stop loss</b> (100 pips, which is $10 on gold) and sets the real levels when they arrive. <b>Profit to keep when protecting</b> is 10 pips, used when the channel says BE+. Tap <b>Save</b>.</p>
         </S>
       </Part>
 
-      <Part id="test" n={6} title="Test with your own signals" time="3 minutes" intro="From your phone, post these in My Test Channel one at a time. Watch MetaTrader and the Alerts tab in PipStream.">
+      <Part id="test" n={6} title="Test with your own signals" time="4 minutes" intro="First check how PipStream reads a post in the Sandbox. Then, from your phone, post the tests in My Test Channel one at a time and watch MetaTrader and the Inbox in PipStream.">
+        <S n={1} title="Try a post in the Sandbox" see="“PipStream reads this as” with the pair, direction, entry, stop loss and take profits, and “Nothing was traded”." go={inApp ? { to: '/app/sandbox', label: 'Open Sandbox' } : undefined}>
+          <p>Open <b>Settings → Sandbox</b>. Paste a post from one of your channels (or tap an example) and tap <b>Read this signal</b>. Nothing on that page places a trade, so try as many posts as you like. Read wrong? Tap <b>Read wrong?</b> and tell us.</p>
+        </S>
         {TESTS.map((x, i) => (
-          <S key={x.name} n={i + 1} title={x.name} see={x.expect}>
+          <S key={x.name} n={i + 2} title={x.name} see={x.expect}>
             <CopyPost text={x.post} />
           </S>
         ))}
@@ -237,14 +244,23 @@ export function GuideContent({ cta, inApp }: { cta: { to: string; label: string 
         </Tip>
       </Part>
 
-      <Part id="live" n={7} title="Go live, when you're ready" time="1 minute" intro="Only when the tests did what you expected, and only with money you can afford to lose.">
+      <Part id="logs" n={7} title="Check your trades and logs" time="1 minute" intro="Everything PipStream did is written down, so you can check it any time.">
+        <S n={1} title="Open Trades" go={inApp ? { to: '/app/trades', label: 'Open Trades' } : undefined} see="your test trades, each closed one with its profit, whether it closed at the take profit, the stop loss or by hand in MetaTrader.">
+          <p>Tap <b>Open</b>, <b>Closed</b> or <b>Failed</b> at the top. Tap any trade to see the original post and what happened, step by step.</p>
+        </S>
+        <S n={2} title="Open Settings → History for the full logs" go={inApp ? { to: '/app/history', label: 'Open History' } : undefined}>
+          <p><b>All trades</b> lists entry, exit and profit for each trade. <b>All signals</b> shows every signal and what happened to it. <b>Posts not copied</b> shows what PipStream left alone, and why. <b>Search and download</b> saves a file for a date or market.</p>
+        </S>
+      </Part>
+
+      <Part id="live" n={8} title="Go live, when you're ready" time="1 minute" intro="Only when the tests did what you expected, and only with money you can afford to lose.">
         <S n={1} title="Connect your real MetaTrader account">
           <p>Log in to your real account in MetaTrader 5 and connect it on the Brokers page, the same way as the demo.</p>
         </S>
-        <S n={2} title="Switch the channel to it">
-          <p>In the channel's <b>Copy settings</b>, pick the real account and switch on <b>Live trading</b>. PipStream asks you to confirm.</p>
+        <S n={2} title="Tap Live on Home" see="your MetaTrader balance, open trades, open profit and today's closed profit on Home.">
+          <p>At the top of Home, tap <b>Live</b>, pick your real account and confirm <b>Yes, trade with real money</b>. All your channels move to that account and keep their settings. Tap <b>Practice</b> to switch back at any time.</p>
         </S>
-        <S n={3} title="Keep an eye on it" see="every trade on Home, and every open, close or skipped signal in Alerts and on Telegram.">
+        <S n={3} title="Keep an eye on it" see="every trade on Home and in Trades, and every open, close or skipped signal in your Inbox and on Telegram.">
           <p>Tap <b>Pause copying</b> on Home at any time. Open trades are not touched.</p>
         </S>
       </Part>
@@ -264,7 +280,7 @@ export function GuideContent({ cta, inApp }: { cta: { to: string; label: string 
             </ul>
           </Faq>
           <Faq q="A signal was posted but no trade opened">
-            <p>First open <b>Alerts</b>: every skipped signal says why. The usual reasons:</p>
+            <p>First open your <b>Inbox</b>, or <b>Settings → History → Posts not copied</b>: every skipped signal says why. The usual reasons:</p>
             <ul className="list-disc space-y-1 pl-5">
               <li><b>Copying is paused</b> on Home, or <b>Copy this channel</b> is off in the channel's settings.</li>
               <li>Trades go to <b>Practice</b>, not MetaTrader: check <b>Send trades to</b> in Copy settings.</li>
@@ -323,7 +339,7 @@ export default function GuidePage() {
         <p className="text-sm font-semibold tracking-wide text-brand uppercase">Setup guide</p>
         <h1 className="mt-2 text-[32px] leading-tight font-bold tracking-tight text-balance md:text-[44px]">Set up PipStream, step by step</h1>
         <p className="mt-3 max-w-[60ch] text-[17px] leading-relaxed text-ink-2">
-          No technical knowledge needed. Watch the one-minute video, then follow the parts below in order. Each step says exactly what to tap and what you should see.
+          No technical knowledge needed. Watch the short video, then follow the parts below in order. Each step says exactly what to tap and what you should see.
         </p>
         <div className="mt-8"><GuideContent cta={cta} /></div>
       </main>

@@ -46,7 +46,7 @@ export default function Welcome() {
           I already have an account
         </Link>
         <Link to="/guide" className="flex min-h-10 w-full items-center justify-center text-sm font-semibold text-brand">
-          Watch the 1-minute setup guide
+          Watch the setup video
         </Link>
       </footer>
     </div>

@@ -258,8 +258,8 @@ function Walkthrough() {
     <Section
       id="guide"
       eyebrow="Watch the setup"
-      title="From sign-up to tested trades, in one minute"
-      sub="Connect Telegram and MetaTrader 5, pick your copy settings, then post test signals in your own private channel and watch the trades open on a demo account."
+      title="The whole setup, from sign-up to tested trades"
+      sub="Connect Telegram and MetaTrader, try a signal in the Sandbox, pick your copy settings, then post test signals in your own private channel and watch the trades and logs on a demo account."
     >
       <GuideVideo cta={{ to: '/signup', label: 'Start free' }} />
       <p className="mt-4 text-[15px] text-ink-2">

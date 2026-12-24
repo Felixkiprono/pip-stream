@@ -722,6 +722,8 @@ class RiskEngine:
                 raise Skip("no_open_positions", f"TP{sig.new_tp_index}'s trade is not open any more")
             return [self._ticket_intent(sig, rule, p, "modify", tp=tp) for p in leg if (tp := self._new_tp(sig, rule, p))]
         if sig.kind == "modify":
+            if sig.new_sl is not None and strategy.on(rule) and await self.c.redis.exists(self._cut_key(rule, positions[0])):
+                raise Skip("sl_kept", "half is banked, so the stop loss stays at your entry price")
             out = [i for p in positions if (i := self._move_sl(sig, rule, p, quote))]
             if not out:
                 raise Skip("sl_not_movable", "price is not past entry yet")
@@ -893,11 +895,14 @@ class RiskEngine:
             return False
         return (await self.c.redis.get(key)) != sig.signal_id and not strategy.ANOTHER.search(sig.raw_text)
 
+    def _cut_key(self, rule: dict, p: dict) -> str:
+        return f"{self.p}:cut:{rule['id']}:{p['channel_id']}:{p['source_message_id']}"
+
     async def _cut(self, sig: ParsedSignal, rule: dict, positions: list[dict], *, by_hand: bool = False) -> list[TradeIntent]:
         """The strategy takes profit: half of what is left closes, the rest gets its SL at the entry.
         A post counts as a new update only when price has moved on since the last cut."""
         first = positions[0]
-        key = f"{self.p}:cut:{rule['id']}:{first['channel_id']}:{first['source_message_id']}"
+        key = self._cut_key(rule, first)
         last = json.loads(await self.c.redis.get(key) or "{}")
         q = await self.c.redis.get(f"{self.p}:quote:{first['symbol']}")
         quote, now = float(q) if q else None, time.time()
@@ -915,6 +920,8 @@ class RiskEngine:
                     "select close_price from positions where broker_account_id=$1 and channel_id=$2 and source_message_id=$3 "
                     "and status='closed' and signal_id=$4 and closed_at > opened_at and close_price is not null",
                     first["broker_account_id"], first["channel_id"], first["source_message_id"], first["signal_id"])]
+                if last and strategy.step_pips(rule["limits"]):
+                    done, last = [], {**last, "price": None}  # after the first half only price takes more
                 if last.get("price") is not None:
                     done.append(last["price"])
                 gap = strategy.cut_pips(rule["limits"]) * self._pip_for(first["symbol"])
@@ -927,7 +934,16 @@ class RiskEngine:
                                                         "tickets": [p["ticket"] for p in closing]}), ex=14 * 86400)
         out = [self._ticket_intent(sig, rule, p, "close", volume=float(p["volume"])) for p in closing]
         to_entry = sig.model_copy(update={"move_sl_to_entry": True})
-        out += [i for p in rest if (i := self._move_sl(to_entry, rule, p, quote)) and self._tighter(i, p)]
+        moves = {p["ticket"]: i for p in rest if (i := self._move_sl(to_entry, rule, p, quote)) and self._tighter(i, p)}
+        step = strategy.step_pips(rule["limits"]) * self._pip_for(first["symbol"])
+        if closing and step and quote is not None and last.get("by") is None and strategy.no_tps(rule):
+            # the next halves leave at the broker: one every step further on, the last trade runs
+            base = max(quote * sign, float(first["open_price"]) * sign) * sign
+            ladder = sorted(rest, key=lambda p: -float(p["volume"]))
+            for n, p in enumerate(ladder if (rule["limits"] or {}).get("step_last") else ladder[:-1], 1):
+                i = moves.get(p["ticket"]) or self._ticket_intent(sig, rule, p, "modify")
+                moves[p["ticket"]] = i.model_copy(update={"tp": round(base + sign * n * step, 6)})
+        out += moves.values()
         if not out:
             raise Skip("already_banked", "half was already taken at about this price, or only the last part is left; it keeps running")
         return out

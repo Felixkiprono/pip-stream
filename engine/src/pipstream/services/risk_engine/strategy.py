@@ -4,7 +4,9 @@
   use_tps        keep the channel's take profits on the trades (off: they are left out)
   hold_hours     close what is still open this long after entry (default 4, 0 = never)
   enter_on_now   enter at market on "BUY NOW"; off = a limit order at the alert's price
-  cut_pips       how much further price must be before a later "take profit" post halves again
+  step_pips      after the first half, half of the rest closes every this many pips (default 50, 0 = off)
+  step_last      close the last trade at its step too, instead of letting it run
+  cut_pips       (step_pips off) how much further price must be before a later "take profit" post halves again
 
 Each time profit is taken (the channel's post, or the customer's own "Take half"), half of what is
 left closes and the SL of the rest moves to the entry. A signal is opened as trades that halve
@@ -25,6 +27,7 @@ CONNECTORS = ("paper", "ea_bridge")  # they report which orders still wait for t
 MIN_LEGS = 2             # at least one part to bank and one to run
 MAX_LEGS = 6             # five cuts; what is left by then is 1/32 of the trade
 CUT_PIPS = 20.0          # channels repeat "+60 pips, secure 50%": less progress than this is the same update
+STEP_PIPS = 50.0         # Felix, Dec 24: once the first half is banked, take half of the rest every 50 pips
 IN_FLIGHT_S = 60         # a trade told to close this recently is on its way out, not still running
 ENTRY_WAIT_S = 15 * 60   # an entry order that has not filled by then is cancelled
 HOLD_HOURS = 4.0
@@ -48,6 +51,12 @@ def hold_seconds(limits: dict | None) -> float:
 def cut_pips(limits: dict | None) -> float:
     v = (limits or {}).get("cut_pips")
     return CUT_PIPS if v is None else float(v)
+
+
+def step_pips(limits: dict | None) -> float:
+    """After the first half: another half every this many pips (0 = on the channel's later posts instead)."""
+    v = (limits or {}).get("step_pips")
+    return STEP_PIPS if v is None else float(v)
 
 
 def halves(total: float, spec: SymbolSpec) -> list[float]:

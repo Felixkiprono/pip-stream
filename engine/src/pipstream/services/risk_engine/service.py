@@ -33,9 +33,10 @@ Signals in pieces (Gold Hunter style: "XAUUSD BUY NOW", then the full SIGNAL ALE
   (levels_to_follow) and the alert opens the trade as before.
 
 "Bank half, protect the rest" (limits.strategy = "bank_half", per rule; see strategy.py):
-  a signal is opened as two equal trades with the channel's SL. The channel's first "lock in half"
-  post closes one and moves the other's SL to its entry, once per signal however often it is
-  repeated; the rest runs until its SL, a close post or limits.hold_hours. The channel's TPs are
+  a signal is opened as trades that halve (0.08 = 0.04 + 0.02 + 0.01 + 0.01) with the channel's SL.
+  Each "lock in half" post, or the customer's own "Take half", closes half of what is left and moves
+  the SL of the rest to its entry; the same update posted again closes nothing. The last trade runs
+  until its SL, a close post or limits.hold_hours. The channel's TPs are
   left out unless limits.use_tps. Entry: a limit order at the alert's price that is cancelled after
   15 minutes, or at once on "BUY NOW" with limits.enter_on_now.
 
@@ -159,6 +160,8 @@ class RiskEngine:
         cmd: UserCommand = ev.parse()
         if cmd.action == "close_all":
             return await self._close_all(cmd, ev.trace_id)
+        if cmd.action == "take_half":
+            return await self._take_half(cmd, ev.trace_id)
         if not cmd.pending_id:
             return
         key = f"{self.p}:pending:{cmd.pending_id}"
@@ -193,6 +196,26 @@ class RiskEngine:
             await self._emit(intent, trace)
         await self._remember_now(sig, rule, intents)
         self.c.log.info("held signal copied after the customer's yes", extra=ctx(trace_id=trace, rule=rule["id"], legs=len(intents)))
+
+    async def _take_half(self, cmd: UserCommand, trace_id: str) -> None:
+        """The strategy's cut by the customer's own tap: half of what is left of one signal's trades."""
+        p = await self.c.db.fetchrow("select * from positions where id=$1 and user_id=$2 and status='open'", cmd.position_id, cmd.user_id)
+        rule = await self._rule_for(dict(p)) if p else None
+        if not rule or not strategy.on(rule) or rule["mode"] == "shadow":
+            return
+        positions = await self._open_positions(p["broker_account_id"], p["channel_id"], p["source_message_id"])
+        waiting = await self._pending_only(positions)
+        positions = [x for x in positions if x not in waiting]
+        if not positions:
+            return
+        sig = self._auto_sig(dict(p), cmd.command_id)
+        try:
+            intents = await self._cut(sig, rule, positions, by_hand=True)
+        except Skip as s:
+            return await self._limit(sig, rule, s, trace_id)
+        for intent in intents:
+            await self._emit(intent, trace_id)
+        self.c.log.info("customer took half", extra=ctx(trace_id=trace_id, rule=rule["id"], legs=len(intents)))
 
     async def _close_all(self, cmd: UserCommand, trace_id: str) -> None:
         """Every open trade of this customer, on every enabled account, closed in full."""
@@ -487,8 +510,6 @@ class RiskEngine:
                     raise Skip("sizing", str(e)) from e
         else:
             raise Skip("sizing", f"sizing mode {mode} not valid for CFD signals")
-        if strategy.on(rule):
-            legs_wanted = strategy.LEGS
         n_legs = legs_wanted or (len(tps) + (1 if sig.runner else 0))
         if sig.lots and not limits.get("ignore_channel_lots") and not strategy.on(rule):  # "USE 0.05": the channel's size, within max lot
             vol = float(sig.lots)
@@ -502,8 +523,8 @@ class RiskEngine:
             raise Skip("below_min_lot", str(e)) from e
 
         # one leg per TP, plus a runner with no TP for "TP: Open"; legs below the minimum lot merge
-        legs = split_tps(total, max(n_legs, 1), spec, rule["tp_split"])
-        if strategy.on(rule) and len(legs) < strategy.LEGS:
+        legs = strategy.halves(total, spec) if strategy.on(rule) else split_tps(total, max(n_legs, 1), spec, rule["tp_split"])
+        if strategy.on(rule) and len(legs) < strategy.MIN_LEGS:
             raise Skip("strategy_size", f"{total:g} lots can't be split in two at this broker (smallest trade {spec.volume_min:g})")
         order_type = sig.entry.type if sig.entry and sig.entry.type in ("limit", "stop") else "market"
         price = sig.entry.price if order_type != "market" else None
@@ -542,7 +563,7 @@ class RiskEngine:
             if (await self.c.redis.get(rep_key)) != sig.signal_id:
                 raise Skip("duplicate_signal", f"the same {sig.symbol} {sig.side} was posted again within {window} s")
         pips = float(limits["safety_sl_pips"] if limits.get("safety_sl_pips") is not None else self.c.settings.risk_now_safety_sl_pips)
-        legs = strategy.LEGS if strategy.on(rule) else int(limits.get("now_legs") or 3) if rule["tp_split"] != "first_only" else 1
+        legs = int(limits.get("now_legs") or 3) if rule["tp_split"] != "first_only" else 1
         # enter at the live price; a price in the post is only a hint
         bare = sig.model_copy(update={"entry": None, "sl": None, "sl_pips": None, "tps": [], "tp_pips": []})
         return await self._open(bare, rule, safety_pips=pips, legs_wanted=legs)
@@ -708,7 +729,6 @@ class RiskEngine:
         frac = sig.close_fraction or 1.0
         if frac >= 1.0:
             return [self._ticket_intent(sig, rule, p, "close", volume=float(p["volume"])) for p in positions]
-        cancelled = []
         if strategy.on(rule):
             # profit is being taken on a trade this account never got into: the entry is gone
             waiting = await self._pending_only(positions)
@@ -716,15 +736,15 @@ class RiskEngine:
             positions = [p for p in positions if p not in waiting]
             if not positions:
                 return cancelled
-            sig = sig.model_copy(update={"move_sl_to_entry": True})
+            return cancelled + await self._cut(sig, rule, positions)
         if await self._already_banked(sig, rule, positions[0]):
             # "+90 pips, secure 50%" after "+60 pips, lock in half": the channel repeats itself while the
             # trade runs. The part that was left running keeps running; only its SL may still move.
             out = [i for p in positions if (i := self._move_sl(sig, rule, p, quote)) and self._tighter(i, p)] \
                 if sig.move_sl_to_entry or sig.new_sl is not None else []
-            if not (cancelled + out):
+            if not out:
                 raise Skip("already_banked", "part of this trade was already closed; the rest keeps running")
-            return cancelled + out
+            return out
         if len(positions) > 1:  # multi-TP: close the nearest-TP legs fully, never more than asked
             n = max(1, math.floor(len(positions) * frac + 1e-9))
             out = [self._ticket_intent(sig, rule, p, "close", volume=float(p["volume"])) for p in positions[:n]]
@@ -735,7 +755,6 @@ class RiskEngine:
             vol = round_down(float(p["volume"]) * frac, spec.volume_step)
             out = [self._ticket_intent(sig, rule, p, "close", volume=vol)] if vol >= spec.volume_min else []
             rest = positions
-        out = cancelled + out
         # "lock in half and shift to BE+": the legs still open move their SL too
         if sig.move_sl_to_entry or sig.new_sl is not None:
             out += [i for p in rest if (i := self._move_sl(sig, rule, p, quote))]
@@ -869,19 +888,49 @@ class RiskEngine:
     async def _already_banked(self, sig: ParsedSignal, rule: dict, p: dict) -> bool:
         """Was part of this signal's trade closed before? The first such post wins; a re-delivery of
         that same post passes (trade_intents keys stop doubles). "Close another half" is a new order."""
-        if strategy.on(rule) and await self.c.db.fetchval(
-                "select exists(select 1 from positions where broker_account_id=$1 and channel_id=$2 and source_message_id=$3 "
-                "and status='closed' and signal_id=$4 and closed_at > opened_at)", p["broker_account_id"], p["channel_id"],
-                p["source_message_id"], p["signal_id"]) and not await self.c.redis.exists(self._banked_key(rule, p)):
-            return True  # TP1 or the customer already took the first half
-        key = self._banked_key(rule, p)
+        key = f"{self.p}:banked:{rule['id']}:{p['channel_id']}:{p['source_message_id']}"
         if await self.c.redis.set(key, sig.signal_id, nx=True, ex=14 * 86400):
             return False
-        return (await self.c.redis.get(key)) != sig.signal_id and not (
-            strategy.ANOTHER.search(sig.raw_text) and not strategy.on(rule))
+        return (await self.c.redis.get(key)) != sig.signal_id and not strategy.ANOTHER.search(sig.raw_text)
 
-    def _banked_key(self, rule: dict, p: dict) -> str:
-        return f"{self.p}:banked:{rule['id']}:{p['channel_id']}:{p['source_message_id']}"
+    async def _cut(self, sig: ParsedSignal, rule: dict, positions: list[dict], *, by_hand: bool = False) -> list[TradeIntent]:
+        """The strategy takes profit: half of what is left closes, the rest gets its SL at the entry.
+        A post counts as a new update only when price has moved on since the last cut."""
+        first = positions[0]
+        key = f"{self.p}:cut:{rule['id']}:{first['channel_id']}:{first['source_message_id']}"
+        last = json.loads(await self.c.redis.get(key) or "{}")
+        q = await self.c.redis.get(f"{self.p}:quote:{first['symbol']}")
+        quote, now = float(q) if q else None, time.time()
+        sign = 1 if first["side"] == "buy" else -1
+        if last.get("by") == sig.signal_id:  # the same post delivered again: the same trades, never the next half
+            closing = [p for p in positions if p["ticket"] in last["tickets"]]
+            rest = [p for p in positions if p not in closing]
+        else:
+            if last and now - last["at"] < strategy.IN_FLIGHT_S:
+                positions = [p for p in positions if p["ticket"] not in last["tickets"]]
+            closing = strategy.half_of(positions)
+            if closing and not by_hand and not strategy.ANOTHER.search(sig.raw_text):
+                # what already closed at a profit counts too: TP1, or the customer in MetaTrader
+                done = [float(r["close_price"]) for r in await self.c.db.fetch(
+                    "select close_price from positions where broker_account_id=$1 and channel_id=$2 and source_message_id=$3 "
+                    "and status='closed' and signal_id=$4 and closed_at > opened_at and close_price is not null",
+                    first["broker_account_id"], first["channel_id"], first["source_message_id"], first["signal_id"])]
+                if last.get("price") is not None:
+                    done.append(last["price"])
+                gap = strategy.cut_pips(rule["limits"]) * self._pip_for(first["symbol"])
+                if (done or last) and (quote is None or not done
+                                       or (quote - max(x * sign for x in done) * sign) * sign < gap - 1e-9):
+                    closing = []
+            rest = [p for p in positions if p not in closing]
+            if closing:
+                await self.c.redis.set(key, json.dumps({"by": sig.signal_id, "at": now, "price": quote,
+                                                        "tickets": [p["ticket"] for p in closing]}), ex=14 * 86400)
+        out = [self._ticket_intent(sig, rule, p, "close", volume=float(p["volume"])) for p in closing]
+        to_entry = sig.model_copy(update={"move_sl_to_entry": True})
+        out += [i for p in rest if (i := self._move_sl(to_entry, rule, p, quote)) and self._tighter(i, p)]
+        if not out:
+            raise Skip("already_banked", "half was already taken at about this price, or only the last part is left; it keeps running")
+        return out
 
     async def _edit_to_modify(self, sig: ParsedSignal, rule: dict, positions: list[dict]) -> list[TradeIntent]:
         out = []
@@ -925,11 +974,13 @@ class RiskEngine:
             return
         p = await self.c.db.fetchrow("select * from positions where broker_account_id=$1 and ticket=$2",
                                      tc.broker_account_id, tc.ticket)
-        if not p or p["tp_index"] != 1 or p["tp"] is None:
+        if not p:
             return
         p = dict(p)
         rule = await self._rule_for(p)
-        if not rule or not (rule["limits"] or {}).get("be_after_tp1"):
+        # the strategy protects the rest however profit was taken: a TP, or the customer in MetaTrader
+        if not rule or not (strategy.on(rule) or (p["tp_index"] == 1 and p["tp"] is not None
+                                                  and (rule["limits"] or {}).get("be_after_tp1"))):
             return
         # without a reported profit (EA accounts), judge by where price is: past entry towards the TP
         q = await self.c.redis.get(f"{self.p}:quote:{p['symbol']}")

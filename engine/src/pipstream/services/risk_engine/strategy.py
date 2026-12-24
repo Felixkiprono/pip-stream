@@ -4,18 +4,28 @@
   use_tps        keep the channel's take profits on the trades (off: they are left out)
   hold_hours     close what is still open this long after entry (default 4, 0 = never)
   enter_on_now   enter at market on "BUY NOW"; off = a limit order at the alert's price
+  cut_pips       how much further price must be before a later "take profit" post halves again
+
+Each time profit is taken (the channel's post, or the customer's own "Take half"), half of what is
+left closes and the SL of the rest moves to the entry. A signal is opened as trades that halve
+(0.08 lots = 0.04 + 0.02 + 0.01 + 0.01), so a cut always closes whole trades. The last one runs until
+the SL, the channel's close or the time limit.
 
 The decisions live here; service.py does the I/O."""
 from __future__ import annotations
 
+import math
 import re
 from datetime import datetime
 
-from ...common.events import ParsedSignal
+from ...common.events import ParsedSignal, SymbolSpec
 
 BANK_HALF = "bank_half"
 CONNECTORS = ("paper", "ea_bridge")  # they report which orders still wait for their price
-LEGS = 2                 # two equal trades: one is banked, one runs
+MIN_LEGS = 2             # at least one part to bank and one to run
+MAX_LEGS = 6             # five cuts; what is left by then is 1/32 of the trade
+CUT_PIPS = 20.0          # channels repeat "+60 pips, secure 50%": less progress than this is the same update
+IN_FLIGHT_S = 60         # a trade told to close this recently is on its way out, not still running
 ENTRY_WAIT_S = 15 * 60   # an entry order that has not filled by then is cancelled
 HOLD_HOURS = 4.0
 NEAR_PIPS = 3            # this close to the alert's price is that price: brokers refuse an order so near
@@ -33,6 +43,35 @@ def no_tps(rule: dict) -> bool:
 def hold_seconds(limits: dict | None) -> float:
     h = (limits or {}).get("hold_hours")
     return float(HOLD_HOURS if h is None else h) * 3600
+
+
+def cut_pips(limits: dict | None) -> float:
+    v = (limits or {}).get("cut_pips")
+    return CUT_PIPS if v is None else float(v)
+
+
+def halves(total: float, spec: SymbolSpec) -> list[float]:
+    """0.08 -> [0.04, 0.02, 0.01, 0.01]: closing them in order halves what is left every time. A size
+    that does not divide evenly closes the smaller part, never more than half."""
+    step = spec.volume_step
+    left, smallest, out = round(total / step), math.ceil(spec.volume_min / step - 1e-9), []
+    while len(out) < MAX_LEGS - 1 and left // 2 >= smallest:
+        out.append(left // 2)
+        left -= left // 2
+    return [round(n * step, 8) for n in [*out, left]]
+
+
+def half_of(positions: list[dict]) -> list[dict]:
+    """The trades to close now: up to half of the open volume, at least one, never the last one."""
+    if len(positions) < 2:
+        return []
+    ordered = sorted(positions, key=lambda p: -float(p["volume"]))
+    room, out = sum(float(p["volume"]) for p in positions) / 2 + 1e-9, []
+    for p in ordered:
+        if float(p["volume"]) <= room:
+            out.append(p)
+            room -= float(p["volume"])
+    return out or [ordered[-1]]
 
 
 def prepare(sig: ParsedSignal, rule: dict) -> ParsedSignal:

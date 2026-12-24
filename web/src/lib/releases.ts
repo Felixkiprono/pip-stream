@@ -14,7 +14,6 @@ export const RELEASES: Release[] = [
       'A clear Practice / Live switch on Home. Your trade size and limits stay the same when you switch.',
       'Home shows your live balance, open profit and today\'s result.',
       'Channel settings are in plain words, and all your logs are in Settings, under History.',
-      'New strategy for a channel: bank half when the channel takes profit, and protect the rest at your entry price.',
     ],
   },
   {

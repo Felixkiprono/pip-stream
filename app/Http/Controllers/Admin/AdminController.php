@@ -620,7 +620,8 @@ class AdminController extends Controller
 
         return [
             'user' => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => $user->role, 'founding' => $user->founding_number,
-                'status' => $user->status, 'paused' => (bool) $user->kill_switch, 'joined' => $user->created_at, 'last_seen' => $user->last_seen_at],
+                'status' => $user->status, 'paused' => (bool) $user->kill_switch, 'joined' => $user->created_at, 'last_seen' => $user->last_seen_at,
+                'algorithm' => \App\Pipstream\Algorithm::allowed($user)],
             'billing' => $b ? ['plan' => $b->plan_id, 'status' => $b->status, 'period_end' => $b->current_period_end, 'provider' => $b->provider,
                 'cancel_at_period_end' => (bool) $b->cancel_at_period_end, 'grace_until' => $b->grace_until, 'review' => $b->review_reason] : null,
             // what this customer can use now, and the limits that apply (App\Pipstream\Billing\Entitlements)
@@ -674,6 +675,24 @@ class AdminController extends Controller
         $user->forceFill(['kill_switch' => $on])->save();
 
         return ['paused' => $on];
+    }
+
+    /** Superadmin: who may run the trading algorithm. Off = plain copying from the next signal; open trades stay. */
+    public function userAlgorithm(Request $req, User $user, Bus $bus)
+    {
+        $on = $req->validate(['on' => ['required', 'boolean']])['on'];
+        abort_if($user->isSuperadmin(), 422, 'The superadmin always has the algorithm.');
+        $changed = DB::transaction(function () use ($user, $on) {
+            $user->forceFill(['algo_access' => $on])->save();
+
+            return $on ? [] : \App\Pipstream\Algorithm::stop($user->id);
+        });
+        foreach ($changed as $id) {
+            $bus->publish('config.changed', ['entity' => 'copy_rule', 'entity_id' => $id]);
+        }
+        AuditLog::record($req->user()->id, $on ? 'user_algorithm_on' : 'user_algorithm_off', 'user', $user->id, ['channels' => count($changed)]);
+
+        return ['algorithm' => $on];
     }
 
     /** Ping the customer's MetaTrader terminals (EA) from support. */

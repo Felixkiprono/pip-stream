@@ -686,7 +686,7 @@ export function AdminUsers() {
 }
 
 type UserDetail = {
-  user: { id: string; name: string | null; email: string; role: string; founding?: number | null; status: string; paused: boolean; joined: string; last_seen?: string | null }
+  user: { id: string; name: string | null; email: string; role: string; founding?: number | null; status: string; paused: boolean; algorithm?: boolean; joined: string; last_seen?: string | null }
   billing: { plan: string; status: string; period_end: string | null; provider: string | null; cancel_at_period_end?: boolean; grace_until?: string | null; review?: string | null } | null
   access?: { state: string; entitled: boolean; limits: { brokers: number; channels: number | null; live: boolean; hosted_mt: boolean; live_accounts?: number | null; demo_accounts?: number | null; orders_month?: number | null } }
   badges?: UserBadge[]
@@ -765,6 +765,13 @@ export function AdminUser() {
             <Button variant="danger" busy={act.isPending} onClick={() => run('status', { status: 'suspended' }, 'Suspend this customer? They are signed out and no new trades are copied.')}>Suspend account</Button>
           ) : (
             <Button busy={act.isPending} onClick={() => run('status', { status: 'active' })}>Reactivate account</Button>
+          )}
+          {user?.role === 'superadmin' && u.role !== 'superadmin' && (
+            <Button variant="soft" busy={act.isPending} onClick={() => run('algorithm', { on: !u.algorithm }, u.algorithm
+              ? 'Turn the algorithm off for this customer? Their channels are copied as posted from the next signal. Open trades are left alone.'
+              : 'Let this customer use the algorithm? They turn it on themselves in a channel\'s settings.')}>
+              {u.algorithm ? 'Turn algorithm off' : 'Allow the algorithm'}
+            </Button>
           )}
           {user?.role === 'superadmin' && u.role !== 'superadmin' && (
             <Link to={`${A}/team`} className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-brand-soft px-5 text-[15px] font-semibold text-brand">

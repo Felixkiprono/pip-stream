@@ -60,6 +60,34 @@ function CloseButton({ p, onDone }: { p: Position; onDone: (err?: string) => voi
   )
 }
 
+/** The algorithm's half by hand. Only on trades it manages, and only for accounts that have it. */
+function TakeHalf({ p, onDone }: { p: Position; onDone: (err?: string) => void }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle')
+  return (
+    <Button
+      variant="soft"
+      block
+      busy={state === 'busy'}
+      disabled={state === 'sent'}
+      className="my-1 min-h-10 text-sm"
+      onClick={async () => {
+        if (!window.confirm('Close half of what is left, and move the stop loss on the rest to your entry price?')) return
+        setState('busy')
+        try {
+          await post(`trades/${p.id}/take-half`)
+          setState('sent')
+          setTimeout(() => { setState('idle'); onDone() }, 5000)
+        } catch (e) {
+          setState('idle')
+          onDone((e as Error).message)
+        }
+      }}
+    >
+      {state === 'sent' ? 'Closing half…' : 'Take half now'}
+    </Button>
+  )
+}
+
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
 /** The trade's day in the browser's time zone (YYYY-MM-DD), matching the server's day totals. */
 const dayKey = (iso: string) => toDate(iso).toLocaleDateString('en-CA')
@@ -196,6 +224,7 @@ export default function Trades() {
                         <ChevronRight className="size-4" />
                       </Link>
                       <ul className="ml-3 border-l border-line pl-2">{g.map((p) => <PositionRow key={p.id} p={p} action={close(p)} showAccount={many} hideChannel />)}</ul>
+                      {tab === 'open' && g[0].halving && <TakeHalf p={g[0]} onDone={done} />}
                     </li>
                   )}
                 </Fragment>

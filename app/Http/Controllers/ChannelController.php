@@ -7,6 +7,7 @@ use App\Models\BrokerAccount;
 use App\Models\Channel;
 use App\Models\CopyRule;
 use App\Pipstream\Accounts;
+use App\Pipstream\Algorithm;
 use App\Pipstream\Billing\Entitlements;
 use App\Pipstream\Bot\Bot;
 use App\Pipstream\Bus;
@@ -134,6 +135,10 @@ class ChannelController extends Controller
         }
         $old = (array) ($rule->limits ?? []);
         $strategy = array_key_exists('strategy', $data) ? $data['strategy'] : ($old['strategy'] ?? null);
+        if ($strategy && ! Algorithm::allowed($u)) {
+            abort_if(! empty($data['strategy']), 403, 'This strategy is still being tested and is not open yet. Your channel is copied as posted.');
+            $strategy = null;
+        }
         if ($strategy) {
             // it closes one of two equal trades, so it needs a size that splits: 0.02 lots or more
             abort_unless(in_array($broker->connector, ['paper', 'ea_bridge'], true), 422,
@@ -156,6 +161,9 @@ class ChannelController extends Controller
             // trades opened before it was turned on (or on another account) are never closed by its clock
             $same = ($old['strategy'] ?? null) === $strategy && $rule->broker_account_id === $broker->id;
             $preset['limits']['strategy_since'] = $same ? ($old['strategy_since'] ?? 0) : now()->timestamp;
+            unset($old['trail_pips'], $data['trail_pips']);   // its stop loss moves once, to the entry
+        } elseif (isset($old['strategy_ended']) && $rule->broker_account_id === $broker->id) {
+            $preset['limits'] += array_intersect_key($old, ['strategy_ended' => 1, 'strategy_since' => 1]);
         }
         if (array_key_exists('close_on_delete', $data)) {
             $data['on_delete'] = $data['close_on_delete'] ? 'close' : null;

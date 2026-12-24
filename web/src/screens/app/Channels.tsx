@@ -11,6 +11,7 @@ import { api, del } from '../../lib/api'
 import { saveRule } from '../../lib/rules'
 import type { Broker, MyChannel, Rule, Style } from '../../lib/types'
 import { TradeSize } from '../../components/TradeSize'
+import { useSession } from '../../lib/session'
 import { useTrading } from '../../lib/trading'
 import { StrategySection } from './Strategy'
 
@@ -92,6 +93,7 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
   const styles = useQuery({ queryKey: ['styles'], queryFn: () => api<{ styles: Style[] }>('styles') })
   const brokers = useQuery({ queryKey: ['brokers'], queryFn: () => api<{ brokers: Broker[] }>('brokers') })
   const trading = useTrading().data
+  const algorithm = !!useSession().user?.algorithm   // locked to the owner's accounts while it is tested
   const lim = c.rule?.limits ?? {}
   const [style, setStyle] = useState<Rule['style']>(c.rule?.style ?? 'balanced')
   const [broker, setBroker] = useState(c.rule?.broker_account_id ?? '')
@@ -111,7 +113,7 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
   const [maxLot, setMaxLot] = useState(lim.max_lot_custom ? String(lim.max_lot_custom) : '')
   const [maxOpen, setMaxOpen] = useState(lim.max_open_trades_custom ? String(lim.max_open_trades_custom) : '')
   const [dailyLoss, setDailyLoss] = useState(lim.max_daily_loss ? String(lim.max_daily_loss) : '')
-  const [bankHalf, setBankHalf] = useState(lim.strategy === 'bank_half')
+  const [bankHalf, setBankHalf] = useState(algorithm && lim.strategy === 'bank_half')
   const [useTps, setUseTps] = useState(!!lim.use_tps)
   const [hold, setHold] = useState(String(lim.hold_hours ?? 4))
   const [err, setErr] = useState('')
@@ -188,19 +190,22 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
           </div>
         )}
 
-        <StrategySection
+        {algorithm && <StrategySection
           on={bankHalf}
           onChange={(v) => {
             setBankHalf(v)
             if (v && !(Number(lots) >= 0.02)) setLots('0.02')
-            if (v) setStyle('fixed')
+            if (v) {
+              setStyle('fixed')
+              setOnNow(true)
+            }
           }}
-          onNow={onNow} setOnNow={setOnNow} safety={safety} setSafety={setSafety} useTps={useTps} setUseTps={setUseTps} hold={hold} setHold={setHold}
-        />
+          lots={Number(lots) || 0} onNow={onNow} setOnNow={setOnNow} useTps={useTps} setUseTps={setUseTps} hold={hold} setHold={setHold}
+        />}
 
         <Section title="Trade size">
           {bankHalf ? (
-            <NumberField title="Total lots for each signal" unit="lots" hint="At least 0.02, so half can be closed and half keeps running." value={lots} onChange={setLots} />
+            <NumberField title="Total lots for each signal" unit="lots" hint="At least 0.02, which can be halved once. 0.04 can be halved twice, 0.08 three times." value={lots} onChange={setLots} />
           ) : (
             <TradeSize value={style} onChange={setStyle} styles={styles.data?.styles ?? []} lots={lots} setLots={setLots} account={account} />
           )}
@@ -209,7 +214,7 @@ function RuleSheet({ c, onClose, initialTab = 'settings' }: { c: MyChannel; onCl
         <Section title="Stop loss and take profit">
           <Switch title="Only copy signals with a stop loss" hint="Recommended. Signals without one are skipped." on={requireSl} onChange={setRequireSl} />
           {(!bankHalf || useTps) && <Switch title="Protect profit after the first target" hint={`When TP1 is hit, the stop loss on the rest moves to your entry price${Number(bePlus) > 0 ? ` plus ${bePlus} pips` : ''}.`} on={beTp1} onChange={setBeTp1} />}
-          <NumberField title="Stop loss follows the price" unit="pips" placeholder="Off" hint="Stays this far behind while you're in profit. On gold, 50 pips is $5." value={trail} onChange={setTrail} />
+          {!bankHalf && <NumberField title="Stop loss follows the price" unit="pips" placeholder="Off" hint="Stays this far behind while you're in profit. On gold, 50 pips is $5." value={trail} onChange={setTrail} />}
         </Section>
 
         <Section title="Limits">

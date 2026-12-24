@@ -109,12 +109,18 @@ class EventHandler
 
                 return;
             }
-            if (in_array($p['limit'], ['confirm_rejected', 'levels_to_follow', 'post_deleted', 'already_banked', 'tps_off'], true)) {
+            if (in_array($p['limit'], ['confirm_rejected', 'levels_to_follow', 'post_deleted', 'already_banked', 'sl_kept', 'tps_off'], true)) {
                 return; // tapped Skip: they know / half was banked already, the rest runs on / "BUY NOW" with Enter on NOW off: the SL/TP post opens it
             }
             if ($p['limit'] === 'levels_missing') {
                 $u->notify(new TradeAlert('levels_missing', 'No SL/TP from the channel',
                     'The channel said '.($p['detail'] ?? 'buy or sell now').'. They stay protected by that stop loss; check them, or close them in the app or with Close all in the bot.', $p));
+
+                return;
+            }
+            if ($p['limit'] === 'no_stop_closed') {
+                $u->notify(new TradeAlert('levels_missing', 'Closed: no stop loss came',
+                    ($p['detail'] ?? 'No usable stop loss came from the channel').', so the trade was closed to protect your account.', $p));
 
                 return;
             }

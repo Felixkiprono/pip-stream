@@ -39,6 +39,7 @@ class SplitSignalsTest extends TestCase
     public function test_bank_half_strategy_saves_survives_a_style_change_and_turns_off(): void
     {
         $u = $this->customer();
+        $u->forceFill(['algo_access' => true])->save();
         $ch = Channel::create(['tg_chat_id' => -100780, 'title' => 'Gold', 'parser_profile_id' => 'pp_default']);
         DB::table('subscriptions')->insert(['user_id' => $u->id, 'channel_id' => $ch->id]);
         $url = "/api/v1/channels/{$ch->id}/rule";

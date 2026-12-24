@@ -58,6 +58,11 @@ return [
     'lifetime_emails' => array_values(array_filter(array_map(fn ($e) => strtolower(trim($e)),
         explode(',', (string) env('PS_LIFETIME_EMAILS', ''))))),
 
+    // May run the trading algorithm while it is locked for testing (the superadmin always may). Read once,
+    // by the migration that adds users.algo_access; after that it is a switch on Admin -> customer.
+    'algorithm_emails' => array_values(array_filter(array_map(fn ($e) => strtolower(trim($e)),
+        explode(',', (string) env('PS_ALGORITHM_EMAILS', 'felixkiptor@gmail.com,felixkiprono@yahoo.com'))))),
+
     // Founding members: the first N customers to sign up are free for life with every feature
     'founding_slots' => (int) env('PS_FOUNDING_SLOTS', 10),
 

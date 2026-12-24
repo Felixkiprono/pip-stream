@@ -35,6 +35,9 @@ async def engine(stack, monkeypatch):  # noqa: F811
     monkeypatch.setattr(risk_service.RiskEngine, "__init__", spy)
     db, r = stack["db"], stack["redis"]
 
+    await db.execute("alter table users add column if not exists algo_access boolean not null default false")
+    await db.execute("update users set algo_access = true")
+
     async def rule(lots=0.02, **lim):
         lim = {"strategy": "bank_half", **lim}
         await db.execute("update copy_rules set fixed_lots=$1, limits=(limits - 'enter_on_now') || $2 where id='rule_fx_paper'", lots, lim)
@@ -198,7 +201,7 @@ async def test_enter_on_now_and_keep_the_channels_targets(engine):
     await e["rule"](enter_on_now=True, use_tps=True)
     await e["price"](4125)
     await e["post"](100, "XAUUSD SELL NOW")
-    await e["until"](lambda rows: len(rows) == 2 and {float(x["sl"]) for x in rows} == {4135})
+    await e["until"](lambda rows: len(rows) == 2 and {x["sl"] for x in rows} == {None})
     await e["post"](101, alert())
     await e["until"](lambda rows: [x["tp"] and float(x["tp"]) for x in rows] == [4111, 4100])
     # TP1 takes the first half; a later "secure 50%" must not touch the second
@@ -233,9 +236,9 @@ async def test_a_reply_about_a_finished_trade_never_touches_another(engine):
     assert len(is_open(await e["rows"]())) == 2
 
 
-async def test_typo_stop_keeps_the_safety_stop_and_the_correction_joins(engine):
-    """SL 4233 for a sell at 4126: the safety stop stays, a follow-up still reaches the trades, and the
-    corrected alert goes onto them instead of opening a second set."""
+async def test_typo_stop_is_not_used_and_the_correction_joins(engine):
+    """SL 4233 for a sell at 4126 is not used; the corrected alert goes onto the same trades instead of
+    opening a second set."""
     e = engine
     await e["rule"](enter_on_now=True)
     await e["price"](4126)
@@ -243,9 +246,9 @@ async def test_typo_stop_keeps_the_safety_stop_and_the_correction_joins(engine):
     await e["until"](lambda rows: len(rows) == 2)
     await e["post"](101, alert(sl="4233.00"))
     await asyncio.sleep(1)
-    assert {float(x["sl"]) for x in await e["rows"]()} == {4136}
+    assert {x["sl"] for x in await e["rows"]()} == {None}
     await e["edit"](101, alert(sl="4133.00"))
-    await e["until"](lambda rows: {float(x["sl"]) for x in rows} == {4133})
+    await e["until"](lambda rows: {float(x["sl"] or 0) for x in rows} == {4133})
     assert len(await e["rows"]()) == 2
 
 
@@ -294,8 +297,8 @@ async def test_new_levels_that_make_no_sense_change_nothing(engine):
     assert [(float(x["sl"]), float(x["tp"])) for x in await e["rows"]()] == [(4133, 4111), (4133, 4100)]
 
 
-async def test_price_ran_away_after_now_keeps_the_safety_stop(engine):
-    """The alert's SL is far outside the $10 the customer agreed to risk on "SELL NOW"."""
+async def test_a_stop_far_from_the_entry_is_not_used(engine):
+    """Price ran away between "SELL NOW" and the alert: its SL is $53 from our entry."""
     e = engine
     await e["rule"](enter_on_now=True)
     await e["price"](4080)
@@ -303,7 +306,7 @@ async def test_price_ran_away_after_now_keeps_the_safety_stop(engine):
     await e["until"](lambda rows: len(rows) == 2)
     await e["post"](101, alert())
     await asyncio.sleep(1.5)
-    assert {float(x["sl"]) for x in await e["rows"]()} == {4090}
+    assert {x["sl"] for x in await e["rows"]()} == {None}
 
 
 async def test_alert_with_every_price_off_by_a_thousand_changes_nothing(engine):
@@ -314,7 +317,7 @@ async def test_alert_with_every_price_off_by_a_thousand_changes_nothing(engine):
     await e["until"](lambda rows: len(rows) == 2)
     await e["post"](101, alert())
     await asyncio.sleep(1.5)
-    assert [(x["status"], float(x["sl"]), x["tp"]) for x in await e["rows"]()] == [("open", 3136, None)] * 2
+    assert [(x["status"], x["sl"], x["tp"]) for x in await e["rows"]()] == [("open", None, None)] * 2
 
 
 async def test_strategy_off_keeps_the_channels_plan_and_banks_once(engine):
@@ -332,3 +335,128 @@ async def test_strategy_off_keeps_the_channels_plan_and_banks_once(engine):
     assert len(is_open(await e["rows"]())) == 2
     await e["post"](104, "Close another half", 101)
     await e["until"](lambda rows: len(is_open(rows)) == 1)
+
+
+# ---------------------------------------------------------------- halving, the stop and the clock
+def open_lots(rows):
+    return sorted((float(x["volume"]) for x in is_open(rows)), reverse=True)
+
+
+async def test_the_whole_trade_from_now_to_the_last_piece(engine):
+    """0.08 lots: in on "SELL NOW" without a stop, the alert's SL, half on the profit post with the SL to
+    entry, then half of the rest every 50 pips, and the last piece back at entry."""
+    e = engine
+    await e["rule"](lots=0.08, enter_on_now=True)
+    await e["price"](4125)
+    await e["post"](100, "XAUUSD SELL NOW")
+    await e["until"](lambda rows: open_lots(rows) == [0.04, 0.02, 0.01, 0.01] and {x["sl"] for x in rows} == {None})
+    await e["post"](101, alert())
+    await e["until"](lambda rows: {float(x["sl"] or 0) for x in rows} == {4133} and {x["tp"] for x in rows} == {None})
+
+    await e["price"](4119)                            # +60 pips
+    await e["post"](102, LOCK, 101)
+    await e["until"](lambda rows: open_lots(rows) == [0.02, 0.01, 0.01] and {float(x["sl"]) for x in is_open(rows)} == {4125})
+    await e["until"](lambda rows: sorted(float(x["tp"] or 0) for x in is_open(rows)) == [0, 4109, 4114])
+
+    # from here only price counts: no post closes more, or moves the stop
+    await e["price"](4115)
+    await e["post"](103, "+100 pips, secure another half", 102)
+    await e["told"]("already_banked")
+    await e["post"](104, "Move SL to 4120", 101)
+    await e["told"]("sl_kept")
+    await e["edit"](101, alert(sl="4135.00"))
+    await asyncio.sleep(1)
+    assert open_lots(await e["rows"]()) == [0.02, 0.01, 0.01]
+    assert {float(x["sl"]) for x in is_open(await e["rows"]())} == {4125}
+
+    await e["price"](4114)
+    await e["until"](lambda rows: open_lots(rows) == [0.01, 0.01], 15)
+    await e["price"](4109)
+    await e["until"](lambda rows: open_lots(rows) == [0.01], 15)
+    await e["price"](4125)
+    await e["until"](lambda rows: not is_open(rows), 15)
+    # 0.04 at 60 pips, 0.02 at 110, 0.01 at 160, 0.01 at entry
+    assert sum(float(x["profit"]) for x in await e["rows"]()) == pytest.approx(24 + 22 + 16)
+
+
+async def test_profit_post_that_reads_as_a_stop_move_takes_half(engine):
+    e = engine
+    await e["rule"](lots=0.04)
+    await e["price"](4126)
+    await e["post"](101, alert())
+    await filled(e, 3)
+    await e["price"](4122)
+    await e["post"](102, "+40pips running now\n\nScalpers can secure their 50 percent profit and move with BE+", 101)
+    await e["until"](lambda rows: open_lots(rows) == [0.01, 0.01] and {float(x["sl"]) for x in is_open(rows)} == {4126})
+
+
+async def test_no_usable_stop_closes_the_trade_after_three_minutes(engine, clock):
+    e = engine
+    await e["rule"](enter_on_now=True)
+    await e["price"](4126)
+    await e["post"](100, "XAUUSD SELL NOW")
+    await e["until"](lambda rows: len(rows) == 2)
+    await e["post"](101, alert(sl="4233.00"))
+    await asyncio.sleep(1)
+    await clock(2.5)
+    await asyncio.sleep(1)
+    assert len(is_open(await e["rows"]())) == 2
+    await clock(3.5)
+    await e["told"]("no_stop_closed")
+    await e["until"](lambda rows: rows and not is_open(rows))
+
+
+async def test_a_trade_with_a_stop_is_left_alone_by_that_clock(engine, clock):
+    e = engine
+    await e["rule"](enter_on_now=True)
+    await e["price"](4126)
+    await e["post"](100, "XAUUSD SELL NOW")
+    await e["until"](lambda rows: len(rows) == 2)
+    await e["post"](101, alert())
+    await e["until"](lambda rows: {float(x["sl"] or 0) for x in rows} == {4133})
+    await clock(10)
+    await asyncio.sleep(1)
+    assert len(is_open(await e["rows"]())) == 2
+
+
+async def test_take_half_by_hand(engine):
+    e = engine
+    await e["rule"](lots=0.04)
+    await e["price"](4126)
+    await e["post"](101, alert())
+    await filled(e, 3)
+    await e["price"](4121)
+    row = is_open(await e["rows"]())[0]
+    ev = Event(topic=Topic.USER_COMMAND, trace_id="tr_half", producer="web", payload={
+        "command_id": "cmd_half", "user_id": row["user_id"], "action": "take_half", "position_id": row["id"]})
+    for _ in range(2):  # delivered twice: one half
+        await e["r"].xadd(f"ps:stream:{Topic.USER_COMMAND}", {"e": ev.model_dump_json()})
+    await e["until"](lambda rows: open_lots(rows) == [0.01, 0.01] and {float(x["sl"]) for x in is_open(rows)} == {4126})
+    await e["until"](lambda rows: sorted(float(x["tp"] or 0) for x in is_open(rows)) == [0, 4116])
+
+
+# ---------------------------------------------------------------- who may use it
+async def test_everyone_else_is_a_plain_copier(engine):
+    """The strategy is in this customer's settings, but they have no access: the channel's plan is copied."""
+    e = engine
+    await e["db"].execute("update users set algo_access = false")
+    await e["rule"](lots=0.03)
+    await e["price"](4126)
+    await e["post"](101, alert())
+    await e["until"](lambda rows: [x["tp"] and float(x["tp"]) for x in rows] == [4111, 4100, None])
+
+
+async def test_taking_the_strategy_away_keeps_the_clock_of_its_open_trades(engine, clock, monkeypatch):
+    monkeypatch.setattr(risk_service.strategy, "market_open", lambda *_: True)
+    e = engine
+    await e["price"](4126)
+    await e["post"](101, alert())
+    await filled(e)
+    await e["db"].execute("update users set algo_access = false")
+    await e["db"].execute("update copy_rules set limits = (limits - 'strategy') || $1 where id='rule_fx_paper'",
+                          {"strategy_ended": datetime.now(timezone.utc).timestamp()})
+    await asyncio.sleep(0.1)
+    await e["post"](110, alert(sl="4134.00"))
+    await e["until"](lambda rows: len(rows) == 4)
+    await clock(241)
+    await e["until"](lambda rows: {x["source_message_id"] for x in is_open(rows)} == {110})

@@ -320,8 +320,9 @@ class TgLoginStatus(BaseModel):
 class UserCommand(BaseModel):
     command_id: str
     user_id: str
-    action: Literal["close_all", "approve_signal", "reject_signal"]
+    action: Literal["close_all", "approve_signal", "reject_signal", "take_half"]
     pending_id: str | None = None
+    position_id: str | None = None  # take_half: any open trade of the signal
 
 
 TOPIC_PAYLOADS: dict[Topic, type[BaseModel]] = {

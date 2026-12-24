@@ -71,6 +71,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('alerts/{id}', [DetailController::class, 'alert']);
     Route::get('trades/{position}', [DetailController::class, 'position']);
     Route::post('trades/close-practice', [HomeController::class, 'closeAllPractice'])->middleware('throttle:writes');
+    Route::post('trades/{position}/take-half', [HomeController::class, 'takeHalf'])->middleware('throttle:writes');
     Route::post('trades/{position}/close', [HomeController::class, 'closePractice'])->middleware('throttle:writes');
     Route::get('signals/{signal}', [DetailController::class, 'signal']);
     Route::post('pause', [HomeController::class, 'pause']);
@@ -209,6 +210,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::delete('team/{user}', [TeamController::class, 'destroy'])->middleware('throttle:writes');
             Route::post('team/{user}/resend', [TeamController::class, 'resend'])->middleware('throttle:writes');
             Route::post('team/{user}/two-factor-reset', [TeamController::class, 'resetTwoFactor'])->middleware('throttle:writes');
+            Route::post('users/{user}/algorithm', [AdminController::class, 'userAlgorithm'])->middleware('throttle:writes');
             Route::post('users/{user}/role', [AdminController::class, 'userRole']);
             // audit log: least privilege, superadmin only
             Route::get('audit', [AuditController::class, 'index']);

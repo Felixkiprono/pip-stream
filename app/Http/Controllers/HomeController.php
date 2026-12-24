@@ -222,7 +222,12 @@ class HomeController extends Controller
             ->whereIn('ticket', $items->pluck('ticket'))->get(['broker_account_id', 'ticket', 'latency_ms', 'created_at'])
             ->keyBy(fn ($o) => $o->broker_account_id.'|'.$o->ticket);
 
-        return $items->map(function ($p) use ($chanTitles, $opens, $account) {
+        // channels where this customer's trades can be halved by hand (Algorithm)
+        $halving = \App\Models\User::find($userId)?->isSuperadmin() || DB::table('users')->where('id', $userId)->value('algo_access')
+            ? DB::table('copy_rules')->where('user_id', $userId)->where('enabled', true)->whereRaw("limits->>'strategy' is not null")
+                ->get(['channel_id', 'broker_account_id'])->map(fn ($x) => $x->channel_id.'|'.$x->broker_account_id)->flip()->all() : [];
+
+        return $items->map(function ($p) use ($chanTitles, $opens, $account, $halving) {
             $o = $opens[$p->broker_account_id.'|'.$p->ticket] ?? null;
 
             return [
@@ -230,7 +235,8 @@ class HomeController extends Controller
                 'open_price' => $p->open_price, 'close_price' => $p->close_price, 'sl' => $p->sl, 'tp' => $p->tp, 'tp_index' => $p->tp_index,
                 'status' => $p->status, 'profit' => $p->profit, 'channel' => $chanTitles[$p->channel_id] ?? null, 'signal_id' => $p->signal_id,
                 'opened_at' => $p->opened_at, 'closed_at' => $p->closed_at, 'account' => $account($p->broker_account_id),
-                'latency_ms' => $o->latency_ms ?? null, 'filled_at' => $o->created_at ?? null];
+                'latency_ms' => $o->latency_ms ?? null, 'filled_at' => $o->created_at ?? null]
+                + (isset($halving[$p->channel_id.'|'.$p->broker_account_id]) ? ['halving' => true] : []);
         })->values();
     }
 
@@ -288,6 +294,24 @@ class HomeController extends Controller
         abort_unless($paper, 422, 'Only practice trades can be closed here. Close real trades in MetaTrader.');
 
         return ['trade' => $this->closePaper($p)];
+    }
+
+    /** The algorithm's half by hand: the engine closes half of what is left of this trade's signal. */
+    public function takeHalf(Request $r, string $position, Bus $bus)
+    {
+        abort_unless(\App\Pipstream\Algorithm::allowed($r->user()), 403);
+        $p = Position::where('id', $position)->where('user_id', $r->user()->id)->firstOrFail();
+        abort_unless($p->status === 'open', 422, 'This trade is already closed.');
+        $n = Position::where('user_id', $p->user_id)->where('broker_account_id', $p->broker_account_id)
+            ->where('signal_id', $p->signal_id)->where('status', 'open')->count();
+        abort_if($n < 2, 422, 'Only the last part is left. It keeps running until its stop loss or time limit.');
+        $strategy = DB::table('copy_rules')->where(['user_id' => $p->user_id, 'channel_id' => $p->channel_id, 'broker_account_id' => $p->broker_account_id,
+            'enabled' => true])->whereRaw("limits->>'strategy' is not null")->exists();
+        abort_unless($strategy, 422, 'Turn on "Bank half, protect the rest" for this channel first.');
+        $bus->publish('user.command', ['command_id' => \App\Pipstream\Ids::new('cmd'), 'user_id' => $p->user_id, 'action' => 'take_half', 'position_id' => $p->id]);
+        \App\Models\AuditLog::record($p->user_id, 'take_half_requested', 'position', $p->id);
+
+        return ['ok' => true];
     }
 
     /** Close every open practice trade (clears out stale test trades). */

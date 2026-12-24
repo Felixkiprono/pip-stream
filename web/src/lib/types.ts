@@ -13,7 +13,7 @@ export type PlanInfo = {
   usage: { brokers: number; channels: number; live_accounts?: number; orders_month?: number }
   badges?: UserBadge[]
 }
-export type User = { id: string; name: string | null; email: string; role: 'superadmin' | 'admin' | 'support' | 'viewer' | 'customer'; staff_2fa?: 'ok' | 'setup' | 'verify' | null; admin_path?: string; founding?: number | null; onboarding: Onboarding; plan?: PlanInfo; beta?: boolean; legal_outstanding?: string[]; two_factor?: boolean; has_password?: boolean; email_verified?: boolean; country?: string | null }
+export type User = { id: string; name: string | null; email: string; role: 'superadmin' | 'admin' | 'support' | 'viewer' | 'customer'; staff_2fa?: 'ok' | 'setup' | 'verify' | null; admin_path?: string; founding?: number | null; onboarding: Onboarding; plan?: PlanInfo; beta?: boolean; legal_outstanding?: string[]; two_factor?: boolean; algorithm?: boolean; has_password?: boolean; email_verified?: boolean; country?: string | null }
 export type Stats = {
   days: number
   series: { day: string; signals: number; ignored: number; opened: number; pnl: number }[]
@@ -85,6 +85,7 @@ export type Position = {
   sl: number | null; tp: number | null; tp_index: number | null; channel: string | null; opened_at: string; profit: number | null
   status?: 'open' | 'closed'; close_price?: number | null; closed_at?: string | null
   account?: TradeAccount; latency_ms?: number | null; filled_at?: string | null; signal_id?: string
+  halving?: boolean   // the algorithm manages it: "Take half" works
 }
 export type TradeAccount = { id?: string; label: string | null; practice: boolean }
 export type TradeList = {

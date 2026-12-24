@@ -33,6 +33,7 @@ class AuthController extends Controller
             'founding' => $accounts->founding($u)['number'] ?? null, 'onboarding' => $accounts->onboarding($u), 'plan' => $accounts->plan($u),
             'beta' => config('pipstream.beta'), 'legal_outstanding' => Legal::outstanding($u), 'two_factor' => TwoFactor::enabled($u),
             'has_password' => (bool) ($u->has_password ?? true), 'email_verified' => $u->email_verified_at !== null]
+            + (\App\Pipstream\Algorithm::allowed($u) ? ['algorithm' => true] : []) // sees the strategy in a channel's settings
             + ($u->isStaff() ? ['admin_path' => \App\Pipstream\AdminPath::path()] : []); // staff only: where their console is
     }
 

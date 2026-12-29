@@ -4,7 +4,7 @@ import { Box, Hi, Win } from './GuideArt'
 
 /*
  * Drawn pictures for the RiskGuard page. Setting names, defaults and the panel's texts and colours are
- * copied from RiskGuard 1.02's source: when the EA changes, change them here too.
+ * copied from RiskGuard 1.03's source: when the EA changes, change them here too.
  */
 
 /** The data folder with the file in Experts. */
@@ -102,16 +102,16 @@ function Row({ label, value, bar }: { label: string; value: string; bar?: number
 
 /** RiskGuard's panel on the chart, for an example 500 USD account on the default limits. */
 export function ArtPanel({ locked }: { locked?: boolean }) {
-  const caption: ReactNode = locked ? <>Down 5 on a 500 account: <b className="text-ink">LOCKED TODAY</b></> : <>Working: <b className="text-ink">ACTIVE</b></>
+  const caption: ReactNode = locked ? <>Down 5 on a 500 account: <b className="text-ink">LOCKED 24H</b></> : <>Working: <b className="text-ink">ACTIVE</b></>
   return (
     <figure>
       <div className="space-y-2 bg-[#1c1f26] p-3 font-[Arial,sans-serif] text-[12px] leading-tight text-white shadow-card">
-        <div className="flex justify-between"><span className="text-[13px]">RiskGuard</span><span style={{ color: locked ? '#ff0000' : LIME }}>{locked ? 'LOCKED TODAY' : 'ACTIVE'}</span></div>
+        <div className="flex justify-between"><span className="text-[13px]">RiskGuard</span><span style={{ color: locked ? '#ff0000' : LIME }}>{locked ? 'LOCKED 24H' : 'ACTIVE'}</span></div>
         <Row label="Daily loss" value={`${locked ? '5.00' : '1.50'} / 5.00 USD`} bar={locked ? 100 : 30} />
         <Row label="Total loss" value="off" />
         <Row label="Open trades" value={locked ? '0  (0.00 lots)' : '1  (0.02 lots)'} />
         <Row label="Without stop loss" value="0" />
-        <Row label="Daily reset in" value="9h 24m" />
+        <Row label={locked ? 'Unlocks in' : 'Daily reset in'} value={locked ? '23h 59m' : '9h 24m'} />
         <Row label="Lots for 1.0% risk, 200 pt SL" value="0.02" />
       </div>
       <figcaption className="mt-2 text-sm text-ink-3">{caption}</figcaption>

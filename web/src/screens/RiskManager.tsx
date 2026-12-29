@@ -8,14 +8,14 @@ import { SiteFooter } from './Legal'
 
 /*
  * RiskGuard, Felix's free risk manager EA. Separate from the PipStream EA.
- * The text is Guide.pdf (version 1.02) as a page: when the guide changes, change both.
+ * The text is Guide.pdf (version 1.03) as a page: when the guide changes, change both.
  */
 
 const FILES = '/downloads/riskguard'
 
 const SETTINGS: [name: string, value: string, what: string][] = [
   ['When a limit is reached', 'Close and lock', 'Or alert only, which never touches your trades.'],
-  ['Daily loss limit', '1%', '1% of your balance at the start of the day: 5 on a 500 account. Counts closed and open trades. Locks until the next day, then starts again from the new balance.'],
+  ['Daily loss limit', '1%', '1% of your balance at the start of the day: 5 on a 500 account. Counts closed and open trades. When you hit it, RiskGuard locks for 24 hours, then starts again from the new balance.'],
   ['Total loss limit', 'Off', 'Optional. Measured from the starting balance. Stays locked until you change that balance.'],
   ['Starting balance', '0', '0 uses the balance when first attached. Prop accounts: enter the original size.'],
   ['Reset hour / minute', '00:00', 'Start of your trading day, in broker time.'],
@@ -77,7 +77,7 @@ export default function RiskManager() {
         <p className="text-sm font-semibold tracking-wide text-brand uppercase">Free EA for MetaTrader 4 and 5</p>
         <h1 className="mt-2 text-[36px] leading-tight font-bold tracking-tight md:text-[48px]">RiskGuard</h1>
         <p className="mt-3 text-[18px] leading-relaxed text-ink-2">RiskGuard closes all trades and locks your account when you hit your loss limit.</p>
-        <p className="mt-2 text-sm text-ink-3">By Felix · Version 1.02</p>
+        <p className="mt-2 text-sm text-ink-3">By Felix · Version 1.03</p>
 
         <div className="mt-7 grid gap-3 sm:grid-cols-2">
           <DownloadButton file="RiskGuard.ex4">Download for MT4</DownloadButton>
@@ -93,7 +93,7 @@ export default function RiskManager() {
 
         <div className="mt-10 space-y-12">
           <Part id="about" title="What it does">
-            <p>RiskGuard watches your whole account. When you hit your loss limit, it closes every trade, deletes pending orders and locks trading until the next day. It does not open trades on your account.</p>
+            <p>RiskGuard watches your whole account. When you hit your loss limit, it closes every trade, deletes pending orders and locks trading for 24 hours. It does not open trades on your account.</p>
           </Part>
 
           <Part id="install" title="Install">
@@ -139,7 +139,7 @@ export default function RiskManager() {
             <Steps items={[
               <>Set <b>Limits are in</b> to <b>Money</b> and the daily limit to <b>5</b>.</>,
               <>Open a small trade and wait for a 5 loss.</>,
-              <>It should close, and the panel should show <b>LOCKED TODAY</b>.</>,
+              <>It should close, and the panel should show <b>LOCKED 24H</b>.</>,
               <>Open another trade. It should close straight away.</>,
             ]} />
             <p className="rounded-2xl bg-surface-2 p-4 text-[15px]"><b>To clear a test lock:</b> remove RiskGuard, press F3, delete the entries starting with <code className="font-mono">RG_</code>, then attach it again.</p>
@@ -148,6 +148,7 @@ export default function RiskManager() {
           <Part id="good-to-know" title="Good to know">
             <ul className="list-disc space-y-2 pl-5">
               <li>It works only while MetaTrader is open and online. Use a VPS for 24-hour cover. It cannot be installed in the phone app.</li>
+              <li>The lock stays on if you restart MetaTrader or change the settings.</li>
               <li>Keep trades small. On a big trade, the spread alone can pass your limit the moment it opens.</li>
               <li>Price gaps and slippage can push a loss past the limit. Set yours tighter than your prop firm's rule.</li>
               <li>It closes all trades, including those from other EAs. It cannot stop an order opening, only close it right after.</li>

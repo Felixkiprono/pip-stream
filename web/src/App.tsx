@@ -21,6 +21,7 @@ import { ForgotPassword, ResetPassword, VerifyEmail } from './screens/onboarding
 import Landing from './screens/Landing'
 import Legal from './screens/Legal'
 import GuidePage, { AppGuide } from './screens/Guide'
+import RiskManagerPage from './screens/RiskManager'
 import StatusPage from './screens/Status'
 import AlertsScreen from './screens/app/Alerts'
 import BillingScreen from './screens/app/Billing'
@@ -112,6 +113,7 @@ export default function App() {
         <Route path="/cookies" element={<Legal doc="cookies" />} />
         <Route path="/how-it-works" element={<Legal doc="how" />} />
         <Route path="/guide" element={<GuidePage />} />
+        <Route path="/riskmanager" element={<RiskManagerPage />} />
         <Route path="/status" element={<StatusPage />} />
         <Route path="/welcome" element={<Welcome />} />
         <Route path="/signup" element={<Auth mode="signup" />} />

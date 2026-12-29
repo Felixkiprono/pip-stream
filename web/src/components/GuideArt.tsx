@@ -8,7 +8,7 @@ import { Mark } from './ui'
  * purpose: they show where to click, with the important bit highlighted, and work in light and dark.
  */
 
-function Win({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
+export function Win({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
     <figure className={clsx('overflow-hidden rounded-xl border border-line bg-surface text-[12px] shadow-card', className)}>
       <div className="flex items-center gap-1.5 border-b border-line bg-surface-2 px-3 py-1.5">
@@ -23,11 +23,11 @@ function Win({ title, children, className }: { title: string; children: ReactNod
 }
 
 /** The highlighted thing to click or check. */
-function Hi({ children, className }: { children: ReactNode; className?: string }) {
+export function Hi({ children, className }: { children: ReactNode; className?: string }) {
   return <span className={clsx('rounded-md bg-gold-soft px-1 font-semibold text-ink ring-2 ring-gold', className)}>{children}</span>
 }
 
-function Box({ on = true, children }: { on?: boolean; children: ReactNode }) {
+export function Box({ on = true, children }: { on?: boolean; children: ReactNode }) {
   return (
     <span className="flex items-center gap-2">
       <span className={clsx('grid size-3.5 shrink-0 place-items-center rounded-[3px] border', on ? 'border-brand bg-brand text-white' : 'border-line')}>{on && <Check className="size-2.5" strokeWidth={3} />}</span>

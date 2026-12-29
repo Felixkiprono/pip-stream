@@ -2,6 +2,7 @@ import { Download, FileText, TriangleAlert } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ThemeButton } from '../components/Plan'
+import { ArtAllow, ArtFolder, ArtInputs, ArtPanel, ArtRiskNavigator } from '../components/RiskGuardArt'
 import { Logo } from '../components/ui'
 import { SiteFooter } from './Legal'
 
@@ -37,12 +38,15 @@ function Steps({ items }: { items: ReactNode[] }) {
       {items.map((s, i) => (
         <li key={i} className="flex gap-3">
           <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-bold text-brand">{i + 1}</span>
-          <span className="min-w-0 flex-1">{s}</span>
+          <div className="min-w-0 flex-1">{s}</div>
         </li>
       ))}
     </ol>
   )
 }
+
+/** A picture under the step it belongs to. */
+const Pic = ({ children }: { children: ReactNode }) => <div className="mt-3 max-w-[440px] text-ink">{children}</div>
 
 function DownloadButton({ file, children }: { file: string; children: ReactNode }) {
   return (
@@ -95,12 +99,14 @@ export default function RiskManager() {
           <Part id="install" title="Install">
             <Steps items={[
               <>In MetaTrader, choose <b>File → Open Data Folder</b>.</>,
-              <><b>MT4:</b> copy RiskGuard.ex4 into <b>MQL4/Experts</b>. <b>MT5:</b> copy RiskGuard.ex5 into <b>MQL5/Experts</b>.</>,
+              <><b>MT4:</b> copy RiskGuard.ex4 into <b>MQL4/Experts</b>. <b>MT5:</b> copy RiskGuard.ex5 into <b>MQL5/Experts</b>.<Pic><ArtFolder /></Pic></>,
               <>In the Navigator, right-click <b>Expert Advisors</b> and choose <b>Refresh</b>.</>,
-              <>Drag RiskGuard onto <b>one chart only</b>. Any symbol works; it protects them all.</>,
-              <>Allow algo/live trading in the window that opens, and turn on <b>Algo Trading</b> (MT5) or <b>AutoTrading</b> (MT4) in the toolbar.</>,
+              <>Drag RiskGuard onto <b>one chart only</b>. Any symbol works; it protects them all.<Pic><ArtRiskNavigator /></Pic></>,
+              <>Allow algo/live trading in the window that opens, and turn on <b>Algo Trading</b> (MT5) or <b>AutoTrading</b> (MT4) in the toolbar.<Pic><ArtAllow /></Pic></>,
             ]} />
             <p>The panel should show <b>ACTIVE</b> after about 5 seconds.</p>
+            <div className="grid gap-4 sm:grid-cols-2"><ArtPanel /><ArtPanel locked /></div>
+            <p className="text-sm text-ink-3">Pictures on this page are drawings, not screenshots. Panel amounts are examples.</p>
             <p><b>MT4 only:</b> in the Account History tab, right-click and choose <b>All History</b>.</p>
           </Part>
 
@@ -117,6 +123,8 @@ export default function RiskManager() {
               ))}
             </ul>
             <p className="text-sm text-ink-3">The value on the right is the default.</p>
+            <p className="pt-2">You set these in the <b>Inputs</b> tab of the window that opens when you attach RiskGuard. The main ones are highlighted, shown with their defaults:</p>
+            <div className="max-w-[560px] text-ink"><ArtInputs /></div>
           </Part>
 
           <Part id="test" title="Test it before you trust it">

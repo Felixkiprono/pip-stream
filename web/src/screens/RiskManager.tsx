@@ -8,7 +8,7 @@ import { SiteFooter } from './Legal'
 
 /*
  * RiskGuard, Felix's free risk manager EA. Separate from the PipStream EA.
- * The text is Guide.pdf (version 1.01) as a page: when the guide changes, change both.
+ * The text is Guide.pdf (version 1.02) as a page: when the guide changes, change both.
  */
 
 const FILES = '/downloads/riskguard'
@@ -77,7 +77,7 @@ export default function RiskManager() {
         <p className="text-sm font-semibold tracking-wide text-brand uppercase">Free EA for MetaTrader 4 and 5</p>
         <h1 className="mt-2 text-[36px] leading-tight font-bold tracking-tight md:text-[48px]">RiskGuard</h1>
         <p className="mt-3 text-[18px] leading-relaxed text-ink-2">RiskGuard closes all trades and locks your account when you hit your loss limit.</p>
-        <p className="mt-2 text-sm text-ink-3">By Felix · Version 1.01</p>
+        <p className="mt-2 text-sm text-ink-3">By Felix · Version 1.02</p>
 
         <div className="mt-7 grid gap-3 sm:grid-cols-2">
           <DownloadButton file="RiskGuard.ex4">Download for MT4</DownloadButton>
@@ -148,6 +148,7 @@ export default function RiskManager() {
           <Part id="good-to-know" title="Good to know">
             <ul className="list-disc space-y-2 pl-5">
               <li>It works only while MetaTrader is open and online. Use a VPS for 24-hour cover. It cannot be installed in the phone app.</li>
+              <li>Keep trades small. On a big trade, the spread alone can pass your limit the moment it opens.</li>
               <li>Price gaps and slippage can push a loss past the limit. Set yours tighter than your prop firm's rule.</li>
               <li>It closes all trades, including those from other EAs. It cannot stop an order opening, only close it right after.</li>
               <li>If the panel says <b>ALGO TRADING OFF</b>, you are not protected.</li>

@@ -4,7 +4,7 @@ import { Box, Hi, Win } from './GuideArt'
 
 /*
  * Drawn pictures for the RiskGuard page. Setting names, defaults and the panel's texts and colours are
- * copied from RiskGuard 1.01's source: when the EA changes, change them here too.
+ * copied from RiskGuard 1.02's source: when the EA changes, change them here too.
  */
 
 /** The data folder with the file in Experts. */

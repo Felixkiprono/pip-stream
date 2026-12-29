@@ -4,7 +4,7 @@ import { Box, Hi, Win } from './GuideArt'
 
 /*
  * Drawn pictures for the RiskGuard page. Setting names, defaults and the panel's texts and colours are
- * copied from RiskGuard 1.00's source: when the EA changes, change them here too.
+ * copied from RiskGuard 1.01's source: when the EA changes, change them here too.
  */
 
 /** The data folder with the file in Experts. */
@@ -57,8 +57,8 @@ export function ArtAllow() {
 
 const INPUTS: { group: string; rows: [name: string, value: string, main?: boolean][] }[] = [
   { group: 'Loss limits', rows: [
-    ['When a limit is reached', 'Close all trades and lock', true], ['Limits are in', 'Percent (%)', true], ['Daily loss limit (0 = off)', '3.0', true],
-    ['Total loss limit (0 = off)', '8.0', true], ['Starting balance for total limit (0 = balance now)', '0.0', true], ['Warn at this % of a limit (0 = off)', '80'],
+    ['When a limit is reached', 'Close all trades and lock', true], ['Limits are in', 'Percent (%)', true], ['Daily loss limit (0 = off)', '1.0', true],
+    ['Total loss limit (0 = off)', '0.0', true], ['Starting balance for total limit (0 = balance now)', '0.0', true], ['Warn at this % of a limit (0 = off)', '80'],
   ] },
   { group: 'Trading day', rows: [['Measure daily loss from', 'Balance at day start'], ['Reset hour (broker time, 0-23)', '0', true], ['Reset minute (0-59)', '0', true]] },
   { group: 'Trade rules', rows: [
@@ -100,19 +100,19 @@ function Row({ label, value, bar }: { label: string; value: string; bar?: number
   )
 }
 
-/** RiskGuard's panel on the chart, for an example 10,000 USD account on the default limits. */
+/** RiskGuard's panel on the chart, for an example 500 USD account on the default limits. */
 export function ArtPanel({ locked }: { locked?: boolean }) {
-  const caption: ReactNode = locked ? <>Daily limit hit: <b className="text-ink">LOCKED TODAY</b></> : <>Working: <b className="text-ink">ACTIVE</b></>
+  const caption: ReactNode = locked ? <>Down 5 on a 500 account: <b className="text-ink">LOCKED TODAY</b></> : <>Working: <b className="text-ink">ACTIVE</b></>
   return (
     <figure>
       <div className="space-y-2 bg-[#1c1f26] p-3 font-[Arial,sans-serif] text-[12px] leading-tight text-white shadow-card">
         <div className="flex justify-between"><span className="text-[13px]">RiskGuard</span><span style={{ color: locked ? '#ff0000' : LIME }}>{locked ? 'LOCKED TODAY' : 'ACTIVE'}</span></div>
-        <Row label="Daily loss" value={`${locked ? '302.40' : '45.00'} / 300.00 USD`} bar={locked ? 100.8 : 15} />
-        <Row label="Total loss" value={`${locked ? '302.40' : '45.00'} / 800.00 USD`} bar={locked ? 37.8 : 5.6} />
-        <Row label="Open trades" value={locked ? '0  (0.00 lots)' : '1  (0.50 lots)'} />
+        <Row label="Daily loss" value={`${locked ? '5.00' : '1.50'} / 5.00 USD`} bar={locked ? 100 : 30} />
+        <Row label="Total loss" value="off" />
+        <Row label="Open trades" value={locked ? '0  (0.00 lots)' : '1  (0.02 lots)'} />
         <Row label="Without stop loss" value="0" />
         <Row label="Daily reset in" value="9h 24m" />
-        <Row label="Lots for 1.0% risk, 200 pt SL" value={locked ? '0.48' : '0.50'} />
+        <Row label="Lots for 1.0% risk, 200 pt SL" value="0.02" />
       </div>
       <figcaption className="mt-2 text-sm text-ink-3">{caption}</figcaption>
     </figure>

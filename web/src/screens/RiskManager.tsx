@@ -8,15 +8,15 @@ import { SiteFooter } from './Legal'
 
 /*
  * RiskGuard, Felix's free risk manager EA. Separate from the PipStream EA.
- * The text is Guide.pdf (version 1.00) as a page: when the guide changes, change both.
+ * The text is Guide.pdf (version 1.01) as a page: when the guide changes, change both.
  */
 
 const FILES = '/downloads/riskguard'
 
 const SETTINGS: [name: string, value: string, what: string][] = [
   ['When a limit is reached', 'Close and lock', 'Or alert only, which never touches your trades.'],
-  ['Daily loss limit', '3%', 'Counts closed and open trades. Locks until the daily reset.'],
-  ['Total loss limit', '8%', 'Measured from the starting balance. Stays locked until you change that balance.'],
+  ['Daily loss limit', '1%', '1% of your balance at the start of the day: 5 on a 500 account. Counts closed and open trades. Locks until the next day, then starts again from the new balance.'],
+  ['Total loss limit', 'Off', 'Optional. Measured from the starting balance. Stays locked until you change that balance.'],
   ['Starting balance', '0', '0 uses the balance when first attached. Prop accounts: enter the original size.'],
   ['Reset hour / minute', '00:00', 'Start of your trading day, in broker time.'],
   ['Max trades / lots', 'Off', 'Closes the newest trade when you go over.'],
@@ -77,7 +77,7 @@ export default function RiskManager() {
         <p className="text-sm font-semibold tracking-wide text-brand uppercase">Free EA for MetaTrader 4 and 5</p>
         <h1 className="mt-2 text-[36px] leading-tight font-bold tracking-tight md:text-[48px]">RiskGuard</h1>
         <p className="mt-3 text-[18px] leading-relaxed text-ink-2">RiskGuard closes all trades and locks your account when you hit your loss limit.</p>
-        <p className="mt-2 text-sm text-ink-3">By Felix · Version 1.00</p>
+        <p className="mt-2 text-sm text-ink-3">By Felix · Version 1.01</p>
 
         <div className="mt-7 grid gap-3 sm:grid-cols-2">
           <DownloadButton file="RiskGuard.ex4">Download for MT4</DownloadButton>

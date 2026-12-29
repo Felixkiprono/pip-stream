@@ -265,7 +265,7 @@ class SignalParser:
 
         # fast prefilter: needs (direction + number) or a follow-up phrase
         if not ((sides and has_num) or followup_word or (_OPTIONS_DIR.search(norm) and has_num)):
-            return reject("info_update" if _INFO.search(norm) else "noise_prefilter")
+            return reject("info_update" if _INFO.search(norm) else "levels_only" if self._bare_levels(norm) else "noise_prefilter")
 
         # 1) channel templates (exact house formats)
         for tpl in profile.templates:
@@ -305,6 +305,32 @@ class SignalParser:
         if sides and not symbols:
             return reject("no_symbol", 0.3)
         return reject("unclassified", 0.1)
+
+    # ---------------------------------------------------------------- signals in pieces
+    @staticmethod
+    def _bare_levels(norm: str) -> bool:
+        """One stop loss, at least one target, maybe an entry price, and not a single other word."""
+        if len(_SL.findall(norm)) != 1 or not (_TP.search(norm) or _TP_OPEN.search(norm)):
+            return False
+        rest = norm
+        for pat in (_TP_OPEN, _TP, _SL, _ENTRY_KW):
+            rest = pat.sub(" ", rest)
+        return not re.search(r"\w", rest)
+
+    def levels_only(self, text: str) -> bool:
+        """ "SL 3750.5 / TP1 3762.5 / TP2 3766.5": the levels of a "BUY NOW" posted just before."""
+        return self._bare_levels(normalise(text))
+
+    def complete(self, text: str, symbol: str, side: str, *, channel_id: str, source: SignalSource,
+                 profile: ParserProfile | None = None) -> ParseResult:
+        """Read a levels-only post as the full alert of the "BUY NOW" it belongs to."""
+        profile = profile or ParserProfile()
+        word = (profile.buy_words if side == "buy" else profile.sell_words)[0]
+        res = self.parse(f"{symbol} {word}\n{text}", channel_id=channel_id, source=source, profile=profile)
+        for x in (res.signal, res.rejected):
+            if x is not None:
+                x.raw_text = text
+        return res
 
     # ---------------------------------------------------------------- finish
     def _finish(self, sig: ParsedSignal, issues: list[str], profile: ParserProfile, reject, lots=None, n_pos=None) -> ParseResult:

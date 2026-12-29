@@ -9,6 +9,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -392,6 +393,40 @@ async def test_checklist_now_offline_and_closed_in_metatrader(world, platform):
     await w.says("offline", "no_account_snapshot")  # the second once its last report is too old
     await m.term.do("power 1")
     assert len(await m.quiet(4)) == 2
+
+
+@pytest.mark.parametrize("platform", ["mt4", "mt5"])
+async def test_the_setup_guides_own_test_signals(world, platform):
+    """What /guide tells members to post in their test channel does what it says there (settings of its part 5,
+    a channel with the wording every new channel starts with)."""
+    guide = (WEB / "web/src/screens/Guide.tsx").read_text()
+    signal, lock, now, lev = [x.replace("\\n", "\n") for x in re.findall(r"name: 'Test \d[^']*', post: '([^']*)'", guide)]
+    w = world
+    await w.db.execute("update parser_profiles set config = '{}' where id = 'pp_generic'")
+    m = await w.join("a", platform, enter_on_now=True, be_after_tp1=True, safety_sl_pips=100, be_plus_pips=10)
+    await w.run()
+    await w.quote(3758)
+    await w.fresh()
+    one = await w.post(signal)
+    got = await m.until(lambda o: len(o) == 3)
+    assert levels(got) == [(0.01, 3751.5, 0), (0.01, 3751.5, 3761.5), (0.01, 3751.5, 3765.5)]
+    await w.quote(3760.5)
+    await w.fresh()
+    await w.post(lock, one)
+    await m.until(lambda o: levels(o) == [(0.01, 3759.3, 0), (0.01, 3759.3, 3765.5)])
+    await w.post("Close all now", one)
+    await m.until(lambda o: not o)
+
+    await w.quote(3758)
+    await w.fresh()
+    await w.post(now)
+    await m.until(lambda o: levels(o) == [(0.01, 3748.15, 0)] * 3)
+    await w.post(lev)
+    got = await m.until(lambda o: {x["sl"] for x in o} == {3750.5})
+    assert levels(got) == [(0.01, 3750.5, 3762.5), (0.01, 3750.5, 3766.5), (0.01, 3750.5, 3766.5)]
+    # TP1 hit: the rest is protected at entry + 10 pips
+    await w.quote(3762.6)
+    await m.until(lambda o: levels(o) == [(0.01, 3759.3, 3766.5)] * 2)
 
 
 @pytest.mark.parametrize("platform", ["mt4", "mt5"])

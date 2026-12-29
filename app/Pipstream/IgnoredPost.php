@@ -25,6 +25,7 @@ class IgnoredPost
         'ignored_pattern' => ['Matched this channel\'s skip list', 'Posts like this (adverts, promos, links) are skipped for this channel on purpose.', null],
         'info_update' => ['Update, not a new trade', 'This looks like news or a result update (for example "TP1 hit" or "+50 pips"), not an instruction to trade.', null],
         'noise_prefilter' => ['Not a trade signal', 'This looks like chat, a promo or a result post. There was no buy or sell with a price, so there was nothing to copy.', null],
+        'levels_only' => ['Stop loss and targets only', 'The post gave a stop loss and take profits but no buy or sell. PipStream uses them when they come within 3 minutes of a "BUY NOW" or "SELL NOW" post in the same channel.', null],
         'no_symbol' => ['No instrument named', 'It says buy or sell, but we couldn\'t tell which instrument (like XAUUSD or EURUSD).', 'If the channel uses its own name for a pair, tell us and we\'ll teach PipStream to read it.'],
         'conflicting_sides' => ['Both buy and sell in one post', 'The post mentions both buy and sell, so the direction wasn\'t clear. We don\'t guess a direction with your money.', null],
         'missing_sl' => ['No stop loss given', 'The post had no stop loss, so we didn\'t copy it, to protect your account from an open-ended loss.', 'If the channel sends the stop loss in a later post, the next signal with one will be copied as usual.'],

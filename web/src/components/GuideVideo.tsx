@@ -333,7 +333,7 @@ function Settings({ t }: { t: number }) {
   )
 }
 
-const SIGNAL = 'XAUUSD BUY 3758\nSL 3751.5\nTP1 3761.5\nTP2 3765.5'
+const SIGNAL = 'XAUUSD BUY 3758\nSL 3751.5\nTP1 3761.5\nTP2 3765.5\nTP3 open'
 
 function TestSignal({ t }: { t: number }) {
   const text = typed(SIGNAL, t, 300, 20)
@@ -480,7 +480,7 @@ export const SCENES: Scene[] = [
   { id: 'broker', title: 'Connect MetaTrader', ms: 7600, Screen: Broker, caption: 'Brokers → Connect MetaTrader. Pick MetaTrader 4 or 5, copy the one-line setup and paste it in PowerShell (Windows) or Terminal (Mac). It installs the PipStream EA 1.17 and links it. Start with a demo account.' },
   { id: 'sandbox', title: 'Try a signal in the Sandbox', ms: 6800, Screen: Sandbox, caption: 'Settings → Sandbox. Paste any post from your channel and tap Read this signal to see exactly how PipStream understands it. Nothing is traded.' },
   { id: 'settings', title: 'Set your copy settings', ms: 8400, Screen: Settings, caption: 'Tap your channel. Send trades to your MT5 demo, choose the same lot size every time (0.03), keep Only copy signals with a stop loss on and turn on Protect profit after the first target. In More options, Trade right away on "BUY NOW" enters at once with a 100 pip safety stop.' },
-  { id: 'test', title: 'Post a test signal', ms: 7600, Screen: TestSignal, caption: 'In your private channel, post a signal with a stop loss and two targets. Within a second, three 0.01 trades open in MetaTrader, all with the stop loss.' },
+  { id: 'test', title: 'Post a test signal', ms: 7600, Screen: TestSignal, caption: 'In your private channel, post a signal with a stop loss, two targets and "TP3 open". Within a second, three 0.01 trades open in MetaTrader, all with the stop loss.' },
   { id: 'manage', title: 'Watch it manage the trades', ms: 8400, Screen: TestManage, caption: 'When TP1 is hit, the stop loss on the rest moves past your entry. "BUY NOW" enters at once with the safety stop, and the follow-up post sets the real levels on the same trades.' },
   { id: 'logs', title: 'Check your trades and logs', ms: 7800, Screen: Logs, caption: 'Trades shows what is open, closed and failed, with the profit of every closed trade. Settings → History has every signal, every trade and the posts that were not copied, and why.' },
   { id: 'done', title: 'Go live when ready', ms: 7400, Screen: Done, caption: 'Home shows your balance and profit. When your tests behave, tap Live and confirm: every channel moves to your MetaTrader account. Switch back to Practice any time.' },

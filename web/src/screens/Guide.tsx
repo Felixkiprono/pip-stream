@@ -93,9 +93,9 @@ function Faq({ q, children }: { q: string; children: ReactNode }) {
   )
 }
 
-const TESTS: { name: string; post: string; expect: string }[] = [
-  { name: 'Test 1 · a normal signal', post: 'XAUUSD BUY 3758\nSL 3751.5\nTP1 3761.5\nTP2 3765.5', expect: 'three 0.01 buys open in MetaTrader: one for TP1, one for TP2 and one with no take profit that rides on, all with the stop loss. Change the prices to be close to the gold price right now.' },
-  { name: 'Test 2 · lock profit', post: 'Lock half, BE+', expect: 'the TP1 trade closes and the other two move their stop loss to entry + 10 pips (or to entry if price is not there yet).' },
+const TESTS: { name: string; post: string; expect: string; reply?: boolean }[] = [
+  { name: 'Test 1 · a normal signal', post: 'XAUUSD BUY 3758\nSL 3751.5\nTP1 3761.5\nTP2 3765.5\nTP3 open', expect: 'three 0.01 buys open in MetaTrader: one for TP1, one for TP2 and one with no take profit (“TP3 open”) that rides on, all with the stop loss. Change the prices to be close to the gold price right now.' },
+  { name: 'Test 2 · lock profit', post: 'Lock half, BE+', reply: true, expect: 'the TP1 trade closes and the other two move their stop loss to entry + 10 pips (or to entry if price is not there yet).' },
   { name: 'Test 3 · enter now, levels later', post: 'XAUUSD BUY NOW', expect: 'three 0.01 buys open straight away with the 100 pip safety stop loss. Post the next message within 3 minutes.' },
   { name: 'Test 4 · the levels', post: 'SL 3750.5\nTP1 3762.5\nTP2 3766.5', expect: 'the stop loss and take profits are set on the same three trades from test 3. Nothing new opens.' },
 ]
@@ -236,6 +236,7 @@ export function GuideContent({ cta, inApp }: { cta: { to: string; label: string 
         </S>
         {TESTS.map((x, i) => (
           <S key={x.name} n={i + 2} title={x.name} see={x.expect}>
+            {x.reply && <p>In Telegram, <b>reply</b> to your test 1 signal with this (press and hold the signal, then <b>Reply</b>). Without the reply PipStream can't be sure which trade it is about, and leaves it alone.</p>}
             <CopyPost text={x.post} />
           </S>
         ))}

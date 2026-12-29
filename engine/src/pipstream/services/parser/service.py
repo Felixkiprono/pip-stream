@@ -1,6 +1,7 @@
 """Signal Parser service: tg.message.new|edited -> signal.parsed | signal.rejected.
 
-Stateless apart from a cache of channel -> parser profile (reloaded on config.changed).
+Stateless apart from a cache of channel -> parser profile (reloaded on config.changed). One post
+is read together with an earlier one: bare SL/TP levels after a "BUY NOW" (_levels_of_now).
 Writes the `signals` table (one row per channel/message/edit_version) so every decision is
 traceable; re-deliveries re-publish the stored signal with the same signal_id, which keeps
 downstream idempotency keys stable.
@@ -15,7 +16,7 @@ from ...common.events import Event, ParsedSignal, SelfTest, SignalRejected, Sign
 from ...common.log import ctx
 from ...common.service import Context, run
 from . import selftest
-from .engine import ParserProfile, SignalParser, SymbolCatalog
+from .engine import ParseResult, ParserProfile, SignalParser, SymbolCatalog
 from .photo import parse_post
 
 
@@ -81,7 +82,7 @@ class ParserService:
                                         raw_text=_media_note(msg.media_kind))
             await self._emit_rejected(result_rej, ev.trace_id)
             return
-        res = self.parse_post(msg, source, profile)
+        res = await self._levels_of_now(msg, source, profile) or self.parse_post(msg, source, profile)
         if res.signal:
             await self._emit_parsed(res.signal, ev.trace_id)
         else:
@@ -91,6 +92,39 @@ class ParserService:
                 await self.on_result(msg, res.signal, res.rejected)
             except Exception:
                 self.c.log.exception("on_result hook failed", extra=ctx(trace_id=ev.trace_id))
+
+    async def _levels_of_now(self, msg: TgMessage, source: SignalSource, profile: ParserProfile) -> ParseResult | None:
+        """A post with only an SL and TPs completes the channel's "BUY NOW" before it: the last thing the
+        channel ordered, within the wait (a reply to it has 10 minutes more). None when it isn't one."""
+        if not self.parser.levels_only(msg.text):
+            return None
+        wait = int(self.c.settings.risk_now_wait_s)
+        rows = await self.c.db.fetch(
+            "select message_id, symbol, side, created_at > now() - make_interval(secs => $3) as fresh, "
+            "coalesce((payload->>'levels_pending')::boolean, false) and kind = 'open' as head from signals "
+            "where channel_id = $1 and message_id < $2 and status = 'parsed' "
+            "and created_at > now() - make_interval(secs => $4) order by created_at desc, message_id desc limit 20",
+            msg.channel_id, msg.message_id, float(wait), float(wait + 600))
+        if msg.reply_to_id is not None:
+            # everything after the "BUY NOW" that is about the same market already settled it
+            at = next((i for i, r in enumerate(rows) if r["message_id"] == msg.reply_to_id), None)
+            if at is None or not rows[at]["head"] or any(r["symbol"] in (None, rows[at]["symbol"]) for r in rows[:at]):
+                return None
+            now = rows[at]
+        else:
+            rows = [r for r in rows if r["fresh"]]
+            if not rows or not rows[0]["head"]:
+                return None
+            now = rows[0]
+            waiting = []
+            for r in rows:
+                if not r["head"]:
+                    break
+                waiting.append(r["symbol"])
+            if len(set(waiting)) > 1:
+                return None  # two markets are waiting for their levels: never guess whose these are
+        return self.parser.complete(msg.text, now["symbol"], now["side"], channel_id=msg.channel_id, source=source,
+                                    profile=profile)
 
     def parse_post(self, msg: TgMessage, source: SignalSource, profile: ParserProfile, text: str | None = None):
         """The post's text, plus what OCR read from its photo if it had one. The photo rules (caption
